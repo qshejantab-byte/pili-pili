@@ -29,7 +29,9 @@ let sendUuid = null; // kept until the server answers, so a retried Send can nev
 let noticeTimer = null;
 
 const can = (key) => auth.can(key);
-const isOpen = computed(() => order.value?.status === 'open');
+// A billed order still takes items: the server reopens it and the next bill is a new version.
+const isOpen = computed(() => ['open', 'billed'].includes(order.value?.status));
+const canBill = computed(() => auth.can('bills.print', 'bills.reprint', 'payments.take', 'payments.confirm', 'orders.view_all'));
 const categories = computed(() => menus.value.flatMap((m) => m.categories.map((c) => ({ ...c, menuName: m.name }))));
 const category = computed(() => categories.value.find((c) => c.id === categoryId.value) ?? null);
 const shownItems = computed(() => {
@@ -187,11 +189,13 @@ function cancelOrder() {
                 <p class="text-sm text-slate-600">{{ order.waiter.name }} · {{ t(`order.status.${order.status}`) }}</p>
             </div>
             <span v-if="pending" class="ml-auto text-sm text-slate-500" role="status">{{ t('order.saving') }}</span>
+            <RouterLink v-if="order && canBill && (hasSent || order.status !== 'open')" :to="{ name: 'bill', params: { id: orderId } }" class="btn-primary ml-auto px-4">🧾 {{ t('order.billAndPay') }}</RouterLink>
         </div>
 
         <p v-if="message" class="mb-3 rounded-lg bg-red-50 p-3 text-red-800 ring-1 ring-red-200" role="alert">{{ message }}</p>
         <p v-if="notice" class="mb-3 rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800 ring-1 ring-emerald-200" role="status">{{ notice }}</p>
         <p v-if="order && !isOpen" class="mb-3 rounded-lg bg-slate-100 p-3 text-slate-700">{{ t('order.closed') }}</p>
+        <p v-if="order?.status === 'billed'" class="mb-3 rounded-lg bg-sky-50 p-3 text-sky-900 ring-1 ring-sky-200">{{ t('order.billedHint') }}</p>
 
         <div v-if="order" class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
             <!-- ── Menu ── -->

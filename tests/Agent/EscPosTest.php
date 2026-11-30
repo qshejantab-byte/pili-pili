@@ -104,9 +104,64 @@ class EscPosTest extends TestCase
         $this->assertSame('Ohm ?', str_replace('O', 'O', EscPosEncoder::toCharset('Ohm 中', 'CP858')));
     }
 
+    #[DataProvider('widths')]
+    public function test_bills_and_receipts_fit_every_paper_width_with_amounts_right_aligned(int $chars): void
+    {
+        foreach ([true, false] as $isReceipt) {
+            $layout = (new TicketComposer)->compose([...Payloads::receipt($chars, 'en', $isReceipt), 'copy' => 1]);
+            foreach ($layout->items() as $item) {
+                if ($item['type'] === 'text') {
+                    $this->assertLessThanOrEqual($layout->charsFor($item['size']), mb_strlen($item['text']), $item['text']);
+                }
+            }
+            $lines = (new TextPreview)->render($layout);
+            $total = current(array_filter($lines, fn ($l) => str_starts_with($l, 'TOTAL')));
+            $this->assertSame($chars, mb_strlen($total), 'total right-aligned to the paper edge');
+            $this->assertStringEndsWith('18,810 RWF', $total);
+        }
+    }
+
+    public function test_receipt_shows_payments_change_and_tip_and_the_bill_shows_the_balance(): void
+    {
+        $receipt = implode('
+', (new TextPreview)->render((new TicketComposer)->compose(Payloads::receipt())));
+        $this->assertStringContainsString('RECEIPT', $receipt);
+        $this->assertStringContainsString('B261130-0012 v2', $receipt);
+        $this->assertMatchesRegularExpression('/^MTN MoMo \*\*\*4821 +10,000 RWF$/m', $receipt);
+        $this->assertMatchesRegularExpression('/^  Tip +500 RWF$/m', $receipt);
+        $this->assertMatchesRegularExpression('/^CHANGE +690 RWF$/m', $receipt);
+        $this->assertMatchesRegularExpression('/^Discount 10% +-1,900 RWF$/m', $receipt);
+        $this->assertStringContainsString('Murakoze! Come back soon.', $receipt);
+        $this->assertStringContainsString('[logo]', $receipt);
+
+        $bill = implode('
+', (new TextPreview)->render((new TicketComposer)->compose(Payloads::receipt(48, 'fr', false))));
+        $this->assertStringContainsString('ADDITION', $bill);
+        $this->assertMatchesRegularExpression('/^À PAYER +13 810 RWF$/m', $bill);
+        $this->assertStringContainsString("Ceci n'est pas un reçu.", $bill);
+        $this->assertStringNotContainsString('MONNAIE', $bill);
+    }
+
+    public function test_the_logo_is_sent_as_an_esc_pos_raster_image(): void
+    {
+        $bytes = (new EscPosEncoder)->encode((new TicketComposer)->compose(Payloads::receipt()));
+        // ESC a 1 (centre), then GS v 0 m=0, 2 bytes wide, 3 rows high, then the 6 raster bytes.
+        $this->assertStringContainsString("\x1Ba\x01\x1Dv0\x00\x02\x00\x03\x00\xFF\x00\x0F\xF0\x00\xFF", $bytes);
+
+        $broken = Payloads::receipt();
+        $broken['logo']['data'] = 'not-base64!!';
+        $this->assertStringNotContainsString("\x1Dv0", (new EscPosEncoder)->encode((new TicketComposer)->compose($broken)), 'a broken logo is skipped; the receipt still prints');
+    }
+
+    public function test_an_incomplete_bill_is_refused_rather_than_printed_with_gaps(): void
+    {
+        $this->expectException(UnsupportedJob::class);
+        (new TicketComposer)->compose(['type' => 'receipt', 'chars_per_line' => 48, 'total' => 100]);
+    }
+
     public function test_unknown_ticket_types_are_refused_rather_than_printed_wrongly(): void
     {
         $this->expectException(UnsupportedJob::class);
-        (new TicketComposer)->compose(['type' => 'bill']);
+        (new TicketComposer)->compose(['type' => 'invoice']);
     }
 }

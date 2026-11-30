@@ -136,7 +136,7 @@ class AgentTest extends TestCase
     public function test_an_unprintable_job_is_reported_as_not_retryable(): void
     {
         $printer = new FakePrinter;
-        $this->cloud->toLease[] = [$this->job(7, $printer->port, payload: ['type' => 'bill'])];
+        $this->cloud->toLease[] = [$this->job(7, $printer->port, payload: ['type' => 'invoice'])];
 
         $this->agent()->tick();
 

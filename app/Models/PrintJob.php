@@ -14,7 +14,7 @@ use LogicException;
 #[Fillable([
     'printer_id', 'kind', 'order_id', 'send_batch_id', 'copy_no', 'payload', 'status', 'attempts',
     'available_at', 'lease_until', 'lease_token', 'leased_by', 'last_error', 'printed_at', 'dead_at',
-    'rerouted_to_job_id', 'origin_job_id', 'created_by',
+    'rerouted_to_job_id', 'origin_job_id', 'bill_id', 'receipt_id', 'created_by',
 ])]
 class PrintJob extends Model
 {

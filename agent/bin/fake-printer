@@ -84,6 +84,14 @@ function escpos_to_text(string $bytes): string
         }
         if ($c === "\x1D") {
             $cmd = $bytes[$i + 1] ?? '';
+            if ($cmd === 'v' && ($bytes[$i + 2] ?? '') === '0') {
+                // Raster image: GS v 0 m xL xH yL yH, then xL+xH*256 bytes × yL+yH*256 rows.
+                $w = ord($bytes[$i + 4] ?? "\0") + 256 * ord($bytes[$i + 5] ?? "\0");
+                $h = ord($bytes[$i + 6] ?? "\0") + 256 * ord($bytes[$i + 7] ?? "\0");
+                $text .= "[image {$w}x{$h} bytes]";
+                $i += 7 + $w * $h;
+                continue;
+            }
             if ($cmd === 'V') {
                 $text .= "\n--------8<-------- (cut)\n";
                 $i += 3;

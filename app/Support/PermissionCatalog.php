@@ -16,7 +16,7 @@ final class PermissionCatalog
         'orders' => ['orders.create', 'orders.edit_draft', 'orders.send', 'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all'],
         'pricing' => ['pricing.override', 'pricing.apply_discount'],
         'bills' => ['bills.print', 'bills.split', 'bills.reprint'],
-        'payments' => ['payments.take', 'payments.reverse', 'orders.amend_paid'],
+        'payments' => ['payments.take', 'payments.confirm', 'payments.reverse', 'orders.amend_paid'],
         'shifts' => ['shifts.open_own', 'shifts.close_own', 'shifts.view_all', 'dayclose.approve'],
         'menu' => ['menu.manage', 'prices.manage', 'events.manage', 'sponsors.manage'],
         'stock' => ['stock.view', 'stock.receive', 'stock.adjust', 'stock.count'],
@@ -37,7 +37,7 @@ final class PermissionCatalog
         'Manager' => [
             'tables.view_all', 'tables.assign', 'tables.transfer', 'orders.create', 'orders.edit_draft', 'orders.send',
             'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all',
-            'pricing.apply_discount', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'shifts.view_all',
+            'pricing.apply_discount', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'payments.confirm', 'shifts.view_all',
             'stock.view', 'printers.view_health', 'reports.sales', 'reports.department', 'reports.voids', 'reports.dayclose',
         ],
     ];

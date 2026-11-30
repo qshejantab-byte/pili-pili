@@ -23,6 +23,9 @@ final class TextPreview
                     // Double width: one character takes two columns on paper.
                     $lines[] = $item['size'] === Layout::DOUBLE ? implode(' ', mb_str_split($text) ?: ['']) : $text;
                     break;
+                case 'image':
+                    $lines[] = str_repeat(' ', max(0, intdiv($layout->width - 6, 2))).'[logo]';
+                    break;
                 case 'rule':
                     $lines[] = str_repeat($item['char'], $layout->width);
                     break;

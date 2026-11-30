@@ -20,6 +20,8 @@ final class TicketComposer
         return match ($payload['type'] ?? null) {
             'order' => $this->order($payload, $delivery),
             'test' => $this->test($payload),
+            'bill' => $this->money($payload, false),
+            'receipt' => $this->money($payload, true),
             default => throw new UnsupportedJob('Unsupported ticket type: '.($payload['type'] ?? 'none')),
         };
     }
@@ -74,6 +76,109 @@ final class TicketComposer
             $layout->columns($t('items').': '.$count, $t('order').' #'.$p['order']['number']);
             $layout->feed(2)->cut();
         }
+
+        return $layout;
+    }
+
+    /**
+     * Customer bill (before payment) or receipt (after). Amounts are integers; nothing is recalculated here.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function money(array $p, bool $receipt): Layout
+    {
+        foreach (['bill', 'order', 'table', 'waiter', 'lines', 'subtotal', 'total', 'printed_at'] as $key) {
+            if (! isset($p[$key])) {
+                throw new UnsupportedJob("Incomplete bill/receipt: {$key} missing.");
+            }
+        }
+        if (! is_array($p['lines']) || $p['lines'] === [] || ($receipt && ! is_array($p['payments'] ?? null))) {
+            throw new UnsupportedJob('Incomplete bill/receipt: no lines or payments.');
+        }
+        $width = (int) ($p['chars_per_line'] ?? 48);
+        $locale = (string) ($p['locale'] ?? 'en');
+        $t = fn (string $key) => Labels::get($locale, $key);
+        $m = fn (int $amount) => number_format($amount, 0, '.', $locale === 'fr' ? ' ' : ',').' '.($p['currency'] ?? 'RWF');
+        $layout = new Layout($width);
+
+        if (! empty($p['logo']['data'])) {
+            $layout->image((int) $p['logo']['width_bytes'], (int) $p['logo']['height'], (string) $p['logo']['data']);
+        }
+        if (! empty($p['venue']['name'])) {
+            $layout->text((string) $p['venue']['name'], Layout::DOUBLE, true, 'center');
+        }
+        if (! empty($p['venue']['phone'])) {
+            $layout->text((string) $p['venue']['phone'], Layout::NORMAL, false, 'center');
+        }
+        $layout->feed();
+        if (($p['copy'] ?? 0) > 0) {
+            $layout->text($t('copy').' '.$p['copy'], Layout::DOUBLE, true, 'center', true);
+        }
+        $layout->text($t($receipt ? 'receipt_title' : 'bill_title'), Layout::TALL, true, 'center');
+        if (! empty($p['bill']['split'])) {
+            $layout->text($t('split'), Layout::NORMAL, false, 'center');
+        }
+        $layout->rule('=');
+        $layout->columns($t('bill_no').' '.$p['bill']['label'], self::time((string) ($receipt ? ($p['paid_at'] ?? $p['printed_at']) : $p['printed_at'])));
+        $layout->columns(trim($t('table').' '.$p['table']), $t('order').' #'.$p['order']['number']);
+        $layout->text($t('waiter').': '.$p['waiter']);
+        $layout->rule('-');
+
+        foreach ($p['lines'] as $line) {
+            $amount = $m((int) $line['line_total']);
+            $label = $line['qty'].' x '.$line['name'];
+            if (mb_strlen($label) + mb_strlen($amount) + 1 <= $width) {
+                $layout->columns($label, $amount);
+            } else {
+                $layout->text($label, Layout::NORMAL, false, 'left', false, mb_strlen($line['qty'].' x '));
+                $layout->text($amount, Layout::NORMAL, false, 'right');
+            }
+            if ($line['qty'] > 1) {
+                $layout->text('    @ '.$m((int) $line['unit_price']));
+            }
+        }
+
+        $layout->rule('-');
+        $layout->columns($t('subtotal'), $m((int) $p['subtotal']));
+        if (($p['discount'] ?? 0) > 0) {
+            $layout->columns($t('discount').(! empty($p['discount_label']) ? ' '.$p['discount_label'] : ''), '-'.$m((int) $p['discount']));
+        }
+        if (($p['service_charge'] ?? 0) > 0) {
+            $layout->columns($t('service').' '.$p['service_charge_percent'].'%', $m((int) $p['service_charge']));
+        }
+        $layout->columns($t('total'), $m((int) $p['total']), Layout::TALL, true);
+
+        if ($receipt) {
+            $layout->rule('-');
+            foreach ($p['payments'] ?? [] as $payment) {
+                $layout->columns($t($payment['method']).(! empty($payment['reference']) ? ' '.$payment['reference'] : ''), $m((int) $payment['amount']));
+                if (! empty($payment['tip'])) {
+                    $layout->columns('  '.$t('tip'), $m((int) $payment['tip']));
+                }
+                if ($payment['method'] === 'cash' && ! empty($payment['tendered'])) {
+                    $layout->columns('  '.$t('received'), $m((int) $payment['tendered']));
+                }
+            }
+            if (($p['change'] ?? 0) > 0) {
+                $layout->columns($t('change'), $m((int) $p['change']), Layout::TALL, true);
+            }
+            if (! empty($p['cashier'])) {
+                $layout->text($t('cashier').': '.$p['cashier']);
+            }
+        } else {
+            if (($p['paid'] ?? 0) > 0) {
+                $layout->columns($t('paid'), '-'.$m((int) $p['paid']));
+            }
+            $layout->columns($t('balance'), $m((int) ($p['balance'] ?? $p['total'])), Layout::TALL, true);
+            $layout->text($t('not_receipt'), Layout::NORMAL, false, 'center');
+        }
+
+        $layout->rule('-');
+        if (! empty($p['venue']['footer'])) {
+            $layout->text((string) $p['venue']['footer'], Layout::NORMAL, false, 'center');
+        }
+        $layout->text($t('thanks'), Layout::NORMAL, true, 'center');
+        $layout->feed(2)->cut();
 
         return $layout;
     }

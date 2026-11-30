@@ -14,6 +14,7 @@ use App\Models\SendBatch;
 use App\Models\User;
 use App\Services\AccessGuard;
 use App\Services\AuditLogger;
+use App\Services\Printing\PrinterRouter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -110,7 +111,7 @@ final class OrderService
 
         try {
             DB::transaction(function () use ($actor, $order, $data) {
-                $order = $this->lockOpen($order);
+                $order = $this->lockForNewItems($order);
                 $item = $this->sellableItem($data['item_id']);
                 $price = $this->prices->resolve($item, now());
 
@@ -334,6 +335,25 @@ final class OrderService
         return $last + 1;
     }
 
+    /**
+     * Adding items is allowed on an open order and on a billed one (the customer orders more after the bill
+     * was printed). A billed order goes back to open; billing it again makes a new bill version, or an extra
+     * bill if payments have started (plan §5 step 5). Paid and cancelled orders stay closed.
+     */
+    private function lockForNewItems(Order $order): Order
+    {
+        $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+        if ($locked->status === 'billed') {
+            $locked->forceFill(['status' => 'open'])->save();
+            DiningTable::whereKey($locked->dining_table_id)->update(['status' => 'occupied']);
+            $this->audit->record('order.reopened', $locked, ['status' => 'billed'], ['status' => 'open'], ['reason' => 'items added after billing']);
+        } elseif (! $locked->isOpen()) {
+            throw PosConflict::because('order_not_open');
+        }
+
+        return $locked;
+    }
+
     private function lockOpen(Order $order): Order
     {
         $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -429,24 +449,9 @@ final class OrderService
         return array_values($routes);
     }
 
-    /**
-     * The printer a ticket goes to (plan §5 step 3: the backup is used when the main one is down).
-     * 1. the department's printer, if turned on and not reported down;
-     * 2. else its backup, if turned on and not reported down;
-     * 3. else the printer that is turned on even if down: the ticket waits, retries, and is re-sent to
-     *    the backup when it is declared dead. Send is never refused just because a printer is offline.
-     */
     private function usablePrinter(?Printer $printer): ?Printer
     {
-        $fallback = $printer?->fallback;
-
-        foreach ([[$printer, true], [$fallback, true], [$printer, false], [$fallback, false]] as [$candidate, $mustBeUp]) {
-            if ($candidate?->active && (! $mustBeUp || ! $candidate->isDown())) {
-                return $candidate;
-            }
-        }
-
-        return null;
+        return PrinterRouter::usable($printer);
     }
 
     private function cleanNote(?string $note): ?string

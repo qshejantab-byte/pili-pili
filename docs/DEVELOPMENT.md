@@ -60,3 +60,7 @@ php85 agent/bin/pili-agent run --verbose                                        
 ```
 
 Agent tests: `php85 vendor/bin/phpunit --testsuite Agent`. `tests/Feature/PrintingEndToEndTest.php` runs the real agent against the API and the simulator.
+
+## Billing and payments
+
+Rules for bills, splits, payments, receipts and shifts: [BILLING.md](BILLING.md).

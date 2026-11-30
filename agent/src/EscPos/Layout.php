@@ -32,7 +32,9 @@ final class Layout
     /** Adds text, wrapped to the width. Continuation lines are indented by $hang characters. */
     public function text(string $text, string $size = self::NORMAL, bool $bold = false, string $align = 'left', bool $invert = false, int $hang = 0): self
     {
-        foreach (self::wrap($text, $this->charsFor($size), $hang) as $line) {
+        // Text that fits is kept exactly (column padding and indentation matter); longer text is word-wrapped.
+        $fits = mb_strlen($text) <= $this->charsFor($size) && ! str_contains($text, "\n");
+        foreach ($fits ? [rtrim($text)] : self::wrap($text, $this->charsFor($size), $hang) as $line) {
             $this->items[] = ['type' => 'text', 'text' => $line, 'size' => $size, 'bold' => $bold, 'align' => $align, 'invert' => $invert];
         }
 
@@ -49,6 +51,18 @@ final class Layout
         }
 
         return $this->text($left, $size, $bold)->text($right, $size, $bold, 'right');
+    }
+
+    /** A centred 1-bit raster image (the venue logo), printed with ESC/POS GS v 0. */
+    public function image(int $widthBytes, int $height, string $base64): self
+    {
+        $data = base64_decode($base64, true);
+        if ($data === false || $widthBytes < 1 || $height < 1 || strlen($data) !== $widthBytes * $height) {
+            return $this; // a broken logo must never stop a receipt
+        }
+        $this->items[] = ['type' => 'image', 'width_bytes' => $widthBytes, 'height' => $height, 'data' => $data];
+
+        return $this;
     }
 
     public function rule(string $char = '-'): self

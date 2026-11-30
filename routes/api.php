@@ -3,11 +3,13 @@
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AgentApiController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DiningTableController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\PrintJobController;
@@ -15,6 +17,7 @@ use App\Http\Controllers\Api\PrintServiceController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
+use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\TableAssignmentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VoidReasonController;
@@ -156,4 +159,26 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::get('/alerts', [PrintServiceController::class, 'alerts'])->middleware('permission:printers.manage|printers.view_health');
     Route::post('/print-jobs/{job}/retry', [PrintServiceController::class, 'retry'])->middleware('permission:printers.manage|orders.reprint');
     Route::get('/print-jobs/{job}/preview', [PrintServiceController::class, 'preview'])->middleware('permission:printers.manage|printers.view_health|orders.reprint');
+
+    // ── Billing and payments (phase 4). Order/table access is checked in the controllers too. ──
+    Route::get('/orders/{order}/billing', [BillingController::class, 'show'])->middleware('permission:bills.print|bills.reprint|payments.take|payments.confirm|orders.view_all');
+    Route::post('/orders/{order}/bills', [BillingController::class, 'create'])->middleware('permission:bills.print');
+    Route::post('/bills/{bill}/discount', [BillingController::class, 'discount'])->middleware('permission:pricing.apply_discount');
+    Route::post('/bills/{bill}/service-charge', [BillingController::class, 'serviceCharge'])->middleware('permission:bills.print');
+    Route::post('/bills/{bill}/split', [BillingController::class, 'split'])->middleware('permission:bills.split');
+    Route::post('/bills/{bill}/print', [BillingController::class, 'print'])->middleware('permission:bills.print|bills.reprint');
+    Route::post('/bills/{bill}/receipt/print', [BillingController::class, 'printReceipt'])->middleware('permission:bills.print|bills.reprint');
+    Route::get('/bills/{bill}/preview', [BillingController::class, 'preview'])->middleware('permission:bills.print|bills.reprint|payments.take|payments.confirm|orders.view_all');
+
+    Route::post('/bills/{bill}/payments', [PaymentController::class, 'store'])->middleware('permission:payments.take');
+    Route::get('/payments/pending', [PaymentController::class, 'pending'])->middleware('permission:payments.confirm');
+    Route::post('/payments/{payment}/confirm', [PaymentController::class, 'confirm'])->middleware('permission:payments.confirm');
+    Route::post('/payments/{payment}/fail', [PaymentController::class, 'fail'])->middleware('permission:payments.confirm');
+    Route::post('/payments/{payment}/cancel', [PaymentController::class, 'cancel'])->middleware('permission:payments.take|payments.confirm');
+
+    Route::get('/shifts/current', [ShiftController::class, 'current'])->middleware('permission:shifts.open_own|shifts.close_own|payments.take');
+    Route::get('/shifts', [ShiftController::class, 'index'])->middleware('permission:shifts.open_own|shifts.close_own|shifts.view_all');
+    Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->middleware('permission:shifts.open_own|shifts.close_own|shifts.view_all');
+    Route::post('/shifts', [ShiftController::class, 'open'])->middleware('permission:shifts.open_own');
+    Route::post('/shifts/{shift}/close', [ShiftController::class, 'close'])->middleware('permission:shifts.close_own');
 });

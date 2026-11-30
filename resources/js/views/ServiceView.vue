@@ -58,7 +58,9 @@ onUnmounted(() => {
 
 async function openTable(tbl) {
     if (tbl.order) {
-        router.push({ name: 'order', params: { id: tbl.order.id } });
+        // People who only bill and take payments go straight to the bill.
+        const billOnly = !canOrder.value && auth.can('bills.print', 'payments.take', 'payments.confirm');
+        router.push({ name: billOnly ? 'bill' : 'order', params: { id: tbl.order.id } });
         return;
     }
     if (!canOrder.value) return;

@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Printer;
 use App\Models\PrintJob;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PiliAgent\Agent;
 use PiliAgent\Cloud\CloudClient;
@@ -165,6 +168,35 @@ class PrintingEndToEndTest extends TestCase
         $this->assertStringContainsString('PRINTED HERE INSTEAD OF Kitchen printer', $spare);
         $this->assertStringContainsString('1 x Brochette', $spare);
         $this->assertSame('printed', PrintJob::where('printer_id', $this->sparePrinter->id)->sole()->status);
+    }
+
+    public function test_paying_at_the_till_prints_the_bill_and_then_the_receipt(): void
+    {
+        $tillSim = new FakePrinter;
+        Printer::create(['name' => 'Till', 'ip' => '127.0.0.1', 'port' => $tillSim->port, 'paper_mm' => 58, 'is_cashier' => true]);
+        Setting::current()->update(['service_charge_enabled' => true, 'service_charge_percent' => 10]);
+
+        // All staff actions first; then the agent prints (one ticket per printer per cycle).
+
+        $this->addLine($this->orderId, $this->brochette, 2);
+        $this->send($this->orderId)->assertCreated();
+        $cashier = $this->userWith(['tables.view_all', 'orders.view_all', 'bills.print', 'payments.take', 'shifts.open_own'], 'Cashier');
+        $this->actingAs($cashier)->postJson('/api/shifts', ['opening_float' => 0])->assertCreated();
+        $billId = $this->postJson("/api/orders/{$this->orderId}/bills", ['client_uuid' => (string) Str::uuid()])->assertCreated()->json('bills.0.id');
+        $this->postJson("/api/bills/{$billId}/payments", [
+            'client_uuid' => (string) Str::uuid(), 'method' => 'cash', 'amount' => 7_700, 'tendered' => 10_000,
+        ])->assertCreated();
+        $this->agent->tick(); // kitchen ticket and bill
+        $this->agent->tick(); // receipt
+
+        [$bill, $receipt] = $tillSim->received();
+        $this->assertStringContainsString('BILL', $bill);
+        $this->assertMatchesRegularExpression('/^TO PAY +7,700 RWF$/m', $bill);
+        $this->assertStringContainsString('RECEIPT', $receipt);
+        $this->assertMatchesRegularExpression('/^TOTAL +7,700 RWF$/m', $receipt);
+        $this->assertMatchesRegularExpression('/^CHANGE +2,300 RWF$/m', $receipt);
+        $this->assertSame(['printed'], PrintJob::whereIn('kind', ['bill', 'receipt'])->pluck('status')->unique()->values()->all());
+        $tillSim->stop();
     }
 
     public function test_a_test_page_requested_from_the_printers_screen_prints(): void

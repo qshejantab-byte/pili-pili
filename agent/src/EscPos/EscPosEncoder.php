@@ -42,6 +42,10 @@ final class EscPosEncoder
                         .self::GS.'B'.chr($item['invert'] ? 1 : 0)
                         .self::toCharset($item['text'], $charset)."\n";
                     break;
+                case 'image':
+                    $out .= self::ESC.'a'.chr(1).self::GS.'v0'.chr(0)
+                        .pack('v', $item['width_bytes']).pack('v', $item['height']).$item['data']."\n";
+                    break;
                 case 'rule':
                     $out .= self::ESC.'a'.chr(0).self::GS.'!'.chr(0).self::ESC.'E'.chr(0).self::GS.'B'.chr(0)
                         .str_repeat($item['char'], $layout->width)."\n";
