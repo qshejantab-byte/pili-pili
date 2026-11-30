@@ -14,6 +14,7 @@ const routes = [
             { path: 'assign', name: 'assign', component: () => import('./views/AssignTablesView.vue'), meta: { permission: ['tables.assign', 'tables.transfer'] } },
             { path: 'tables', name: 'tables', component: () => import('./views/TablesView.vue'), meta: { permission: ['tables.manage'] } },
             { path: 'menu', name: 'menu', component: () => import('./views/MenuView.vue'), meta: { permission: ['menu.manage', 'prices.manage'] } },
+            { path: 'print-status', name: 'print-status', component: () => import('./views/PrintStatusView.vue'), meta: { permission: ['printers.manage', 'printers.view_health'] } },
             { path: 'printers', name: 'printers', component: () => import('./views/PrintersView.vue'), meta: { permission: ['printers.manage'] } },
             { path: 'users', name: 'users', component: () => import('./views/UsersView.vue'), meta: { permission: ['users.manage'] } },
             { path: 'roles', name: 'roles', component: () => import('./views/RolesView.vue'), meta: { permission: ['roles.manage'] } },

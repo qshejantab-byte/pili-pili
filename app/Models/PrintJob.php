@@ -13,10 +13,22 @@ use LogicException;
  */
 #[Fillable([
     'printer_id', 'kind', 'order_id', 'send_batch_id', 'copy_no', 'payload', 'status', 'attempts',
-    'lease_until', 'last_error', 'printed_at', 'created_by',
+    'available_at', 'lease_until', 'lease_token', 'leased_by', 'last_error', 'printed_at', 'dead_at',
+    'rerouted_to_job_id', 'origin_job_id', 'created_by',
 ])]
 class PrintJob extends Model
 {
+    /** Attempts before a job is declared dead (POS_REBUILD_PLAN.md §5 step 4). */
+    public const MAX_ATTEMPTS = 5;
+
+    /** Seconds the agent may hold a job before it is handed out again. */
+    public const LEASE_SECONDS = 30;
+
+    /** Wait before retry n (1-based), in seconds. */
+    public const BACKOFF = [5, 15, 30, 60];
+
+    protected $hidden = ['lease_token', 'send_guard'];
+
     protected function casts(): array
     {
         return [
@@ -25,6 +37,8 @@ class PrintJob extends Model
             'attempts' => 'integer',
             'lease_until' => 'datetime',
             'printed_at' => 'datetime',
+            'available_at' => 'datetime',
+            'dead_at' => 'datetime',
         ];
     }
 

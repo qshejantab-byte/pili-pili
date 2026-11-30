@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AgentApiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DiningTableController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\PrintJobController;
+use App\Http\Controllers\Api\PrintServiceController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
@@ -29,6 +31,13 @@ Route::post('/setup', [SetupController::class, 'store'])->middleware('throttle:s
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:pin-login');
 
 Route::get('/venue/logo', [SettingsController::class, 'logo']);
+
+// ── Local Agent (phase 3): bearer token of a print service, never a staff session ──
+Route::prefix('agent')->middleware(['auth:sanctum', 'agent', 'throttle:agent'])->group(function () {
+    Route::post('/heartbeat', [AgentApiController::class, 'heartbeat']);
+    Route::post('/jobs/lease', [AgentApiController::class, 'lease']);
+    Route::post('/jobs/{job}/ack', [AgentApiController::class, 'ack']);
+});
 
 Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
@@ -134,4 +143,17 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('permission:orders.void_draft');
 
     Route::get('/print-jobs', [PrintJobController::class, 'index'])->middleware('permission:printers.manage|printers.view_health');
+
+    // ── Printing (phase 3): print services, health, alerts, problem jobs, test print ──
+    Route::middleware('permission:printers.manage')->group(function () {
+        Route::get('/agents', [PrintServiceController::class, 'agents']);
+        Route::post('/agents', [PrintServiceController::class, 'createAgent']);
+        Route::post('/agents/{agent}/revoke', [PrintServiceController::class, 'revokeAgent']);
+        Route::post('/printers/{printer}/test-print', [PrintServiceController::class, 'testPrint']);
+        Route::post('/print-jobs/{job}/cancel', [PrintServiceController::class, 'cancel']);
+    });
+    Route::get('/printers/health', [PrintServiceController::class, 'health'])->middleware('permission:printers.manage|printers.view_health');
+    Route::get('/alerts', [PrintServiceController::class, 'alerts'])->middleware('permission:printers.manage|printers.view_health');
+    Route::post('/print-jobs/{job}/retry', [PrintServiceController::class, 'retry'])->middleware('permission:printers.manage|orders.reprint');
+    Route::get('/print-jobs/{job}/preview', [PrintServiceController::class, 'preview'])->middleware('permission:printers.manage|printers.view_health|orders.reprint');
 });

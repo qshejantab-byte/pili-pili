@@ -56,6 +56,7 @@ class PrinterController extends Controller
             ],
             'port' => ['sometimes', 'integer', 'between:1,65535'],
             'paper_mm' => [$required, 'integer', Rule::in(array_keys(Printer::PAPER_SIZES))],
+            'codepage' => ['sometimes', Rule::in(Printer::CODEPAGES)],
             'is_cashier' => ['sometimes', 'boolean'],
             'fallback_printer_id' => [
                 'sometimes', 'nullable', 'integer', Rule::exists('printers', 'id'),

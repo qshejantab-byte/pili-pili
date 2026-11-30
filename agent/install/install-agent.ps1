@@ -1,0 +1,64 @@
+<#
+  Installs the PILI POS print agent as a background task that starts with Windows (before anyone logs in)
+  and restarts itself if it stops. Run from an Administrator PowerShell, in the agent folder:
+
+    powershell -ExecutionPolicy Bypass -File install\install-agent.ps1 [-Php C:\php\8.5\php.exe]
+
+  Before running: put config.json (shown once in Printers > Print services) in the agent folder.
+  It only creates the task "PILI-PrintAgent" and restricts access to config.json and data\.
+#>
+param(
+    [string]$Php = 'C:\php\8.5\php.exe',
+    [string]$TaskName = 'PILI-PrintAgent'
+)
+$ErrorActionPreference = 'Stop'
+
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this script from an Administrator PowerShell.'
+}
+
+$AgentDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$Config = Join-Path $AgentDir 'config.json'
+$DataDir = Join-Path $AgentDir 'data'
+$Runner = Join-Path $PSScriptRoot 'run-agent.cmd'
+
+# 1. Checks
+if (-not (Test-Path $Php)) { throw "PHP not found at $Php. Install PHP 8.5 or pass -Php." }
+$version = & $Php -r 'echo PHP_VERSION;'
+if ([version]($version -replace '[^0-9.].*$', '') -lt [version]'8.5.0') { throw "PHP 8.5 or newer is required (found $version)." }
+foreach ($ext in 'curl', 'mbstring', 'iconv', 'pdo_sqlite') {
+    $loaded = & $Php -r "echo extension_loaded('$ext') ? 'yes' : 'no';"
+    if ($loaded -ne 'yes') { throw "PHP extension '$ext' is not enabled in php.ini." }
+}
+if (-not (Test-Path $Config)) { throw "Missing $Config. Create a print service in Printers > Print services and save its config there." }
+& $Php (Join-Path $AgentDir 'bin\pili-agent') status --config="$Config" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'config.json is not valid (run: php bin\pili-agent status).' }
+
+# 2. Lock down the key and the local database: only SYSTEM and Administrators.
+New-Item -ItemType Directory -Force $DataDir | Out-Null
+foreach ($path in @($DataDir)) {
+    & icacls $path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
+}
+& icacls $Config /inheritance:r /grant:r '*S-1-5-18:R' '*S-1-5-32-544:F' /Q | Out-Null
+
+# 3. Task: at start-up, as SYSTEM, no time limit, restart on failure. The runner restarts PHP if it exits.
+$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$Runner`"" -WorkingDirectory $AgentDir
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
+    -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+$taskPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+[Environment]::SetEnvironmentVariable('PILI_PHP', $Php, 'Machine')
+
+if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+}
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $taskPrincipal `
+    -Description 'PILI POS print agent: prints kitchen, bar and cashier tickets.' | Out-Null
+Start-ScheduledTask -TaskName $TaskName
+
+Start-Sleep -Seconds 5
+Write-Host "Installed and started '$TaskName'."
+Write-Host "Check: Printers > Print status in PILI POS should show the print service Online within 15 seconds."
+Write-Host "Logs: $DataDir\logs"

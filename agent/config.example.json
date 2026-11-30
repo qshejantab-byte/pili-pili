@@ -1,0 +1,10 @@
+{
+    "server_url": "https://pos.example.com",
+    "token": "PASTE-THE-TOKEN-SHOWN-ONCE-IN-PRINTERS-PRINT-SERVICE",
+    "poll_seconds": 1.5,
+    "heartbeat_seconds": 15,
+    "connect_timeout": 3,
+    "write_timeout": 10,
+    "ca_file": null,
+    "allow_insecure_http": false
+}

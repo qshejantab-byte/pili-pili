@@ -19,6 +19,9 @@ return [
         'reorder_mismatch' => 'La liste a changé pendant la modification. Rechargez et réessayez.',
     ],
     'conflict' => [
+        'lease_lost' => 'Ce bon a été confié à une autre livraison ou modifié entre-temps.',
+        'job_not_retryable' => 'Seuls les bons en échec ou en attente peuvent être relancés, déplacés ou annulés.',
+        'already_on_printer' => 'Cette imprimante a déjà ce bon.',
         'duplicate_request' => 'Cette demande a déjà servi pour autre chose. Rechargez et réessayez.',
         'try_again' => 'Un autre appareil a modifié ceci au même moment. Réessayez.',
         'table_inactive' => 'Cette table est désactivée.',
@@ -27,6 +30,9 @@ return [
         'line_already_sent' => 'Cet article a déjà été envoyé en cuisine ou au bar. Seule une personne autorisée peut annuler un article envoyé.',
         'line_void' => 'Cet article a déjà été retiré.',
         'order_has_sent_items' => 'Des articles ont déjà été envoyés : cette commande ne peut pas être annulée ici.',
+    ],
+    'printing' => [
+        'printer_off' => 'Cette imprimante est désactivée. Activez-la d\'abord.',
     ],
     'orders' => [
         'item_unavailable' => 'Cet article n\'est pas en vente pour le moment.',

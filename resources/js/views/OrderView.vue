@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import BaseModal from '../components/BaseModal.vue';
@@ -97,6 +97,13 @@ onMounted(async () => {
         message.value = errorText(error);
     }
 });
+
+// While tickets are still waiting to print, refresh so the waiter sees "printed" or "failed".
+const waitingTickets = computed(() => (order.value?.batches ?? []).some((b) => b.print_jobs.some((j) => ['queued', 'sending'].includes(j.status))));
+const pollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && waitingTickets.value && pending.value === 0 && !editing.value) reload();
+}, 5000);
+onUnmounted(() => clearInterval(pollTimer));
 
 function addItem(item) {
     flashed.value = item.id;
@@ -268,7 +275,7 @@ function cancelOrder() {
                             </li>
                         </ul>
                         <p class="mt-1 text-xs text-slate-500">
-                            🖨 <span v-for="(job, i) in batch.print_jobs" :key="job.id">{{ i ? ', ' : '' }}{{ job.printer }}<template v-if="job.copy_no"> ({{ t('order.copy', { n: job.copy_no }) }})</template> — {{ t(`order.job.${job.status}`) }}</span>
+                            🖨 <span v-for="(job, i) in batch.print_jobs" :key="job.id">{{ i ? ', ' : '' }}{{ job.printer }}<template v-if="job.copy_no"> ({{ t('order.copy', { n: job.copy_no }) }})</template> — <span :class="job.status === 'dead' && 'font-semibold text-red-700'">{{ t(`order.job.${job.status}`) }}</span></span>
                         </p>
                     </div>
 

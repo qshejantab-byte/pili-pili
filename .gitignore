@@ -43,3 +43,8 @@ Thumbs.db
 /public/sw.js
 /public/workbox-*.js
 /.claude/settings.local.json
+
+# Local Agent
+/agent/config.json
+/agent/data/
+/storage/fake-printers/

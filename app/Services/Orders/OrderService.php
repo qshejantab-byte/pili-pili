@@ -271,7 +271,7 @@ final class OrderService
 
         return DB::transaction(function () use ($actor, $order, $batch) {
             Order::query()->lockForUpdate()->findOrFail($order->id);
-            $originals = $batch->printJobs()->where('copy_no', 0)->with('printer.fallback')->get();
+            $originals = $batch->printJobs()->where('copy_no', 0)->with(['printer.status', 'printer.fallback.status'])->get();
 
             $created = $originals->map(function (PrintJob $original) use ($actor, $batch) {
                 $printer = $this->usablePrinter($original->printer)
@@ -397,7 +397,7 @@ final class OrderService
      */
     private function routeToPrinters(Collection $lines): array
     {
-        $departments = Department::query()->with('printer.fallback')->findMany($lines->pluck('department_id')->unique())->keyBy('id');
+        $departments = Department::query()->with(['printer.status', 'printer.fallback.status'])->findMany($lines->pluck('department_id')->unique())->keyBy('id');
         $routes = [];
         $unroutable = [];
 
@@ -429,13 +429,24 @@ final class OrderService
         return array_values($routes);
     }
 
+    /**
+     * The printer a ticket goes to (plan §5 step 3: the backup is used when the main one is down).
+     * 1. the department's printer, if turned on and not reported down;
+     * 2. else its backup, if turned on and not reported down;
+     * 3. else the printer that is turned on even if down: the ticket waits, retries, and is re-sent to
+     *    the backup when it is declared dead. Send is never refused just because a printer is offline.
+     */
     private function usablePrinter(?Printer $printer): ?Printer
     {
-        if ($printer?->active) {
-            return $printer;
+        $fallback = $printer?->fallback;
+
+        foreach ([[$printer, true], [$fallback, true], [$printer, false], [$fallback, false]] as [$candidate, $mustBeUp]) {
+            if ($candidate?->active && (! $mustBeUp || ! $candidate->isDown())) {
+                return $candidate;
+            }
         }
 
-        return $printer?->fallback?->active ? $printer->fallback : null;
+        return null;
     }
 
     private function cleanNote(?string $note): ?string

@@ -48,3 +48,15 @@ The script cleanly stops a manually started MySQL 8.4 on port 3307, registers `P
 - Never commit `.env`, backups, `*.sql` or credential files (`.gitignore` covers these).
 - Every new API route needs a `permission:` middleware and a feature test showing that a denied user gets 403.
 - Money is stored as integers (RWF). History is never edited; corrections are new rows.
+
+## Print agent (local development)
+
+The agent lives in `agent/` and has no dependency on Laravel. Venue installation, delivery guarantees and recovery are covered in [PRINT_AGENT.md](PRINT_AGENT.md).
+
+```sh
+php85 agent/bin/fake-printer --port=9101 --out=storage/fake-printers/kitchen   # a simulated printer
+# In the app: Printers → add a printer 127.0.0.1:9101; Print services → Add → save the text as agent/config.json
+php85 agent/bin/pili-agent run --verbose                                          # http://localhost is allowed for development
+```
+
+Agent tests: `php85 vendor/bin/phpunit --testsuite Agent`. `tests/Feature/PrintingEndToEndTest.php` runs the real agent against the API and the simulator.

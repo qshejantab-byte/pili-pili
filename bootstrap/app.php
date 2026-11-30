@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnforceSessionPolicy;
+use App\Http\Middleware\EnsureAgent;
 use App\Http\Middleware\RequirePermission;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'permission' => RequirePermission::class,
             'pos.session' => EnforceSessionPolicy::class,
+            'agent' => EnsureAgent::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

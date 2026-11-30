@@ -1,8 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import LocaleSwitch from '../components/LocaleSwitch.vue';
+import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 
 const { t } = useI18n();
@@ -18,6 +19,7 @@ const links = computed(() => [
     { name: 'tables', label: t('nav.tables'), perm: ['tables.manage'] },
     { name: 'menu', label: t('nav.menu'), perm: ['menu.manage', 'prices.manage'] },
     { name: 'printers', label: t('nav.printers'), perm: ['printers.manage'] },
+    { name: 'print-status', label: t('nav.printStatus'), perm: ['printers.manage', 'printers.view_health'] },
     { name: 'users', label: t('nav.users'), perm: 'users.manage' },
     { name: 'roles', label: t('nav.roles'), perm: 'roles.manage' },
     { name: 'audit', label: t('nav.audit'), perm: 'audit.view' },
@@ -26,6 +28,35 @@ const links = computed(() => [
 ].filter((l) => !l.perm || auth.can(...[l.perm].flat())));
 
 watch(() => route.fullPath, () => { open.value = false; });
+
+// Printing problems are shown on every screen to those who can act on them (plan §5 step 4: alert the Owner/manager).
+const ALERT_MS = 30000;
+const alerts = ref(null);
+let alertTimer = null;
+const canSeePrinting = computed(() => auth.can('printers.manage', 'printers.view_health'));
+const printingProblem = computed(() => {
+    const a = alerts.value;
+    if (!a) return null;
+    if (a.agent_offline) return t('alerts.agentOffline');
+    if (a.dead_jobs) return t('alerts.deadJobs', a.dead_jobs);
+    if (a.printers_down) return t('alerts.printersDown', a.printers_down);
+    if (a.stuck_jobs) return t('alerts.stuckJobs', a.stuck_jobs);
+    return null;
+});
+
+async function loadAlerts() {
+    if (!canSeePrinting.value || document.visibilityState !== 'visible') return;
+    try {
+        alerts.value = await api.get('/alerts');
+    } catch {
+        /* keep the last known state; the next poll tries again */
+    }
+}
+onMounted(() => {
+    loadAlerts();
+    alertTimer = setInterval(loadAlerts, ALERT_MS);
+});
+onUnmounted(() => clearInterval(alertTimer));
 
 async function logout() {
     await auth.logout();
@@ -70,6 +101,15 @@ async function logout() {
         </nav>
 
         <main class="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+            <RouterLink
+                v-if="printingProblem && route.name !== 'print-status'"
+                :to="{ name: 'print-status' }"
+                class="mb-4 flex min-h-12 items-center justify-between gap-3 rounded-lg bg-red-700 px-4 py-2 font-semibold text-white"
+                role="alert"
+            >
+                <span>🖨 {{ printingProblem }}</span>
+                <span class="shrink-0 underline">{{ t('alerts.open') }}</span>
+            </RouterLink>
             <RouterView />
         </main>
     </div>

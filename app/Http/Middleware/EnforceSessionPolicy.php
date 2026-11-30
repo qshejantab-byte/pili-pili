@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Closure;
 use Illuminate\Http\Request;
@@ -25,6 +26,11 @@ class EnforceSessionPolicy
 
         if ($user === null) {
             return $next($request);
+        }
+
+        // Staff routes are for staff sessions only. A print-service token is refused here.
+        if (! $user instanceof User) {
+            return response()->json(['message' => __('pos.errors.session_ended'), 'code' => 'not_a_user'], Response::HTTP_UNAUTHORIZED);
         }
 
         $reason = null;

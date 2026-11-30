@@ -19,6 +19,9 @@ return [
         'reorder_mismatch' => 'The list changed while you were editing. Reload and try again.',
     ],
     'conflict' => [
+        'lease_lost' => 'This print job was handed to another delivery or changed meanwhile.',
+        'job_not_retryable' => 'Only failed or waiting tickets can be retried, moved or cancelled.',
+        'already_on_printer' => 'That printer already has this ticket.',
         'duplicate_request' => 'This request was already used for something else. Reload and try again.',
         'try_again' => 'Another device changed this at the same moment. Try again.',
         'table_inactive' => 'This table is turned off.',
@@ -27,6 +30,9 @@ return [
         'line_already_sent' => 'This item was already sent to the kitchen or bar. It can only be cancelled by someone allowed to cancel sent items.',
         'line_void' => 'This item was already removed.',
         'order_has_sent_items' => 'Items were already sent, so this order cannot be cancelled here.',
+    ],
+    'printing' => [
+        'printer_off' => 'This printer is turned off. Turn it on first.',
     ],
     'orders' => [
         'item_unavailable' => 'This item is not on sale right now.',

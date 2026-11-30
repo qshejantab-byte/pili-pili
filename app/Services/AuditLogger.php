@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,12 @@ final class AuditLogger
         ?array $context = null,
         ?User $actor = null,
     ): AuditLog {
-        $actor ??= $this->request->user();
+        // Only staff are actors. Requests from the print service (an Agent) are recorded with no user.
+        $requester = $this->request->user();
+        $actor ??= $requester instanceof User ? $requester : null;
+        if ($requester instanceof Agent) {
+            $context = [...($context ?? []), 'agent_id' => $requester->getKey()];
+        }
 
         return AuditLog::create([
             'user_id' => $actor?->getKey(),

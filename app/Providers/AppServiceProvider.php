@@ -27,5 +27,8 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('setup', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
+
+        // A healthy agent makes about 60 calls a minute (poll every 1.5 s, plus results and heartbeats).
+        RateLimiter::for('agent', fn (Request $request) => Limit::perMinute(600)->by('agent:'.($request->user()?->getKey() ?? $request->ip())));
     }
 }

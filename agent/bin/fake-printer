@@ -1,0 +1,103 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Printer simulator for tests and demos (no hardware needed). Listens like a network thermal printer
+ * and saves what it receives: <out>/job-<n>.bin (raw ESC/POS) and <out>/job-<n>.txt (readable text).
+ *
+ *   php agent/bin/fake-printer --port=9101 --out=storage/fake-printers/kitchen [--paper-out] [--drop-after=N] [--delay-ms=N]
+ *
+ * --paper-out     answer the paper-status request with "paper end"
+ * --drop-after=N  close the connection after N bytes (simulates a printer losing power mid-ticket)
+ * --delay-ms=N    wait before reading (a slow printer)
+ */
+
+$opts = getopt('', ['port:', 'out:', 'paper-out', 'drop-after:', 'delay-ms:', 'host:']);
+$port = (int) ($opts['port'] ?? 9100);
+$host = $opts['host'] ?? '127.0.0.1';
+$out = $opts['out'] ?? sys_get_temp_dir().'/fake-printer-'.$port;
+$dropAfter = isset($opts['drop-after']) ? (int) $opts['drop-after'] : null;
+$delayMs = (int) ($opts['delay-ms'] ?? 0);
+@mkdir($out, 0777, true);
+
+$server = @stream_socket_server("tcp://{$host}:{$port}", $errno, $errstr);
+if ($server === false) {
+    fwrite(STDERR, "Cannot listen on {$host}:{$port}: {$errstr}\n");
+    exit(1);
+}
+fwrite(STDOUT, "READY {$host}:{$port}\n");
+
+$count = count(glob("{$out}/job-*.bin") ?: []);
+while (true) {
+    $conn = @stream_socket_accept($server, -1);
+    if ($conn === false) {
+        continue;
+    }
+    if ($delayMs) {
+        usleep($delayMs * 1000);
+    }
+    stream_set_timeout($conn, 2);
+    $data = '';
+    while (! feof($conn)) {
+        $chunk = fread($conn, 8192);
+        if ($chunk === false || $chunk === '') {
+            $meta = stream_get_meta_data($conn);
+            if ($meta['timed_out']) {
+                break;
+            }
+            continue;
+        }
+        $data .= $chunk;
+        // Answer a paper-status request (DLE EOT 4) like a real printer: 0x12 = ok, 0x72 = paper end.
+        if ($data === "\x10\x04\x04") {
+            fwrite($conn, chr(isset($opts['paper-out']) ? 0x72 : 0x12));
+            break;
+        }
+        if ($dropAfter !== null && strlen($data) >= $dropAfter) {
+            $data = substr($data, 0, $dropAfter);
+            break;
+        }
+    }
+    fclose($conn);
+    if ($data === '' || $data === "\x10\x04\x04") {
+        continue; // health probe
+    }
+
+    $count++;
+    $name = sprintf('%s/job-%04d', $out, $count);
+    file_put_contents("{$name}.bin", $data);
+    file_put_contents("{$name}.txt", escpos_to_text($data));
+    fwrite(STDOUT, "RECEIVED {$count} ".strlen($data)." bytes\n");
+}
+
+/** Strips ESC/POS commands and converts CP858 text back to UTF-8, for reading what was printed. */
+function escpos_to_text(string $bytes): string
+{
+    $text = '';
+    $len = strlen($bytes);
+    for ($i = 0; $i < $len; $i++) {
+        $c = $bytes[$i];
+        if ($c === "\x1B") {
+            $cmd = $bytes[$i + 1] ?? '';
+            $i += match ($cmd) { '@', '2' => 1, 'd', 'a', 'E', 't' => 2, default => 1 };
+            continue;
+        }
+        if ($c === "\x1D") {
+            $cmd = $bytes[$i + 1] ?? '';
+            if ($cmd === 'V') {
+                $text .= "\n--------8<-------- (cut)\n";
+                $i += 3;
+            } else {
+                $i += 2;
+            }
+            continue;
+        }
+        if ($c === "\x10") {
+            $i += 2;
+            continue;
+        }
+        $text .= $c;
+    }
+
+    return (string) @iconv('CP858', 'UTF-8//IGNORE', $text);
+}

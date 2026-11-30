@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AgentsPanel from '../components/AgentsPanel.vue';
 import BaseModal from '../components/BaseModal.vue';
 import { api } from '../api';
 import { useForm } from '../composables/useForm';
 
 const PAPER_SIZES = [58, 80, 112];
+const CODEPAGES = ['cp858', 'cp850', 'cp437', 'wpc1252'];
 
 const { t } = useI18n();
 const { busy, errors, message, run } = useForm();
@@ -29,6 +31,7 @@ function open(p = null) {
         paper_mm: p?.paper_mm ?? 80,
         is_cashier: p?.is_cashier ?? false,
         fallback_printer_id: p?.fallback_printer_id ?? null,
+        codepage: p?.codepage ?? 'cp858',
         active: p?.active ?? true,
     };
 }
@@ -41,6 +44,13 @@ async function save() {
         editing.value = null;
         await run(load);
     }
+}
+
+const testSent = ref(null);
+
+async function testPrint(p) {
+    testSent.value = null;
+    if (await run(() => api.post(`/printers/${p.id}/test-print`))) testSent.value = p.id;
 }
 
 async function remove() {
@@ -133,7 +143,18 @@ async function remove() {
                     <input v-model="editing.active" type="checkbox" class="size-5">
                     <span>{{ t('printers.activeHint') }}</span>
                 </label>
-                <p class="text-sm text-slate-500">{{ t('printers.testLater') }}</p>
+                <div>
+                    <label for="pcodepage" class="label">{{ t('printers.codepage') }}</label>
+                    <select id="pcodepage" v-model="editing.codepage" class="field">
+                        <option v-for="c in CODEPAGES" :key="c" :value="c">{{ t(`printers.codepages.${c}`) }}</option>
+                    </select>
+                    <p class="mt-1 text-sm text-slate-500">{{ t('printers.codepageHint') }}</p>
+                </div>
+                <div v-if="editing.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
+                    <button type="button" class="btn-secondary" :disabled="busy || !editing.active" @click="testPrint(editing)">{{ t('printers.testPrint') }}</button>
+                    <span v-if="testSent === editing.id" class="text-sm text-emerald-800" role="status">{{ t('printers.testQueued') }}</span>
+                    <span v-else class="text-sm text-slate-500">{{ t('printers.testHint') }}</span>
+                </div>
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
                 <div class="flex flex-wrap justify-between gap-2">
                     <button v-if="editing.id" type="button" class="btn-danger" :disabled="busy" @click="remove">{{ t('common.delete') }}</button>
@@ -144,5 +165,7 @@ async function remove() {
                 </div>
             </form>
         </BaseModal>
+
+        <AgentsPanel />
     </section>
 </template>

@@ -1,0 +1,145 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * PILI POS Local Agent.
+ *
+ *   php agent/bin/pili-agent run      [--config=path]   run the print service (used by the Windows task)
+ *   php agent/bin/pili-agent once     [--config=path]   one cycle, with output (diagnostics)
+ *   php agent/bin/pili-agent status   [--config=path]   local queue and outbox summary
+ *   php agent/bin/pili-agent test     <ip> [port] [58|80|112] [codepage]   print a test page directly (no cloud)
+ *   php agent/bin/pili-agent probe    <ip> [port]       check a printer is reachable
+ */
+
+require __DIR__.'/../bootstrap.php';
+
+use PiliAgent\Agent;
+use PiliAgent\Cloud\HttpCloudClient;
+use PiliAgent\Config;
+use PiliAgent\EscPos\EscPosEncoder;
+use PiliAgent\EscPos\TicketComposer;
+use PiliAgent\Logger;
+use PiliAgent\Store\LocalStore;
+use PiliAgent\Transport\ParallelSender;
+use PiliAgent\Version;
+
+foreach (['curl', 'mbstring', 'iconv', 'pdo_sqlite'] as $ext) {
+    if (! extension_loaded($ext)) {
+        fwrite(STDERR, "PHP extension '{$ext}' is required.\n");
+        exit(2);
+    }
+}
+
+$args = array_slice($argv, 1);
+$command = $args[0] ?? 'help';
+$options = [];
+$positional = [];
+foreach (array_slice($args, 1) as $arg) {
+    if (preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m)) {
+        $options[$m[1]] = $m[2];
+    } else {
+        $positional[] = $arg;
+    }
+}
+$configPath = $options['config'] ?? (getenv('PILI_AGENT_CONFIG') ?: dirname(__DIR__).'/config.json');
+
+function make_agent(string $configPath, bool $echo): array
+{
+    $config = Config::load($configPath);
+    if (! is_dir($config->dataDir)) {
+        mkdir($config->dataDir, 0700, true);
+    }
+    $log = new Logger($config->dataDir.DIRECTORY_SEPARATOR.'logs', $echo);
+    // One agent per data folder: a second copy would misreport the first one's in-flight jobs after a restart.
+    static $lock = null;
+    $lock = fopen($config->dataDir.DIRECTORY_SEPARATOR.'agent.lock', 'c');
+    if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
+        throw new RuntimeException('Another PILI agent is already running with this data folder.');
+    }
+    $store = new LocalStore($config->dataDir.DIRECTORY_SEPARATOR.'agent.sqlite');
+    $agent = new Agent(
+        new HttpCloudClient($config->serverUrl, $config->token, $config->caFile),
+        $store,
+        new ParallelSender($config->connectTimeout, $config->writeTimeout),
+        $log,
+        pollSeconds: $config->pollSeconds,
+        heartbeatSeconds: $config->heartbeatSeconds,
+    );
+
+    return [$agent, $store, $log];
+}
+
+try {
+    switch ($command) {
+        case 'run':
+            [$agent, , $log] = make_agent($configPath, echo: in_array('--verbose', $args, true));
+            $stop = false;
+            if (function_exists('sapi_windows_set_ctrl_handler')) {
+                sapi_windows_set_ctrl_handler(function () use (&$stop) { $stop = true; });
+            }
+            if (function_exists('pcntl_signal')) {
+                pcntl_async_signals(true);
+                pcntl_signal(SIGTERM, function () use (&$stop) { $stop = true; });
+                pcntl_signal(SIGINT, function () use (&$stop) { $stop = true; });
+            }
+
+            $log->info('PILI POS agent '.Version::VERSION.' started.');
+            $agent->start();
+            $failures = 0;
+            $lastPrune = 0;
+            while (! $stop) {
+                try {
+                    $agent->tick();
+                    $failures = 0;
+                } catch (Throwable $e) {
+                    $failures++;
+                    $log->error('Cycle error: '.$e->getMessage());
+                }
+                if (time() - $lastPrune > 3600) {
+                    $log->prune();
+                    $lastPrune = time();
+                }
+                // Back off gently after repeated unexpected errors, never more than 30 s.
+                usleep((int) (min(30, $agent->pollSeconds() * (1 + $failures)) * 1_000_000));
+            }
+            $log->info('Agent stopped.');
+            break;
+
+        case 'once':
+            [$agent, $store] = make_agent($configPath, echo: true);
+            $agent->start();
+            $agent->heartbeat();
+            echo json_encode(['cycle' => $agent->tick(), 'local' => $store->summary()], JSON_PRETTY_PRINT), "\n";
+            break;
+
+        case 'status':
+            $config = Config::load($configPath);
+            $store = new LocalStore($config->dataDir.DIRECTORY_SEPARATOR.'agent.sqlite');
+            echo json_encode(['version' => Version::VERSION, 'server' => $config->serverUrl, 'local' => $store->summary(), 'printers' => $store->printers()], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), "\n";
+            break;
+
+        case 'test':
+            [$ip, $port, $paper, $codepage] = [$positional[0] ?? null, (int) ($positional[1] ?? 9100), (int) ($positional[2] ?? 80), $positional[3] ?? 'cp858'];
+            if (! $ip) {
+                throw new InvalidArgumentException('Usage: pili-agent test <ip> [port] [58|80|112] [codepage]');
+            }
+            $width = [58 => 32, 80 => 48, 112 => 64][$paper] ?? 48;
+            $layout = (new TicketComposer)->compose(['type' => 'test', 'printer' => $ip, 'ip' => $ip, 'port' => $port, 'paper_mm' => $paper, 'chars_per_line' => $width, 'codepage' => $codepage, 'locale' => 'en']);
+            $result = (new ParallelSender)->send(['t' => ['ip' => $ip, 'port' => $port, 'bytes' => (new EscPosEncoder)->encode($layout, $codepage)]])['t'];
+            echo $result->ok ? "Sent to {$ip}:{$port} ({$result->elapsedMs} ms).\n" : "FAILED: {$result->error}\n";
+            exit($result->ok ? 0 : 1);
+
+        case 'probe':
+            $ip = $positional[0] ?? throw new InvalidArgumentException('Usage: pili-agent probe <ip> [port]');
+            $probe = (new ParallelSender)->probe(['p' => ['ip' => $ip, 'port' => (int) ($positional[1] ?? 9100)]])['p'];
+            $paper = ParallelSender::paperOut($probe->statusByte);
+            echo $probe->ok ? "Reachable ({$probe->elapsedMs} ms). Paper: ".($paper === null ? 'not reported' : ($paper ? 'OUT' : 'ok'))."\n" : "Unreachable: {$probe->error}\n";
+            exit($probe->ok ? 0 : 1);
+
+        default:
+            echo "PILI POS agent ".Version::VERSION."\nCommands: run, once, status, test <ip> [port] [58|80|112] [codepage], probe <ip> [port]\n";
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, $e->getMessage()."\n");
+    exit(1);
+}

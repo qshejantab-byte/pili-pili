@@ -14,7 +14,7 @@ export function mountAs(component, permissions, { locale = 'en' } = {}) {
     auth.settings = { venue_name: 'Test', idle_timeout_minutes: 15, currency: 'RWF', logo_url: null };
 
     return mount(component, {
-        global: { plugins: [pinia, i18n], stubs: { RouterLink: true, RouterView: true } },
+        global: { plugins: [pinia, i18n], stubs: { RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' }, RouterView: true } },
         attachTo: document.body,
     });
 }
