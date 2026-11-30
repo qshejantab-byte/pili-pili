@@ -4,12 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\Setting;
-use App\Services\AuditLogger;
 use App\Support\PermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class AdminController extends Controller
 {
@@ -37,26 +34,5 @@ class AdminController extends Controller
             ->paginate(50);
 
         return response()->json($page);
-    }
-
-    public function showSettings(): JsonResponse
-    {
-        return response()->json(Setting::current()?->only(['venue_name', 'idle_timeout_minutes', 'default_locale']));
-    }
-
-    public function updateSettings(Request $request, AuditLogger $audit): JsonResponse
-    {
-        $data = $request->validate([
-            'venue_name' => ['sometimes', 'string', 'max:120'],
-            'idle_timeout_minutes' => ['sometimes', 'integer', 'min:'.Setting::MIN_IDLE_MINUTES, 'max:'.Setting::MAX_IDLE_MINUTES],
-            'default_locale' => ['sometimes', Rule::in(['en', 'fr'])],
-        ]);
-
-        $settings = Setting::current();
-        $before = $settings->only(array_keys($data));
-        $settings->update($data);
-        $audit->record('settings.updated', $settings, $before, $settings->only(array_keys($data)));
-
-        return $this->showSettings();
     }
 }

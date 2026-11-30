@@ -16,6 +16,19 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 final class AccessGuard
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    /** Field-level check inside an action the route already allowed (e.g. changing a price). Denials are audited. */
+    public function assertPermission(User $actor, string $key): void
+    {
+        if ($actor->hasPermission($key)) {
+            return;
+        }
+
+        $this->audit->record('access.denied', context: ['permission' => [$key], 'field_level' => true], actor: $actor);
+        $this->deny('pos.errors.forbidden');
+    }
+
     public function assertCanManageUser(User $actor, User $target): void
     {
         if ($target->is_owner && ! $actor->is_owner) {

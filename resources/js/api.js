@@ -46,7 +46,8 @@ export async function request(method, url, body, { retryCsrf = true } = {}) {
         // Server messages before login follow the language chosen on this device.
         'Accept-Language': document.documentElement.lang || 'en',
     };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const isForm = body instanceof FormData;
+    if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
     const xsrf = readCookie('XSRF-TOKEN');
     if (unsafe && xsrf) headers['X-XSRF-TOKEN'] = xsrf;
 
@@ -54,7 +55,7 @@ export async function request(method, url, body, { retryCsrf = true } = {}) {
         method,
         headers,
         credentials: 'same-origin',
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined || isForm ? body : JSON.stringify(body),
     });
 
     // CSRF token expired (e.g. after a session ended): refresh once and retry.
@@ -81,4 +82,6 @@ export const api = {
     put: (url, body = {}) => request('PUT', url, body),
     patch: (url, body = {}) => request('PATCH', url, body),
     delete: (url) => request('DELETE', url),
+    /** Multipart upload (e.g. the venue logo). The browser sets the boundary header. */
+    upload: (url, formData) => request('POST', url, formData),
 };

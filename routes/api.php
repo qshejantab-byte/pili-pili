@@ -2,9 +2,16 @@
 
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DepartmentController;
+use App\Http\Controllers\Api\DiningTableController;
+use App\Http\Controllers\Api\ItemController;
+use App\Http\Controllers\Api\MenuController;
+use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\VoidReasonController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -16,6 +23,8 @@ Route::get('/setup/status', [SetupController::class, 'status']);
 Route::post('/setup', [SetupController::class, 'store'])->middleware('throttle:setup');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:pin-login');
+
+Route::get('/venue/logo', [SettingsController::class, 'logo']);
 
 Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
@@ -43,6 +52,62 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
 
     Route::get('/audit', [AdminController::class, 'audit'])->middleware('permission:audit.view');
 
-    Route::get('/settings', [AdminController::class, 'showSettings'])->middleware('permission:settings.manage');
-    Route::patch('/settings', [AdminController::class, 'updateSettings'])->middleware('permission:settings.manage');
+    // ── Venue settings and void reasons ──
+    Route::middleware('permission:settings.manage')->group(function () {
+        Route::get('/settings', [SettingsController::class, 'show']);
+        Route::patch('/settings', [SettingsController::class, 'update']);
+        Route::post('/settings/logo', [SettingsController::class, 'uploadLogo']);
+        Route::delete('/settings/logo', [SettingsController::class, 'deleteLogo']);
+
+        Route::get('/void-reasons', [VoidReasonController::class, 'index']);
+        Route::post('/void-reasons', [VoidReasonController::class, 'store']);
+        Route::put('/void-reasons/order', [VoidReasonController::class, 'reorder']);
+        Route::patch('/void-reasons/{voidReason}', [VoidReasonController::class, 'update']);
+        Route::delete('/void-reasons/{voidReason}', [VoidReasonController::class, 'destroy']);
+    });
+
+    // ── Floor plan ──
+    Route::middleware('permission:tables.manage')->group(function () {
+        Route::get('/tables', [DiningTableController::class, 'index']);
+        Route::post('/tables', [DiningTableController::class, 'store']);
+        Route::post('/tables/bulk', [DiningTableController::class, 'bulkStore']);
+        Route::patch('/tables/{table}', [DiningTableController::class, 'update']);
+        Route::delete('/tables/{table}', [DiningTableController::class, 'destroy']);
+    });
+
+    // ── Printers (department routing to a printer is checked inside DepartmentController) ──
+    Route::get('/printers', [PrinterController::class, 'index'])->middleware('permission:printers.manage|menu.manage');
+    Route::middleware('permission:printers.manage')->group(function () {
+        Route::post('/printers', [PrinterController::class, 'store']);
+        Route::patch('/printers/{printer}', [PrinterController::class, 'update']);
+        Route::delete('/printers/{printer}', [PrinterController::class, 'destroy']);
+    });
+
+    // ── Menu: read with menu.manage or prices.manage; prices need prices.manage (checked in ItemController) ──
+    Route::middleware('permission:menu.manage|prices.manage')->group(function () {
+        Route::get('/menu', [MenuController::class, 'tree']);
+        Route::patch('/items/{item}', [ItemController::class, 'update']);
+    });
+    // Departments: name/on-off need menu.manage, the printer choice needs printers.manage (both checked in the controller).
+    Route::get('/departments', [DepartmentController::class, 'index'])->middleware('permission:menu.manage|prices.manage|printers.manage');
+    Route::patch('/departments/{department}', [DepartmentController::class, 'update'])->middleware('permission:menu.manage|printers.manage');
+    Route::middleware('permission:menu.manage')->group(function () {
+        Route::post('/departments', [DepartmentController::class, 'store']);
+        Route::put('/departments/order', [DepartmentController::class, 'reorder']);
+        Route::delete('/departments/{department}', [DepartmentController::class, 'destroy']);
+
+        Route::post('/menus', [MenuController::class, 'store']);
+        Route::put('/menus/order', [MenuController::class, 'reorder']);
+        Route::patch('/menus/{menu}', [MenuController::class, 'update']);
+        Route::delete('/menus/{menu}', [MenuController::class, 'destroy']);
+
+        Route::post('/categories', [MenuController::class, 'storeCategory']);
+        Route::put('/menus/{menu}/categories/order', [MenuController::class, 'reorderCategories']);
+        Route::patch('/categories/{category}', [MenuController::class, 'updateCategory']);
+        Route::delete('/categories/{category}', [MenuController::class, 'destroyCategory']);
+
+        Route::post('/items', [ItemController::class, 'store']);
+        Route::put('/categories/{category}/items/order', [ItemController::class, 'reorder']);
+        Route::delete('/items/{item}', [ItemController::class, 'destroy']);
+    });
 });

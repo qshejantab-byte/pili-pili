@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import VoidReasonsPanel from '../components/VoidReasonsPanel.vue';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useForm } from '../composables/useForm';
@@ -8,45 +9,165 @@ import { useForm } from '../composables/useForm';
 const { t } = useI18n();
 const auth = useAuthStore();
 const { busy, errors, message, run } = useForm();
-const form = reactive({ venue_name: '', idle_timeout_minutes: 15, default_locale: 'en' });
-const saved = ref(false);
+const logoForm = useForm();
 
-onMounted(() => run(async () => Object.assign(form, await api.get('/settings'))));
+const form = reactive({
+    venue_name: '', phone: '', receipt_footer: '', idle_timeout_minutes: 15, default_locale: 'en', ticket_locale: 'en',
+    service_charge_enabled: false, service_charge_percent: 0, service_charge_optional: false, tips_enabled: true,
+});
+const logoUrl = ref(null);
+const currency = ref('RWF');
+const saved = ref(false);
+const fileInput = ref(null);
+
+function apply(data) {
+    Object.keys(form).forEach((k) => { form[k] = data[k] ?? (typeof form[k] === 'string' ? '' : form[k]); });
+    logoUrl.value = data.logo_url;
+    currency.value = data.currency;
+}
+
+onMounted(() => run(async () => apply(await api.get('/settings'))));
 
 async function save() {
     saved.value = false;
-    const ok = await run(() => api.patch('/settings', { ...form, idle_timeout_minutes: Number(form.idle_timeout_minutes) }));
-    if (ok) {
+    const body = {
+        ...form,
+        phone: form.phone || null,
+        receipt_footer: form.receipt_footer || null,
+        idle_timeout_minutes: Number(form.idle_timeout_minutes),
+        service_charge_percent: Number(form.service_charge_percent),
+    };
+    const data = await run(() => api.patch('/settings', body));
+    if (data) {
+        apply(data);
         saved.value = true;
+        await auth.refresh();
+    }
+}
+
+async function uploadLogo(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const body = new FormData();
+    body.append('logo', file);
+    const data = await logoForm.run(() => api.upload('/settings/logo', body));
+    event.target.value = '';
+    if (data) {
+        logoUrl.value = data.logo_url;
+        await auth.refresh();
+    }
+}
+
+async function removeLogo() {
+    if (!window.confirm(t('settings.logoRemoveConfirm'))) return;
+    const data = await logoForm.run(() => api.delete('/settings/logo'));
+    if (data) {
+        logoUrl.value = null;
         await auth.refresh();
     }
 }
 </script>
 
 <template>
-    <section class="max-w-xl space-y-4">
+    <section class="max-w-3xl space-y-4">
         <h1 class="text-2xl font-bold">{{ t('settings.title') }}</h1>
-        <form class="card space-y-4" novalidate @submit.prevent="save">
-            <div>
-                <label for="sv" class="label">{{ t('settings.venueName') }}</label>
-                <input id="sv" v-model.trim="form.venue_name" class="field" maxlength="120">
-                <p v-if="errors.venue_name" class="error-text">{{ errors.venue_name }}</p>
+
+        <form class="space-y-4" novalidate @submit.prevent="save">
+            <!-- Venue -->
+            <div class="card space-y-4">
+                <h2 class="text-lg font-semibold">{{ t('settings.venue') }}</h2>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="sv" class="label">{{ t('settings.venueName') }}</label>
+                        <input id="sv" v-model.trim="form.venue_name" class="field" maxlength="120">
+                        <p v-if="errors.venue_name" class="error-text">{{ errors.venue_name }}</p>
+                    </div>
+                    <div>
+                        <label for="sp" class="label">{{ t('settings.phone') }}</label>
+                        <input id="sp" v-model.trim="form.phone" type="tel" class="field" maxlength="30" placeholder="+250 7xx xxx xxx">
+                        <p v-if="errors.phone" class="error-text">{{ errors.phone }}</p>
+                    </div>
+                </div>
+                <div>
+                    <label for="sf" class="label">{{ t('settings.footer') }}</label>
+                    <textarea id="sf" v-model="form.receipt_footer" class="field min-h-20 py-2" rows="2" maxlength="255" :placeholder="t('settings.footerPlaceholder')" />
+                    <p v-if="errors.receipt_footer" class="error-text">{{ errors.receipt_footer }}</p>
+                </div>
+
+                <div>
+                    <span class="label">{{ t('settings.logo') }}</span>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
+                            <img v-if="logoUrl" :src="logoUrl" :alt="t('settings.logo')" class="max-h-full max-w-full object-contain">
+                            <span v-else class="text-sm text-slate-400">{{ t('settings.noLogo') }}</span>
+                        </div>
+                        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" :aria-label="t('settings.logoUpload')" @change="uploadLogo">
+                        <button type="button" class="btn-secondary" :disabled="logoForm.busy.value" @click="fileInput.click()">{{ t('settings.logoUpload') }}</button>
+                        <button v-if="logoUrl" type="button" class="btn-secondary" :disabled="logoForm.busy.value" @click="removeLogo">{{ t('settings.logoRemove') }}</button>
+                    </div>
+                    <p class="mt-1 text-sm text-slate-500">{{ t('settings.logoHint') }}</p>
+                    <p v-if="logoForm.errors.logo || logoForm.message.value" class="error-text" role="alert">{{ logoForm.errors.logo || logoForm.message.value }}</p>
+                </div>
             </div>
-            <div>
-                <label for="si" class="label">{{ t('settings.idle') }}</label>
-                <input id="si" v-model="form.idle_timeout_minutes" type="number" min="1" max="480" inputmode="numeric" class="field">
-                <p v-if="errors.idle_timeout_minutes" class="error-text">{{ errors.idle_timeout_minutes }}</p>
+
+            <!-- Bills -->
+            <div class="card space-y-4">
+                <h2 class="text-lg font-semibold">{{ t('settings.bills') }}</h2>
+                <p class="text-sm text-slate-600">{{ t('settings.currency', { currency }) }}</p>
+                <label class="flex min-h-11 items-center gap-3">
+                    <input v-model="form.service_charge_enabled" type="checkbox" class="size-5">
+                    <span>{{ t('settings.serviceCharge') }}</span>
+                </label>
+                <div v-if="form.service_charge_enabled" class="grid gap-3 border-l-4 border-sky-200 pl-4 sm:grid-cols-2">
+                    <div>
+                        <label for="sc" class="label">{{ t('settings.serviceChargePercent') }}</label>
+                        <input id="sc" v-model="form.service_charge_percent" type="number" min="0" max="30" step="0.5" inputmode="decimal" class="field">
+                        <p v-if="errors.service_charge_percent" class="error-text">{{ errors.service_charge_percent }}</p>
+                    </div>
+                    <label class="flex min-h-11 items-center gap-3 sm:mt-6">
+                        <input v-model="form.service_charge_optional" type="checkbox" class="size-5">
+                        <span>{{ t('settings.serviceChargeOptional') }}</span>
+                    </label>
+                </div>
+                <label class="flex min-h-11 items-center gap-3">
+                    <input v-model="form.tips_enabled" type="checkbox" class="size-5">
+                    <span>{{ t('settings.tips') }}</span>
+                </label>
             </div>
-            <div>
-                <label for="sl" class="label">{{ t('settings.defaultLocale') }}</label>
-                <select id="sl" v-model="form.default_locale" class="field">
-                    <option value="en">{{ t('lang.en') }}</option>
-                    <option value="fr">{{ t('lang.fr') }}</option>
-                </select>
+
+            <!-- Language and security -->
+            <div class="card space-y-4">
+                <h2 class="text-lg font-semibold">{{ t('settings.languageAndSecurity') }}</h2>
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <div>
+                        <label for="sl" class="label">{{ t('settings.defaultLocale') }}</label>
+                        <select id="sl" v-model="form.default_locale" class="field">
+                            <option value="en">{{ t('lang.en') }}</option>
+                            <option value="fr">{{ t('lang.fr') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="st" class="label">{{ t('settings.ticketLocale') }}</label>
+                        <select id="st" v-model="form.ticket_locale" class="field">
+                            <option value="en">{{ t('lang.en') }}</option>
+                            <option value="fr">{{ t('lang.fr') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="si" class="label">{{ t('settings.idle') }}</label>
+                        <input id="si" v-model="form.idle_timeout_minutes" type="number" min="1" max="480" inputmode="numeric" class="field">
+                        <p v-if="errors.idle_timeout_minutes" class="error-text">{{ errors.idle_timeout_minutes }}</p>
+                    </div>
+                </div>
             </div>
+
             <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-            <p v-if="saved" class="text-sm text-emerald-800" role="status">{{ t('common.saved') }}</p>
-            <div class="flex justify-end"><button type="submit" class="btn-primary" :disabled="busy">{{ t('common.save') }}</button></div>
+            <div class="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 bg-slate-100/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl">
+                <p v-if="saved" class="text-sm text-emerald-800" role="status">{{ t('common.saved') }}</p>
+                <button type="submit" class="btn-primary" :disabled="busy">{{ t('common.save') }}</button>
+            </div>
         </form>
+
+        <VoidReasonsPanel />
     </section>
 </template>

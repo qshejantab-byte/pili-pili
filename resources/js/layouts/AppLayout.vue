@@ -13,12 +13,15 @@ const open = ref(false);
 
 const links = computed(() => [
     { name: 'home', label: t('nav.home') },
+    { name: 'tables', label: t('nav.tables'), perm: ['tables.manage'] },
+    { name: 'menu', label: t('nav.menu'), perm: ['menu.manage', 'prices.manage'] },
+    { name: 'printers', label: t('nav.printers'), perm: ['printers.manage'] },
     { name: 'users', label: t('nav.users'), perm: 'users.manage' },
     { name: 'roles', label: t('nav.roles'), perm: 'roles.manage' },
     { name: 'audit', label: t('nav.audit'), perm: 'audit.view' },
     { name: 'settings', label: t('nav.settings'), perm: 'settings.manage' },
     { name: 'account', label: t('nav.account') },
-].filter((l) => !l.perm || auth.can(l.perm)));
+].filter((l) => !l.perm || auth.can(...[l.perm].flat())));
 
 watch(() => route.fullPath, () => { open.value = false; });
 
@@ -32,7 +35,7 @@ async function logout() {
     <div class="min-h-dvh lg:flex">
         <header class="sticky top-0 z-20 flex items-center justify-between bg-slate-900 px-4 py-2 text-white lg:hidden">
             <span class="font-bold">{{ auth.settings.venue_name }}</span>
-            <button type="button" class="btn min-h-11 text-white" :aria-expanded="open" aria-controls="nav" @click="open = !open">☰ {{ t('nav.menu') }}</button>
+            <button type="button" class="btn min-h-11 text-white" :aria-expanded="open" aria-controls="nav" @click="open = !open">☰ {{ t('nav.toggle') }}</button>
         </header>
 
         <nav

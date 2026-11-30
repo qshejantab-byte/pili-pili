@@ -9,6 +9,9 @@ const routes = [
         component: () => import('./layouts/AppLayout.vue'),
         children: [
             { path: '', name: 'home', component: () => import('./views/HomeView.vue') },
+            { path: 'tables', name: 'tables', component: () => import('./views/TablesView.vue'), meta: { permission: ['tables.manage'] } },
+            { path: 'menu', name: 'menu', component: () => import('./views/MenuView.vue'), meta: { permission: ['menu.manage', 'prices.manage'] } },
+            { path: 'printers', name: 'printers', component: () => import('./views/PrintersView.vue'), meta: { permission: ['printers.manage'] } },
             { path: 'users', name: 'users', component: () => import('./views/UsersView.vue'), meta: { permission: ['users.manage'] } },
             { path: 'roles', name: 'roles', component: () => import('./views/RolesView.vue'), meta: { permission: ['roles.manage'] } },
             { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { permission: ['audit.view'] } },

@@ -37,6 +37,8 @@ class AuthController extends Controller
             'settings' => [
                 'venue_name' => $settings?->venue_name,
                 'idle_timeout_minutes' => $settings?->idle_timeout_minutes,
+                'currency' => $settings?->currency ?? 'RWF',
+                'logo_url' => $settings?->logoUrl(),
             ],
         ];
     }

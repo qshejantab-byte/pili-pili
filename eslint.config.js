@@ -25,6 +25,10 @@ export default [
         },
     },
     {
+        files: ['tests/js/**/*.js'],
+        languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.browser, ...globals.node } },
+    },
+    {
         files: ['*.config.js'],
         languageOptions: { globals: { ...globals.node } },
     },

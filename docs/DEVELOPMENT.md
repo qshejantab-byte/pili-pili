@@ -32,15 +32,16 @@ The first visit opens the **first-setup screen**, which creates the venue and th
 composer85 validate --strict && composer85 audit
 php85 vendor/bin/pint --test
 php85 artisan test        # runs against pili_pos_test; refuses any database not ending in _test
-npm audit && npm run lint && npm run build
+npm audit && npm run lint && npm test && npm run build
 ```
 
 ## Optional: MySQL 8.4 as a Windows service (needs an Administrator shell)
 
 ```powershell
-C:\mysql\8.4\bin\mysqld.exe --install PILI-MySQL84 --defaults-file=C:\mysql\8.4\my.ini
-Start-Service PILI-MySQL84
+powershell -ExecutionPolicy Bypass -File scripts\windows\install-mysql-service.ps1
 ```
+
+The script cleanly stops a manually started MySQL 8.4 on port 3307, registers `PILI-MySQL84` (automatic start, restart on crash) and starts it. It refuses to run if port 3307 belongs to anything else, and it never touches XAMPP.
 
 ## Rules
 
