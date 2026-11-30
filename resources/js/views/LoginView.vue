@@ -28,7 +28,7 @@ async function submit() {
     if (!username.value || pin.value.length < 4 || busy.value) return;
     await run(() => auth.login(username.value, pin.value));
     pin.value = '';
-    if (auth.isAuthenticated) router.replace({ name: 'home' });
+    if (auth.isAuthenticated) router.replace({ name: auth.homeRoute() });
 }
 </script>
 

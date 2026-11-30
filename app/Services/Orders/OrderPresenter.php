@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Services\Orders;
+
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\PrintJob;
+use App\Models\SendBatch;
+
+/** The JSON shape of an order for the waiter screen. Voided lines are left out (they stay in the audit log). */
+final class OrderPresenter
+{
+    /** @return array<string, mixed> */
+    public static function present(Order $order): array
+    {
+        $order->load([
+            'table:id,name,area',
+            'waiter:id,name',
+            'lines' => fn ($q) => $q->where('status', '!=', 'void')->orderBy('id'),
+            'batches' => fn ($q) => $q->orderBy('id'),
+            'batches.user:id,name',
+            'batches.printJobs' => fn ($q) => $q->orderBy('id'),
+            'batches.printJobs.printer:id,name',
+        ]);
+
+        $lines = $order->lines;
+
+        return [
+            'id' => $order->id,
+            'number' => $order->number,
+            'business_date' => $order->business_date->toDateString(),
+            'status' => $order->status,
+            'table' => $order->table->only(['id', 'name', 'area']),
+            'waiter' => $order->waiter->only(['id', 'name']),
+            'opened_at' => $order->opened_at->toIso8601String(),
+            'total' => $lines->sum(fn (OrderItem $l) => $l->lineTotal()),
+            'draft_count' => $lines->where('status', 'draft')->count(),
+            'lines' => $lines->map(fn (OrderItem $l) => [
+                'id' => $l->id,
+                'item_id' => $l->item_id,
+                'item_name' => $l->item_name,
+                'department_id' => $l->department_id,
+                'qty' => $l->qty,
+                'note' => $l->note,
+                'base_price' => $l->base_price,
+                'unit_price' => $l->unit_price,
+                'price_overridden' => $l->price_overridden_by !== null,
+                'status' => $l->status,
+                'send_batch_id' => $l->send_batch_id,
+                'client_uuid' => $l->client_uuid,
+            ])->values(),
+            'batches' => $order->batches->map(fn (SendBatch $b) => [
+                'id' => $b->id,
+                'sent_at' => $b->sent_at->toIso8601String(),
+                'sent_by' => $b->user->only(['id', 'name']),
+                'print_jobs' => $b->printJobs->map(fn (PrintJob $j) => [
+                    'id' => $j->id,
+                    'printer' => $j->printer->name,
+                    'copy_no' => $j->copy_no,
+                    'status' => $j->status,
+                ])->values(),
+            ])->values(),
+        ];
+    }
+}

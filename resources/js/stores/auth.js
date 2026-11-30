@@ -71,12 +71,17 @@ export const useAuthStore = defineStore('auth', () => {
         apply(await api.put('/auth/locale', { locale }));
     }
 
+    /** Where to land after login: waiters go straight to their tables. */
+    function homeRoute() {
+        return can('tables.view_all', 'tables.view_assigned') ? 'service' : 'home';
+    }
+
     async function refresh() {
         apply(await api.get('/auth/me'));
     }
 
     return {
         user, permissions, settings, needsSetup, endedReason, isAuthenticated,
-        can, bootstrap, setup, login, logout, clear, changeLocale, refresh,
+        can, homeRoute, bootstrap, setup, login, logout, clear, changeLocale, refresh,
     };
 });

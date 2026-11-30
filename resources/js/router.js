@@ -9,6 +9,9 @@ const routes = [
         component: () => import('./layouts/AppLayout.vue'),
         children: [
             { path: '', name: 'home', component: () => import('./views/HomeView.vue') },
+            { path: 'service', name: 'service', component: () => import('./views/ServiceView.vue'), meta: { permission: ['tables.view_all', 'tables.view_assigned'] } },
+            { path: 'service/orders/:id(\\d+)', name: 'order', component: () => import('./views/OrderView.vue'), meta: { permission: ['orders.create', 'orders.view_all', 'tables.view_all', 'tables.view_assigned'] } },
+            { path: 'assign', name: 'assign', component: () => import('./views/AssignTablesView.vue'), meta: { permission: ['tables.assign', 'tables.transfer'] } },
             { path: 'tables', name: 'tables', component: () => import('./views/TablesView.vue'), meta: { permission: ['tables.manage'] } },
             { path: 'menu', name: 'menu', component: () => import('./views/MenuView.vue'), meta: { permission: ['menu.manage', 'prices.manage'] } },
             { path: 'printers', name: 'printers', component: () => import('./views/PrintersView.vue'), meta: { permission: ['printers.manage'] } },

@@ -7,6 +7,7 @@ return [
         'wrong_current_pin' => 'Votre code PIN actuel est incorrect.',
     ],
     'errors' => [
+        'not_your_table' => 'Cette table est servie par quelqu\'un d\'autre. Demandez à un responsable de vous l\'attribuer.',
         'forbidden' => "Vous n'avez pas l'autorisation de faire ceci. Demandez à quelqu'un qui l'a.",
         'session_ended' => 'Votre session est terminée. Veuillez vous reconnecter.',
         'already_setup' => 'La configuration est déjà terminée.',
@@ -16,6 +17,22 @@ return [
         'role_in_use' => "Ce rôle est encore attribué à des utilisateurs. Changez-les d'abord de rôle.",
         'in_use' => 'Ceci est encore utilisé ailleurs et ne peut pas être supprimé. Désactivez-le plutôt.',
         'reorder_mismatch' => 'La liste a changé pendant la modification. Rechargez et réessayez.',
+    ],
+    'conflict' => [
+        'duplicate_request' => 'Cette demande a déjà servi pour autre chose. Rechargez et réessayez.',
+        'try_again' => 'Un autre appareil a modifié ceci au même moment. Réessayez.',
+        'table_inactive' => 'Cette table est désactivée.',
+        'order_not_open' => 'Cette commande ne peut plus être modifiée ici. Rechargez-la.',
+        'nothing_to_send' => 'Il n\'y a rien de nouveau à envoyer.',
+        'line_already_sent' => 'Cet article a déjà été envoyé en cuisine ou au bar. Seule une personne autorisée peut annuler un article envoyé.',
+        'line_void' => 'Cet article a déjà été retiré.',
+        'order_has_sent_items' => 'Des articles ont déjà été envoyés : cette commande ne peut pas être annulée ici.',
+    ],
+    'orders' => [
+        'item_unavailable' => 'Cet article n\'est pas en vente pour le moment.',
+        'no_printer' => 'Rien n\'a été envoyé : aucune imprimante en service pour :departments. Demandez à un responsable de vérifier les imprimantes.',
+        'printer_unavailable' => 'L\'imprimante :printer et son imprimante de secours sont désactivées.',
+        'not_a_waiter' => 'Cet utilisateur ne peut pas prendre de commandes ni voir des tables attribuées.',
     ],
     'validation' => [
         'pin_format' => 'Le code PIN doit contenir 4 à 6 chiffres.',

@@ -6,10 +6,14 @@ use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DiningTableController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\MenuController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PrinterController;
+use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
+use App\Http\Controllers\Api\TableAssignmentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VoidReasonController;
 use Illuminate\Support\Facades\Route;
@@ -110,4 +114,24 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
         Route::put('/categories/{category}/items/order', [ItemController::class, 'reorder']);
         Route::delete('/items/{item}', [ItemController::class, 'destroy']);
     });
+
+    // ── Service (phase 2): table assignment, waiter screens, orders ──
+    Route::get('/table-assignments', [TableAssignmentController::class, 'index'])->middleware('permission:tables.assign|tables.transfer');
+    Route::post('/table-assignments', [TableAssignmentController::class, 'assign'])->middleware('permission:tables.assign|tables.transfer');
+    Route::post('/table-assignments/release', [TableAssignmentController::class, 'release'])->middleware('permission:tables.assign');
+
+    Route::get('/pos/tables', [PosController::class, 'tables'])->middleware('permission:tables.view_all|tables.view_assigned');
+    Route::get('/pos/menu', [PosController::class, 'menu'])->middleware('permission:orders.create');
+
+    // Table access (assigned waiter or tables.view_all) is checked in OrderController.
+    Route::post('/tables/{table}/order', [OrderController::class, 'open'])->middleware('permission:orders.create');
+    Route::get('/orders/{order}', [OrderController::class, 'show'])->middleware('permission:orders.create|orders.view_all|tables.view_all|tables.view_assigned');
+    Route::post('/orders/{order}/items', [OrderController::class, 'addLine'])->middleware('permission:orders.create');
+    Route::patch('/orders/{order}/items/{line}', [OrderController::class, 'updateLine'])->middleware('permission:orders.edit_draft');
+    Route::delete('/orders/{order}/items/{line}', [OrderController::class, 'voidLine'])->middleware('permission:orders.void_draft');
+    Route::post('/orders/{order}/send', [OrderController::class, 'send'])->middleware('permission:orders.send');
+    Route::post('/orders/{order}/batches/{batch}/reprint', [OrderController::class, 'reprint'])->middleware('permission:orders.reprint');
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('permission:orders.void_draft');
+
+    Route::get('/print-jobs', [PrintJobController::class, 'index'])->middleware('permission:printers.manage|printers.view_health');
 });

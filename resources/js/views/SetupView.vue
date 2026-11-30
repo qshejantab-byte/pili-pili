@@ -25,7 +25,7 @@ async function submit() {
         return;
     }
     const ok = await run(() => auth.setup({ ...form, locale: locale.value }));
-    if (ok !== undefined || auth.isAuthenticated) router.replace({ name: 'home' });
+    if (ok !== undefined || auth.isAuthenticated) router.replace({ name: auth.homeRoute() });
     else if (errors.pin) { step.value = 1; form.pin = ''; form.pin_confirmation = ''; }
 }
 </script>

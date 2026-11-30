@@ -13,6 +13,8 @@ const open = ref(false);
 
 const links = computed(() => [
     { name: 'home', label: t('nav.home') },
+    { name: 'service', label: t('nav.service'), perm: ['tables.view_all', 'tables.view_assigned'] },
+    { name: 'assign', label: t('nav.assign'), perm: ['tables.assign', 'tables.transfer'] },
     { name: 'tables', label: t('nav.tables'), perm: ['tables.manage'] },
     { name: 'menu', label: t('nav.menu'), perm: ['menu.manage', 'prices.manage'] },
     { name: 'printers', label: t('nav.printers'), perm: ['printers.manage'] },
@@ -49,7 +51,8 @@ async function logout() {
                     <RouterLink
                         :to="{ name: l.name }"
                         class="flex min-h-12 items-center rounded-lg px-3 font-medium hover:bg-slate-800"
-                        active-class="bg-slate-800 text-white"
+                        :class="l.name === 'service' && route.name === 'order' && 'bg-slate-700 text-white'"
+                        :active-class="l.name === 'home' ? '' : 'bg-slate-800 text-white'"
                         exact-active-class="bg-slate-700"
                     >
                         {{ l.label }}

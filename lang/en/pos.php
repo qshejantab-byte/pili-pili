@@ -7,6 +7,7 @@ return [
         'wrong_current_pin' => 'Your current PIN is wrong.',
     ],
     'errors' => [
+        'not_your_table' => 'This table is served by someone else. Ask a manager to give it to you.',
         'forbidden' => 'You do not have permission to do this. Ask someone who has it.',
         'session_ended' => 'Your session has ended. Please log in again.',
         'already_setup' => 'Setup is already complete.',
@@ -16,6 +17,22 @@ return [
         'role_in_use' => 'This role is still given to users. Move them to another role first.',
         'in_use' => 'This is still used elsewhere, so it cannot be deleted. Turn it off instead.',
         'reorder_mismatch' => 'The list changed while you were editing. Reload and try again.',
+    ],
+    'conflict' => [
+        'duplicate_request' => 'This request was already used for something else. Reload and try again.',
+        'try_again' => 'Another device changed this at the same moment. Try again.',
+        'table_inactive' => 'This table is turned off.',
+        'order_not_open' => 'This order can no longer be changed here. Reload it.',
+        'nothing_to_send' => 'There is nothing new to send.',
+        'line_already_sent' => 'This item was already sent to the kitchen or bar. It can only be cancelled by someone allowed to cancel sent items.',
+        'line_void' => 'This item was already removed.',
+        'order_has_sent_items' => 'Items were already sent, so this order cannot be cancelled here.',
+    ],
+    'orders' => [
+        'item_unavailable' => 'This item is not on sale right now.',
+        'no_printer' => 'Nothing was sent: no working printer for :departments. Ask a manager to check the printers.',
+        'printer_unavailable' => 'The printer :printer and its backup are turned off.',
+        'not_a_waiter' => 'This user cannot take orders or see assigned tables.',
     ],
     'validation' => [
         'pin_format' => 'The PIN must be 4 to 6 digits.',
