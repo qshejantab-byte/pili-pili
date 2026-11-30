@@ -1,0 +1,34 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from './stores/auth';
+
+const routes = [
+    { path: '/setup', name: 'setup', component: () => import('./views/SetupView.vue'), meta: { public: true } },
+    { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    {
+        path: '/',
+        component: () => import('./layouts/AppLayout.vue'),
+        children: [
+            { path: '', name: 'home', component: () => import('./views/HomeView.vue') },
+            { path: 'users', name: 'users', component: () => import('./views/UsersView.vue'), meta: { permission: ['users.manage'] } },
+            { path: 'roles', name: 'roles', component: () => import('./views/RolesView.vue'), meta: { permission: ['roles.manage'] } },
+            { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { permission: ['audit.view'] } },
+            { path: 'settings', name: 'settings', component: () => import('./views/SettingsView.vue'), meta: { permission: ['settings.manage'] } },
+            { path: 'account', name: 'account', component: () => import('./views/AccountView.vue') },
+        ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+];
+
+export const router = createRouter({ history: createWebHistory(), routes });
+
+router.beforeEach((to) => {
+    const auth = useAuthStore();
+
+    if (auth.needsSetup) return to.name === 'setup' ? true : { name: 'setup' };
+    if (to.name === 'setup') return { name: auth.isAuthenticated ? 'home' : 'login' };
+    if (to.meta.public) return auth.isAuthenticated ? { name: 'home' } : true;
+    if (!auth.isAuthenticated) return { name: 'login' };
+    if (to.meta.permission && !auth.can(...to.meta.permission)) return { name: 'home' };
+
+    return true;
+});

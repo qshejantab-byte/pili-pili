@@ -1,0 +1,49 @@
+# PILI POS — Local development
+
+The plan and decisions are in `POS_REBUILD_PLAN.md`; this file only covers how to run the project.
+
+## Runtimes (side by side with XAMPP)
+
+| Tool | Location | Notes |
+|---|---|---|
+| PHP 8.5 | `C:\php\8.5` | Use `php85` and `composer85` (Git Bash, in `~/bin`). XAMPP's PHP 8.2 stays as it is for BarMS/IMS. |
+| MySQL 8.4 LTS | `C:\mysql\8.4`, data in `C:\mysql\data84`, logs in `C:\mysql\logs84` | `127.0.0.1:3307`. XAMPP MariaDB stays on 3306. |
+| Node | 24 LTS | `npm` lifecycle scripts are disabled by `.npmrc`. |
+
+MySQL root credentials are in `%USERPROFILE%\.pili-mysql84-root.cnf` (outside the project). The app connects as `pili_pos`, which can only access `pili_pos` and `pili_pos_test`.
+
+## Start
+
+```sh
+# 1. MySQL 8.4 (until it is installed as a Windows service, see below)
+/c/mysql/8.4/bin/mysqld.exe --defaults-file=C:/mysql/8.4/my.ini &
+
+# 2. App
+php85 artisan migrate
+npm run build          # or: npm run dev (Vite hot reload)
+php85 artisan serve    # http://localhost:8000
+```
+
+The first visit opens the **first-setup screen**, which creates the venue and the Owner account. There are no default users or PINs.
+
+## Checks (the same ones CI runs)
+
+```sh
+composer85 validate --strict && composer85 audit
+php85 vendor/bin/pint --test
+php85 artisan test        # runs against pili_pos_test; refuses any database not ending in _test
+npm audit && npm run lint && npm run build
+```
+
+## Optional: MySQL 8.4 as a Windows service (needs an Administrator shell)
+
+```powershell
+C:\mysql\8.4\bin\mysqld.exe --install PILI-MySQL84 --defaults-file=C:\mysql\8.4\my.ini
+Start-Service PILI-MySQL84
+```
+
+## Rules
+
+- Never commit `.env`, backups, `*.sql` or credential files (`.gitignore` covers these).
+- Every new API route needs a `permission:` middleware and a feature test showing that a denied user gets 403.
+- Money is stored as integers (RWF). History is never edited; corrections are new rows.

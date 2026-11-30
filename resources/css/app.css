@@ -1,0 +1,55 @@
+@import 'tailwindcss';
+
+@source '../js/**/*.{vue,js}';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        @apply bg-slate-100 text-slate-900 antialiased;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-sky-600;
+    }
+}
+
+@utility btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition select-none disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+    @apply btn bg-sky-700 text-white hover:bg-sky-800 active:bg-sky-900;
+}
+
+@utility btn-secondary {
+    @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+}
+
+@utility btn-danger {
+    @apply btn bg-red-700 text-white hover:bg-red-800;
+}
+
+@utility field {
+    @apply block w-full min-h-12 rounded-lg border border-slate-300 bg-white px-3 text-base focus:border-sky-600 focus:ring-2 focus:ring-sky-200 focus:outline-none;
+}
+
+@utility label {
+    @apply mb-1 block text-sm font-medium text-slate-700;
+}
+
+@utility card {
+    @apply rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6;
+}
+
+@utility error-text {
+    @apply mt-1 text-sm text-red-700;
+}
+
