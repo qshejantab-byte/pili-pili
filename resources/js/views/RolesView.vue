@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { confirmAction } from '../composables/feedback';
 import BaseModal from '../components/BaseModal.vue';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -50,7 +51,7 @@ async function save() {
 }
 
 async function remove(role) {
-    if (!window.confirm(t('common.confirmDelete'))) return;
+    if (!await confirmAction({ title: t('common.areYouSure'), body: t('common.confirmDelete'), confirm: t('common.confirm'), tone: 'danger' })) return;
     await run(async () => {
         await api.delete(`/roles/${role.id}`);
         editing.value = null;
@@ -62,17 +63,17 @@ async function remove(role) {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-2xl font-bold">{{ t('roles.title') }}</h1>
+            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('roles.title') }}</h1>
             <button type="button" class="btn-primary" @click="open()">+ {{ t('roles.add') }}</button>
         </div>
         <p v-if="message && !editing" class="error-text" role="alert">{{ message }}</p>
 
         <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="r in roles" :key="r.id">
-                <button type="button" class="card w-full text-left hover:ring-sky-400" @click="open(r)">
+                <button type="button" class="card w-full text-left transition hover:border-stone-300 hover:shadow-(--shadow-raise)" @click="open(r)">
                     <div class="font-semibold">{{ r.name }}</div>
-                    <div v-if="r.description" class="text-sm text-slate-600">{{ r.description }}</div>
-                    <div class="mt-2 text-sm text-slate-500">{{ t('roles.users', r.users_count) }} · {{ r.permissions.length }} {{ t('roles.permissions').toLowerCase() }}</div>
+                    <div v-if="r.description" class="text-sm text-stone-600">{{ r.description }}</div>
+                    <div class="mt-2 text-sm text-stone-500">{{ t('roles.users', r.users_count) }} · {{ r.permissions.length }} {{ t('roles.permissions').toLowerCase() }}</div>
                 </button>
             </li>
         </ul>
@@ -91,18 +92,18 @@ async function remove(role) {
                     </div>
                 </div>
 
-                <fieldset v-for="(keys, module) in catalog" :key="module" class="rounded-lg border border-slate-200 p-3">
+                <fieldset v-for="(keys, module) in catalog" :key="module" class="rounded-lg border border-stone-200 p-3">
                     <legend class="flex w-full items-center justify-between gap-2 px-1">
                         <span class="font-semibold">{{ t(`modules.${module}`) }}</span>
                     </legend>
                     <div class="mb-2 flex gap-2 text-sm">
-                        <button type="button" class="text-sky-700 underline" @click="setModule(keys, true)">{{ t('roles.selectAll') }}</button>
-                        <button type="button" class="text-sky-700 underline" @click="setModule(keys, false)">{{ t('roles.selectNone') }}</button>
+                        <button type="button" class="text-brand-700 underline" @click="setModule(keys, true)">{{ t('roles.selectAll') }}</button>
+                        <button type="button" class="text-brand-700 underline" @click="setModule(keys, false)">{{ t('roles.selectNone') }}</button>
                     </div>
                     <div class="grid gap-1 sm:grid-cols-2">
                         <!-- Only permissions you hold yourself can be changed (server enforces the same). -->
-                        <label v-for="k in keys" :key="k" class="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-slate-50" :class="!auth.can(k) && 'opacity-50'">
-                            <input type="checkbox" class="size-5" :checked="editing.permissions.has(k)" :disabled="!auth.can(k)" @change="toggle(k)">
+                        <label v-for="k in keys" :key="k" class="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-stone-50" :class="!auth.can(k) && 'opacity-50'">
+                            <input type="checkbox" class="check" :checked="editing.permissions.has(k)" :disabled="!auth.can(k)" @change="toggle(k)">
                             <span>{{ t(`perm.${k}`) }}</span>
                         </label>
                     </div>

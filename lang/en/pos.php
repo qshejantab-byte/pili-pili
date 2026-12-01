@@ -34,6 +34,8 @@ return [
         'day_closed' => 'This business day is already closed.',
         'carry_over_not_allowed' => 'Order #:number cannot be carried over (only open or billed orders with served items).',
         'day_in_future' => 'This business day has not started yet.',
+        'stale_rule' => 'Someone else changed this price rule. Reload it and make your change again.',
+        'rule_in_use' => 'This rule has already priced orders, so it cannot be deleted. Switch it off instead.',
         'day_cannot_close' => 'The day cannot be closed yet: :blockers.',
         'unsent_items' => 'Some items are not sent yet. Send or remove them before printing the bill.',
         'nothing_to_bill' => 'Nothing has been sent on this order yet.',
@@ -82,6 +84,11 @@ return [
     ],
     'amendments' => [
         'not_on_bill' => 'This item is not on the bill being amended.',
+    ],
+    'pricing' => [
+        'end_after_start' => 'The end must be after the start.',
+        'percent_range' => 'A percentage must be between 0.01 % and 100 %.',
+        'fixed_positive' => 'An amount off must be at least 1.',
     ],
     'printing' => [
         'printer_off' => 'This printer is turned off. Turn it on first.',

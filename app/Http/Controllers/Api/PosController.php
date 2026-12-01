@@ -72,7 +72,7 @@ class PosController extends Controller
         return response()->json(['data' => VoidReason::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])]);
     }
 
-    /** Only what can be sold now: active menus, categories, items and departments, at today's price. */
+    /** Only what can be sold now: active menus, categories, items and departments, at the price right now (rules included). */
     public function menu(PriceResolver $prices): JsonResponse
     {
         $now = now();
@@ -85,6 +85,8 @@ class PosController extends Controller
             ->orderBy('sort_order')->orderBy('name')
             ->get();
 
+        $prices = $prices->resolveMany($menus->flatMap(fn (Menu $m) => $m->categories->flatMap->items), $now);
+
         $data = $menus->map(fn (Menu $m) => [
             'id' => $m->id,
             'name' => $m->name,
@@ -94,12 +96,13 @@ class PosController extends Controller
                 'items' => $c->items->map(fn (Item $i) => [
                     'id' => $i->id,
                     'name' => $i->name,
-                    'price' => $prices->resolve($i, $now)->unitPrice,
+                    ...$prices[$i->id]->forMenu(),
                     'department_id' => $i->department_id,
                 ])->values(),
             ])->filter(fn ($c) => $c['items']->isNotEmpty())->values(),
         ])->filter(fn ($m) => $m['categories']->isNotEmpty())->values();
 
-        return response()->json(['data' => $data]);
+        // Prices depend on the time: the client refreshes the menu regularly and the server prices every line itself.
+        return response()->json(['data' => $data, 'priced_at' => $now->toIso8601String()]);
     }
 }

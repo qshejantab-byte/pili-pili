@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { confirmAction } from '../composables/feedback';
 import VoidReasonsPanel from '../components/VoidReasonsPanel.vue';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -60,7 +61,7 @@ async function uploadLogo(event) {
 }
 
 async function removeLogo() {
-    if (!window.confirm(t('settings.logoRemoveConfirm'))) return;
+    if (!await confirmAction({ title: t('common.areYouSure'), body: t('settings.logoRemoveConfirm'), confirm: t('common.confirm'), tone: 'danger' })) return;
     const data = await logoForm.run(() => api.delete('/settings/logo'));
     if (data) {
         logoUrl.value = null;
@@ -71,12 +72,12 @@ async function removeLogo() {
 
 <template>
     <section class="max-w-3xl space-y-4">
-        <h1 class="text-2xl font-bold">{{ t('settings.title') }}</h1>
+        <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('settings.title') }}</h1>
 
         <form class="space-y-4" novalidate @submit.prevent="save">
             <!-- Venue -->
             <div class="card space-y-4">
-                <h2 class="text-lg font-semibold">{{ t('settings.venue') }}</h2>
+                <h2 class="section-title text-lg">{{ t('settings.venue') }}</h2>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div>
                         <label for="sv" class="label">{{ t('settings.venueName') }}</label>
@@ -98,47 +99,47 @@ async function removeLogo() {
                 <div>
                     <span class="label">{{ t('settings.logo') }}</span>
                     <div class="flex flex-wrap items-center gap-3">
-                        <div class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
+                        <div class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-white">
                             <img v-if="logoUrl" :src="logoUrl" :alt="t('settings.logo')" class="max-h-full max-w-full object-contain">
-                            <span v-else class="text-sm text-slate-400">{{ t('settings.noLogo') }}</span>
+                            <span v-else class="text-sm text-stone-400">{{ t('settings.noLogo') }}</span>
                         </div>
                         <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" :aria-label="t('settings.logoUpload')" @change="uploadLogo">
                         <button type="button" class="btn-secondary" :disabled="logoForm.busy.value" @click="fileInput.click()">{{ t('settings.logoUpload') }}</button>
                         <button v-if="logoUrl" type="button" class="btn-secondary" :disabled="logoForm.busy.value" @click="removeLogo">{{ t('settings.logoRemove') }}</button>
                     </div>
-                    <p class="mt-1 text-sm text-slate-500">{{ t('settings.logoHint') }}</p>
+                    <p class="hint">{{ t('settings.logoHint') }}</p>
                     <p v-if="logoForm.errors.logo || logoForm.message.value" class="error-text" role="alert">{{ logoForm.errors.logo || logoForm.message.value }}</p>
                 </div>
             </div>
 
             <!-- Bills -->
             <div class="card space-y-4">
-                <h2 class="text-lg font-semibold">{{ t('settings.bills') }}</h2>
-                <p class="text-sm text-slate-600">{{ t('settings.currency', { currency }) }}</p>
+                <h2 class="section-title text-lg">{{ t('settings.bills') }}</h2>
+                <p class="text-sm text-stone-600">{{ t('settings.currency', { currency }) }}</p>
                 <label class="flex min-h-11 items-center gap-3">
-                    <input v-model="form.service_charge_enabled" type="checkbox" class="size-5">
+                    <input v-model="form.service_charge_enabled" type="checkbox" class="check">
                     <span>{{ t('settings.serviceCharge') }}</span>
                 </label>
-                <div v-if="form.service_charge_enabled" class="grid gap-3 border-l-4 border-sky-200 pl-4 sm:grid-cols-2">
+                <div v-if="form.service_charge_enabled" class="grid gap-3 border-l-4 border-brand-200 pl-4 sm:grid-cols-2">
                     <div>
                         <label for="sc" class="label">{{ t('settings.serviceChargePercent') }}</label>
                         <input id="sc" v-model="form.service_charge_percent" type="number" min="0" max="30" step="0.5" inputmode="decimal" class="field">
                         <p v-if="errors.service_charge_percent" class="error-text">{{ errors.service_charge_percent }}</p>
                     </div>
                     <label class="flex min-h-11 items-center gap-3 sm:mt-6">
-                        <input v-model="form.service_charge_optional" type="checkbox" class="size-5">
+                        <input v-model="form.service_charge_optional" type="checkbox" class="check">
                         <span>{{ t('settings.serviceChargeOptional') }}</span>
                     </label>
                 </div>
                 <label class="flex min-h-11 items-center gap-3">
-                    <input v-model="form.tips_enabled" type="checkbox" class="size-5">
+                    <input v-model="form.tips_enabled" type="checkbox" class="check">
                     <span>{{ t('settings.tips') }}</span>
                 </label>
             </div>
 
             <!-- Language and security -->
             <div class="card space-y-4">
-                <h2 class="text-lg font-semibold">{{ t('settings.languageAndSecurity') }}</h2>
+                <h2 class="section-title text-lg">{{ t('settings.languageAndSecurity') }}</h2>
                 <div class="grid gap-3 sm:grid-cols-3">
                     <div>
                         <label for="sl" class="label">{{ t('settings.defaultLocale') }}</label>
@@ -159,7 +160,7 @@ async function removeLogo() {
                         <select id="sday" v-model="form.day_starts_hour" class="field">
                             <option v-for="h in 13" :key="h - 1" :value="h - 1">{{ String(h - 1).padStart(2, '0') }}:00</option>
                         </select>
-                        <p class="mt-1 text-xs text-slate-500">{{ t('settings.dayStartsHint') }}</p>
+                        <p class="mt-1 text-xs text-stone-500">{{ t('settings.dayStartsHint') }}</p>
                     </div>
                     <div>
                         <label for="si" class="label">{{ t('settings.idle') }}</label>
@@ -170,7 +171,7 @@ async function removeLogo() {
             </div>
 
             <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-            <div class="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 bg-slate-100/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl">
+            <div class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-end gap-3 border-t border-stone-200 bg-canvas/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border md:bottom-4">
                 <p v-if="saved" class="text-sm text-emerald-800" role="status">{{ t('common.saved') }}</p>
                 <button type="submit" class="btn-primary" :disabled="busy">{{ t('common.save') }}</button>
             </div>

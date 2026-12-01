@@ -1,7 +1,11 @@
 <script setup>
+import { Clock3, LayoutGrid, Plus, Receipt, UserRound } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
+import EmptyState from '../components/ui/EmptyState.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
 import { api } from '../api';
 import { useForm } from '../composables/useForm';
 import { formatMoney, naturalCompare } from '../money';
@@ -29,6 +33,7 @@ const visible = computed(() => tables.value
     .filter((tbl) => area.value === null || (tbl.area || '') === area.value)
     .filter((tbl) => !seeAll.value || !onlyMine.value || tbl.mine)
     .sort((a, b) => naturalCompare(a.name, b.name)));
+const counts = computed(() => ['occupied', 'billed', 'free'].map((s) => ({ s, n: visible.value.filter((x) => x.status === s).length })));
 const money = (n) => formatMoney(n, auth.settings.currency || 'RWF', locale.value);
 
 async function load() {
@@ -74,73 +79,75 @@ function minutesSince(iso) {
     return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
 }
 
-const statusClass = {
-    free: 'border-emerald-300 bg-white',
-    occupied: 'border-amber-400 bg-amber-50',
-    billed: 'border-sky-500 bg-sky-50',
+function elapsed(iso) {
+    const m = minutesSince(iso);
+    return m < 60 ? t('service.minutes', { n: m }) : t('service.hours', { h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
+}
+
+const tone = {
+    free: { card: 'border-stone-200 bg-white hover:border-stone-300', bar: 'bg-emerald-500', badge: 'badge-ok' },
+    occupied: { card: 'border-amber-300 bg-amber-50/60 hover:border-amber-400', bar: 'bg-amber-500', badge: 'badge-warn' },
+    billed: { card: 'border-blue-300 bg-blue-50/60 hover:border-blue-400', bar: 'bg-blue-600', badge: 'badge-info' },
 };
+const dot = { free: 'bg-emerald-500', occupied: 'bg-amber-500', billed: 'bg-blue-600' };
 </script>
 
 <template>
-    <section class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-2xl font-bold">{{ t('service.title') }}</h1>
-            <div v-if="seeAll" role="group" :aria-label="t('service.show')" class="inline-flex overflow-hidden rounded-lg ring-1 ring-slate-300">
-                <button
-                    v-for="mine in [true, false]"
-                    :key="String(mine)"
-                    type="button"
-                    class="min-h-11 px-4 font-semibold"
-                    :class="onlyMine === mine ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'"
-                    :aria-pressed="onlyMine === mine"
-                    @click="onlyMine = mine"
-                >
-                    {{ mine ? t('service.mine') : t('service.all') }}
-                </button>
-            </div>
+    <section>
+        <PageHeader :title="t('service.title')">
+            <template #subtitle>
+                <span class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span v-for="c in counts" :key="c.s" class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full" :class="dot[c.s]" aria-hidden="true" /><span class="num font-semibold text-stone-800">{{ c.n }}</span> {{ t(`service.status.${c.s}`) }}</span>
+                </span>
+            </template>
+            <template v-if="seeAll" #actions>
+                <div role="group" :aria-label="t('service.show')" class="segmented w-full sm:w-auto">
+                    <button v-for="mine in [true, false]" :key="String(mine)" type="button" class="segment flex-1" :aria-pressed="onlyMine === mine" @click="onlyMine = mine">
+                        {{ mine ? t('service.mine') : t('service.all') }}
+                    </button>
+                </div>
+            </template>
+        </PageHeader>
+
+        <div v-if="areas.length > 1" class="scroll-row mb-5">
+            <button type="button" class="chip" :aria-pressed="area === null" @click="area = null">{{ t('service.allAreas') }}</button>
+            <button v-for="a in areas" :key="a" type="button" class="chip" :aria-pressed="area === a" @click="area = a">{{ a || t('tables.noArea') }}</button>
         </div>
 
-        <div v-if="areas.length > 1" class="flex gap-2 overflow-x-auto pb-1">
-            <button type="button" class="min-h-11 shrink-0 rounded-full px-4 font-medium" :class="area === null ? 'bg-sky-700 text-white' : 'bg-white ring-1 ring-slate-300'" @click="area = null">{{ t('service.allAreas') }}</button>
-            <button
-                v-for="a in areas"
-                :key="a"
-                type="button"
-                class="min-h-11 shrink-0 rounded-full px-4 font-medium"
-                :class="area === a ? 'bg-sky-700 text-white' : 'bg-white ring-1 ring-slate-300'"
-                @click="area = a"
-            >
-                {{ a || t('tables.noArea') }}
-            </button>
-        </div>
+        <p v-if="message" class="alert-bad mb-4" role="alert">{{ message }}</p>
+        <LoadingSpinner v-if="!loaded && !message" :label="t('app.loading')" />
+        <EmptyState v-else-if="loaded && !visible.length" :icon="LayoutGrid" :title="seeAll ? t('service.noTables') : t('service.noneAssigned')" />
 
-        <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-        <p v-if="!loaded && !message" class="text-slate-600">{{ t('app.loading') }}</p>
-        <p v-else-if="loaded && !visible.length" class="card text-slate-600">{{ seeAll ? t('service.noTables') : t('service.noneAssigned') }}</p>
-
-        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
             <li v-for="tbl in visible" :key="tbl.id">
                 <button
                     type="button"
-                    class="flex min-h-32 w-full flex-col justify-between rounded-2xl border-2 p-3 text-left shadow-sm transition active:scale-[0.98] disabled:opacity-60"
-                    :class="statusClass[tbl.status]"
+                    class="group relative flex min-h-[8.5rem] w-full flex-col overflow-hidden rounded-(--radius-panel) border p-3.5 text-left transition select-none active:scale-[0.985] disabled:opacity-55 sm:p-4"
+                    :class="tone[tbl.status].card"
                     :disabled="busy || (!tbl.order && !canOrder)"
                     :aria-label="`${tbl.name}, ${t(`service.status.${tbl.status}`)}`"
                     @click="openTable(tbl)"
                 >
+                    <span class="absolute inset-x-0 top-0 h-1" :class="tone[tbl.status].bar" aria-hidden="true" />
                     <span class="flex items-start justify-between gap-2">
-                        <span class="text-2xl font-bold">{{ tbl.name }}</span>
-                        <span v-if="tbl.order?.draft_count" class="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
-                            {{ t('service.notSent', tbl.order.draft_count) }}
+                        <span class="text-[1.375rem] leading-none font-semibold tracking-tight">{{ tbl.name }}</span>
+                        <span v-if="tbl.order?.draft_count" class="badge bg-brand-600 text-white ring-brand-600">{{ t('service.notSent', tbl.order.draft_count) }}</span>
+                        <span v-else :class="tone[tbl.status].badge">{{ t(`service.status.${tbl.status}`) }}</span>
+                    </span>
+                    <span v-if="tbl.order" class="mt-auto space-y-1 pt-3">
+                        <span class="num block text-lg leading-tight font-semibold">{{ money(tbl.order.total) }}</span>
+                        <span class="flex items-center gap-3 text-[0.8125rem] text-stone-600">
+                            <span class="inline-flex items-center gap-1"><Receipt class="size-3.5" aria-hidden="true" />#{{ tbl.order.number }}</span>
+                            <span class="inline-flex items-center gap-1"><Clock3 class="size-3.5" aria-hidden="true" />{{ elapsed(tbl.order.opened_at) }}</span>
                         </span>
                     </span>
-                    <span v-if="tbl.order" class="space-y-0.5">
-                        <span class="block text-lg font-semibold tabular-nums">{{ money(tbl.order.total) }}</span>
-                        <span class="block text-sm text-slate-600">#{{ tbl.order.number }} · {{ t('service.minutes', { n: minutesSince(tbl.order.opened_at) }) }}</span>
+                    <span v-else class="mt-auto flex items-center gap-1.5 pt-3 text-sm font-medium text-stone-500 group-hover:text-stone-800">
+                        <template v-if="opening === tbl.id"><LoadingSpinner /></template>
+                        <template v-else-if="canOrder"><Plus class="size-4" aria-hidden="true" />{{ t('service.newOrder') }}</template>
+                        <template v-else>{{ t('service.status.free') }}</template>
                     </span>
-                    <span v-else class="text-sm font-medium text-emerald-800">{{ opening === tbl.id ? t('app.loading') : t('service.status.free') }}</span>
-                    <span v-if="(tbl.order?.waiter.name || tbl.waiter?.name) && !tbl.mine" class="mt-1 block truncate text-xs text-slate-500">
-                        {{ tbl.order?.waiter.name || tbl.waiter?.name }}
+                    <span v-if="(tbl.order?.waiter.name || tbl.waiter?.name) && !tbl.mine" class="mt-1.5 flex items-center gap-1 truncate text-xs text-stone-500">
+                        <UserRound class="size-3 shrink-0" aria-hidden="true" />{{ tbl.order?.waiter.name || tbl.waiter?.name }}
                     </span>
                 </button>
             </li>

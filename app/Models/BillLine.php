@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /** A bill line: a quantity of one order line, at that line's snapshotted price. Never changes. */
@@ -15,6 +16,17 @@ class BillLine extends Model
     protected function casts(): array
     {
         return ['qty' => 'integer', 'unit_price' => 'integer', 'line_total' => 'integer'];
+    }
+
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class);
+    }
+
+    /** The price rule shown under the line (from the order line's frozen snapshot), if a rule set the price. */
+    public function priceLabel(): ?string
+    {
+        return $this->orderItem?->priceLabel();
     }
 
     protected static function booted(): void

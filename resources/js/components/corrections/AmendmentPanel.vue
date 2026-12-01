@@ -1,4 +1,5 @@
 <script setup>
+import { CircleCheck, Minus, Plus, RotateCcw, Search, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BaseModal from '../BaseModal.vue';
@@ -50,42 +51,45 @@ function confirmAdd() {
 </script>
 
 <template>
-    <section class="space-y-3 rounded-xl bg-violet-50 p-4 ring-2 ring-violet-300" aria-labelledby="amend-title">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-                <h2 id="amend-title" class="text-lg font-bold text-violet-950">{{ t('amendments.title') }}</h2>
+    <section class="overflow-hidden rounded-(--radius-panel) border-2 border-violet-300 bg-white" aria-labelledby="amend-title">
+        <div class="flex flex-wrap items-start gap-3 bg-violet-50 px-4 py-3 sm:px-5">
+            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-600 text-white"><RotateCcw class="size-5" aria-hidden="true" /></span>
+            <div class="min-w-0">
+                <h2 id="amend-title" class="text-lg font-semibold text-violet-950">{{ t('amendments.title') }}</h2>
                 <p class="text-sm text-violet-900">{{ t('amendments.reason') }}: {{ amendment.reason }}</p>
             </div>
         </div>
 
-        <dl class="grid gap-2 text-sm sm:grid-cols-4">
-            <div class="rounded-lg bg-white p-2"><dt class="text-slate-600">{{ t('amendments.originalTotal') }}</dt><dd class="font-semibold tabular-nums">{{ money(amendment.original_total) }}</dd></div>
-            <div class="rounded-lg bg-white p-2"><dt class="text-slate-600">{{ t('amendments.newTotal') }}</dt><dd class="font-semibold tabular-nums">{{ money(bill.total) }}</dd></div>
-            <div class="rounded-lg bg-white p-2"><dt class="text-slate-600">{{ t('amendments.paid') }}</dt><dd class="font-semibold tabular-nums">{{ money(bill.net_paid) }}</dd></div>
-            <div class="rounded-lg p-2 font-bold" :class="difference === 0 ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-950'">
-                <dt class="font-normal">{{ difference > 0 ? t('amendments.toCollect') : difference < 0 ? t('amendments.toRefund') : t('amendments.balanced') }}</dt>
-                <dd class="tabular-nums">{{ money(Math.abs(difference)) }}</dd>
+        <div class="space-y-4 p-4 sm:p-5">
+            <dl class="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
+                <div class="rounded-xl border border-stone-200 px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.originalTotal') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(amendment.original_total) }}</dd></div>
+                <div class="rounded-xl border border-stone-200 px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.newTotal') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(bill.total) }}</dd></div>
+                <div class="rounded-xl border border-stone-200 px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.paid') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(bill.net_paid) }}</dd></div>
+                <div class="rounded-xl px-3 py-2.5 font-semibold" :class="difference === 0 ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-950 ring-1 ring-amber-300'">
+                    <dt class="font-medium">{{ difference > 0 ? t('amendments.toCollect') : difference < 0 ? t('amendments.toRefund') : t('amendments.balanced') }}</dt>
+                    <dd class="num mt-0.5 text-lg">{{ money(Math.abs(difference)) }}</dd>
+                </div>
+            </dl>
+
+            <div>
+                <h3 class="eyebrow mb-2">{{ t('amendments.items') }}</h3>
+                <ul class="divide-y divide-stone-100 rounded-xl border border-stone-200 text-[0.9375rem]">
+                    <li v-for="l in bill.lines" :key="l.id" class="flex items-center justify-between gap-3 px-3 py-2">
+                        <span><span class="num font-semibold">{{ l.qty }}</span> × {{ l.item_name }}</span>
+                        <span class="flex items-center gap-2">
+                            <span class="num">{{ money(l.line_total) }}</span>
+                            <button type="button" class="btn-danger-soft btn-sm min-h-9" :disabled="busy" @click="removing = { id: l.order_item_id, item_name: l.item_name, active_qty: l.qty, unit_price: l.unit_price }"><Trash2 class="size-3.5" aria-hidden="true" />{{ t('amendments.remove') }}</button>
+                        </span>
+                    </li>
+                </ul>
             </div>
-        </dl>
 
-        <div class="space-y-1">
-            <h3 class="text-sm font-semibold">{{ t('amendments.items') }}</h3>
-            <ul class="divide-y divide-violet-100 rounded-lg bg-white text-sm">
-                <li v-for="l in bill.lines" :key="l.id" class="flex items-center justify-between gap-2 px-3 py-2">
-                    <span>{{ l.qty }} × {{ l.item_name }}</span>
-                    <span class="flex items-center gap-2">
-                        <span class="tabular-nums">{{ money(l.line_total) }}</span>
-                        <button type="button" class="btn-secondary min-h-10 px-2 text-xs text-red-700" :disabled="busy" @click="removing = { id: l.order_item_id, item_name: l.item_name, active_qty: l.qty, unit_price: l.unit_price }">{{ t('amendments.remove') }}</button>
-                    </span>
-                </li>
-            </ul>
-        </div>
-
-        <p class="text-sm text-violet-900">{{ difference > 0 ? t('amendments.collectHint') : difference < 0 ? t('amendments.refundHint') : t('amendments.finishHint') }}</p>
-        <p v-if="message && !removing && !adding" class="error-text" role="alert">{{ message }}</p>
-        <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn-secondary" :disabled="busy" @click="openAdd">+ {{ t('amendments.addItem') }}</button>
-            <button type="button" class="btn-primary ml-auto" :disabled="busy || difference !== 0 || bill.pending_total > 0" @click="emit('finish')">{{ t('amendments.finish') }}</button>
+            <p class="text-sm text-violet-900">{{ difference > 0 ? t('amendments.collectHint') : difference < 0 ? t('amendments.refundHint') : t('amendments.finishHint') }}</p>
+            <p v-if="message && !removing && !adding" class="alert-bad text-sm" role="alert">{{ message }}</p>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn-secondary" :disabled="busy" @click="openAdd"><Plus class="size-4" aria-hidden="true" />{{ t('amendments.addItem') }}</button>
+                <button type="button" class="btn-brand ml-auto" :disabled="busy || difference !== 0 || bill.pending_total > 0" @click="emit('finish')"><CircleCheck class="size-5" aria-hidden="true" />{{ t('amendments.finish') }}</button>
+            </div>
         </div>
 
         <VoidDialog
@@ -102,29 +106,34 @@ function confirmAdd() {
         />
 
         <BaseModal v-if="adding" :title="t('amendments.addItem')" @close="adding = false">
-            <div class="space-y-3">
-                <label for="asearch" class="sr-only">{{ t('common.search') }}</label>
-                <input id="asearch" v-model="search" type="search" class="field" :placeholder="t('menu.searchPlaceholder')">
+            <div class="space-y-4">
+                <div class="relative">
+                    <label for="asearch" class="sr-only">{{ t('common.search') }}</label>
+                    <Search class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+                    <input id="asearch" v-model="search" type="search" class="field pl-10" :placeholder="t('menu.searchPlaceholder')">
+                </div>
                 <ul class="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
                     <li v-for="i in items" :key="i.id">
-                        <button type="button" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg px-3 text-left ring-1" :class="picked?.id === i.id ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white ring-slate-300'" @click="picked = i">
-                            <span>{{ i.name }}</span><span class="text-sm tabular-nums">{{ money(i.price) }}</span>
+                        <button type="button" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left transition" :class="picked?.id === i.id ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white hover:border-stone-400'" @click="picked = i">
+                            <span>{{ i.name }}</span><span class="num text-sm">{{ money(i.price) }}</span>
                         </button>
                     </li>
                 </ul>
                 <div v-if="picked" class="flex items-center gap-3">
-                    <button type="button" class="btn-secondary min-h-12 w-12 px-0 text-xl" :disabled="addQty <= 1" @click="addQty--">−</button>
-                    <span class="w-10 text-center text-xl font-bold tabular-nums">{{ addQty }}</span>
-                    <button type="button" class="btn-secondary min-h-12 w-12 px-0 text-xl" @click="addQty++">+</button>
-                    <span class="ml-auto font-semibold tabular-nums">{{ money(addQty * picked.price) }}</span>
+                    <div class="flex items-center rounded-xl border border-stone-300 bg-white">
+                        <button type="button" class="grid size-11 place-items-center rounded-l-xl disabled:opacity-35" :disabled="addQty <= 1" :aria-label="t('voids.less')" @click="addQty--"><Minus class="size-4" aria-hidden="true" /></button>
+                        <span class="num w-10 text-center text-lg font-semibold">{{ addQty }}</span>
+                        <button type="button" class="grid size-11 place-items-center rounded-r-xl" :aria-label="t('voids.more')" @click="addQty++"><Plus class="size-4" aria-hidden="true" /></button>
+                    </div>
+                    <span class="num ml-auto text-lg font-semibold">{{ money(addQty * picked.price) }}</span>
                 </div>
-                <p v-if="picked" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{{ t('amendments.addConsequence', { qty: addQty, name: picked.name }) }}</p>
-                <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-                <div class="flex justify-end gap-2">
-                    <button type="button" class="btn-secondary" @click="adding = false">{{ t('common.cancel') }}</button>
-                    <button type="button" class="btn-primary" :disabled="busy || !picked" @click="confirmAdd">{{ t('amendments.addConfirm') }}</button>
-                </div>
+                <p v-if="picked" class="alert-warn text-sm">{{ t('amendments.addConsequence', { qty: addQty, name: picked.name }) }}</p>
+                <p v-if="message" class="alert-bad text-sm" role="alert">{{ message }}</p>
             </div>
+            <template #footer>
+                <button type="button" class="btn-secondary" @click="adding = false">{{ t('common.cancel') }}</button>
+                <button type="button" class="btn-primary" :disabled="busy || !picked" @click="confirmAdd">{{ t('amendments.addConfirm') }}</button>
+            </template>
         </BaseModal>
     </section>
 </template>

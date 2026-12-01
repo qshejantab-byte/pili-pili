@@ -13,7 +13,7 @@ const { t } = useI18n();
 
 <template>
     <div class="flex shrink-0 gap-1">
-        <button type="button" class="btn-secondary min-h-11 px-3" :disabled="disabled || first" :aria-label="t('common.moveUp', { name: label })" @click="emit('move', -1)">↑</button>
-        <button type="button" class="btn-secondary min-h-11 px-3" :disabled="disabled || last" :aria-label="t('common.moveDown', { name: label })" @click="emit('move', 1)">↓</button>
+        <button type="button" class="btn-secondary btn-sm" :disabled="disabled || first" :aria-label="t('common.moveUp', { name: label })" @click="emit('move', -1)">↑</button>
+        <button type="button" class="btn-secondary btn-sm" :disabled="disabled || last" :aria-label="t('common.moveDown', { name: label })" @click="emit('move', 1)">↓</button>
     </div>
 </template>

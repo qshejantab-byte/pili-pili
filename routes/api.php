@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AgentApiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CorrectionController;
+use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DayCloseController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DiningTableController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PosController;
+use App\Http\Controllers\Api\PricingController;
 use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\PrintServiceController;
@@ -128,6 +130,33 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
         Route::put('/categories/{category}/items/order', [ItemController::class, 'reorder']);
         Route::delete('/items/{item}', [ItemController::class, 'destroy']);
     });
+
+    // ── Home overview: each block is filtered by the user's permissions inside the controller ──
+    Route::get('/dashboard', DashboardController::class);
+
+    // ── Pricing (phase 6): sponsors, events, price rules, sponsor report ──
+    Route::get('/sponsors', [PricingController::class, 'sponsors'])->middleware('permission:sponsors.manage|prices.manage');
+    Route::middleware('permission:sponsors.manage')->group(function () {
+        Route::post('/sponsors', [PricingController::class, 'storeSponsor']);
+        Route::patch('/sponsors/{sponsor}', [PricingController::class, 'updateSponsor']);
+        Route::delete('/sponsors/{sponsor}', [PricingController::class, 'destroySponsor']);
+    });
+    Route::get('/events', [PricingController::class, 'events'])->middleware('permission:events.manage|prices.manage');
+    Route::middleware('permission:events.manage')->group(function () {
+        Route::post('/events', [PricingController::class, 'storeEvent']);
+        Route::patch('/events/{event}', [PricingController::class, 'updateEvent']);
+        Route::delete('/events/{event}', [PricingController::class, 'destroyEvent']);
+    });
+    Route::middleware('permission:prices.manage')->group(function () {
+        Route::get('/price-rules', [PricingController::class, 'rules']);
+        Route::get('/price-rules/targets', [PricingController::class, 'targets']);
+        Route::post('/price-rules/preview', [PricingController::class, 'preview']);
+        Route::get('/price-rules/{rule}', [PricingController::class, 'rule'])->whereNumber('rule');
+        Route::post('/price-rules', [PricingController::class, 'storeRule']);
+        Route::patch('/price-rules/{rule}', [PricingController::class, 'updateRule']);
+        Route::delete('/price-rules/{rule}', [PricingController::class, 'destroyRule']);
+    });
+    Route::get('/reports/sponsors', [PricingController::class, 'sponsorReport'])->middleware('permission:reports.sponsors');
 
     // ── Service (phase 2): table assignment, waiter screens, orders ──
     Route::get('/table-assignments', [TableAssignmentController::class, 'index'])->middleware('permission:tables.assign|tables.transfer');

@@ -1,23 +1,240 @@
 <script setup>
-import { computed } from 'vue';
+import {
+    BadgeCheck, CalendarCheck2, CircleAlert, CircleCheck, Clock3, HandCoins, LayoutGrid, Printer, Receipt, Tag, TrendingUp, Wallet,
+} from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StatTile from '../components/ui/StatTile.vue';
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
+import { api } from '../api';
+import { formatMoney } from '../money';
 import { useAuthStore } from '../stores/auth';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAuthStore();
-const perms = computed(() => auth.permissions.map((k) => t(`perm.${k}`)));
+const data = ref(null);
+const failed = ref(false);
+let timer = null;
+
+const money = (n) => formatMoney(n ?? 0, auth.settings.currency || 'RWF', locale.value);
+const dateLabel = computed(() => (data.value
+    ? new Date(`${data.value.business_date}T12:00:00`).toLocaleDateString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+    : ''));
+const greeting = computed(() => {
+    const h = new Date().getHours();
+    return t(h < 12 ? 'dashboard.morning' : h < 18 ? 'dashboard.afternoon' : 'dashboard.evening', { name: auth.user?.name?.split(' ')[0] });
+});
+
+async function load() {
+    if (document.visibilityState !== 'visible') return;
+    try {
+        data.value = await api.get('/dashboard');
+        failed.value = false;
+    } catch {
+        failed.value = !data.value;
+    }
+}
+onMounted(() => {
+    load();
+    timer = setInterval(load, 60000);
+});
+onUnmounted(() => clearInterval(timer));
+
+const methods = computed(() => {
+    const by = data.value?.sales?.by_method ?? {};
+    const total = Object.values(by).reduce((a, b) => a + Math.max(0, b), 0);
+    return [
+        { key: 'cash', color: 'bg-stone-900' },
+        { key: 'momo', color: 'bg-amber-400' },
+        { key: 'card', color: 'bg-blue-600' },
+    ].map((m) => ({ ...m, value: by[m.key] ?? 0, share: total ? Math.max(0, by[m.key] ?? 0) / total : 0 }));
+});
+
+const hours = computed(() => {
+    const byHour = data.value?.by_hour ?? {};
+    const keys = Object.keys(byHour);
+    if (!keys.length) return [];
+    const first = Math.min(...keys.map(Number));
+    const last = Math.max(...keys.map(Number), first + 5);
+    const max = Math.max(...Object.values(byHour), 1);
+    return Array.from({ length: last - first + 1 }, (_, i) => {
+        const h = String(first + i).padStart(2, '0');
+        return { h, value: byHour[h] ?? 0, height: Math.round(((byHour[h] ?? 0) / max) * 100) };
+    });
+});
+
+const tableStats = computed(() => {
+    const tb = data.value?.tables;
+    if (!tb) return null;
+    const free = tb.free ?? 0;
+    const occupied = tb.occupied ?? 0;
+    const billed = tb.billed ?? 0;
+    return { free, occupied, billed, total: free + occupied + billed };
+});
+
+/** Things that need someone's attention, most urgent first. Only what the server sent for this user. */
+const attention = computed(() => {
+    const d = data.value;
+    if (!d) return [];
+    const list = [];
+    if (d.previous_day_open) list.push({ tone: 'bad', icon: CalendarCheck2, text: t('dashboard.previousDayOpen', { date: d.previous_day_open }), to: { name: 'day-close' } });
+    if (d.sales && !d.sales.reconciled) list.push({ tone: 'bad', icon: CircleAlert, text: t('dashboard.notReconciled'), to: { name: 'day-close' } });
+    if (d.printing && !d.printing.agent_online) list.push({ tone: 'bad', icon: Printer, text: t('alerts.agentOffline'), to: { name: 'print-status' } });
+    if (d.printing?.failed) list.push({ tone: 'bad', icon: Printer, text: t('alerts.deadJobs', d.printing.failed), to: { name: 'print-status' } });
+    if (d.printing?.down) list.push({ tone: 'warn', icon: Printer, text: t('alerts.printersDown', d.printing.down), to: { name: 'print-status' } });
+    if (d.pending_payments) list.push({ tone: 'warn', icon: BadgeCheck, text: t('dashboard.pendingPayments', d.pending_payments), to: { name: 'pending-payments' } });
+    if (d.sales?.refunds_due) list.push({ tone: 'warn', icon: HandCoins, text: t('dayClose.refundsDue', { amount: money(d.sales.refunds_due) }), to: { name: 'day-close' } });
+    return list;
+});
+
+const quick = computed(() => [
+    { name: 'service', icon: LayoutGrid, label: t('nav.service'), text: t('dashboard.quick.service'), perm: ['tables.view_all', 'tables.view_assigned'] },
+    { name: 'shift', icon: Wallet, label: t('nav.shift'), text: t('dashboard.quick.shift'), perm: ['shifts.open_own', 'shifts.close_own'] },
+    { name: 'pending-payments', icon: BadgeCheck, label: t('nav.pendingPayments'), text: t('dashboard.quick.pending'), perm: ['payments.confirm'] },
+    { name: 'day-close', icon: CalendarCheck2, label: t('nav.dayClose'), text: t('dashboard.quick.dayClose'), perm: ['reports.dayclose', 'dayclose.approve'] },
+    { name: 'pricing', icon: Tag, label: t('nav.pricing'), text: t('dashboard.quick.pricing'), perm: ['prices.manage', 'events.manage', 'sponsors.manage'] },
+].filter((q) => auth.can(...q.perm)));
 </script>
 
 <template>
-    <section class="space-y-4">
-        <h1 class="text-2xl font-bold">{{ t('home.hello', { name: auth.user?.name }) }}</h1>
-        <p class="text-slate-600">{{ t('home.intro') }}</p>
-        <div class="card">
-            <h2 class="mb-3 font-semibold">{{ t('home.yourPermissions') }}</h2>
-            <p v-if="!perms.length" class="text-slate-600">{{ t('home.nothing') }}</p>
-            <ul v-else class="flex flex-wrap gap-2">
-                <li v-for="p in perms" :key="p" class="rounded-full bg-slate-100 px-3 py-1 text-sm">{{ p }}</li>
+    <section>
+        <PageHeader :title="greeting">
+            <template #subtitle>
+                <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="capitalize">{{ dateLabel }}</span>
+                    <template v-if="data?.sales">
+                        <span aria-hidden="true">·</span>
+                        <span v-if="data.sales.closed" class="badge-neutral">{{ t('dashboard.dayClosed') }}</span>
+                        <span v-else class="badge-ok"><span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{{ t('dashboard.dayOpen') }}</span>
+                    </template>
+                </span>
+            </template>
+        </PageHeader>
+
+        <LoadingSpinner v-if="!data && !failed" :label="t('app.loading')" />
+        <p v-if="failed" class="alert-bad" role="alert">{{ t('app.offline') }}</p>
+
+        <template v-if="data">
+            <!-- Attention -->
+            <ul v-if="attention.length" class="mb-6 grid gap-2 lg:grid-cols-2">
+                <li v-for="(a, i) in attention" :key="i">
+                    <RouterLink :to="a.to" :class="a.tone === 'bad' ? 'alert-bad' : 'alert-warn'" class="items-center font-medium transition hover:brightness-[0.98]">
+                        <component :is="a.icon" class="size-5 shrink-0" aria-hidden="true" />
+                        <span class="flex-1">{{ a.text }}</span>
+                        <span class="text-sm font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
+                    </RouterLink>
+                </li>
             </ul>
-        </div>
+
+            <!-- Headline figures -->
+            <div v-if="data.sales" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile :label="t('dashboard.netSales')" :value="money(data.sales.net)" :icon="TrendingUp" tone="brand" :to="{ name: 'day-close' }" :hint="t('dashboard.ordersN', data.sales.orders)" />
+                <StatTile :label="t('dashboard.moneyIn')" :value="money(data.sales.money_net)" :icon="Wallet" tone="ok" :hint="t('dashboard.afterReversals')" />
+                <StatTile :label="t('dashboard.toCollect')" :value="money(data.sales.outstanding)" :icon="Receipt" :tone="data.sales.outstanding ? 'warn' : 'neutral'" :hint="t('dashboard.openOrdersN', data.open_orders ?? 0)" />
+                <StatTile :label="t('dashboard.voidsDiscounts')" :value="money(data.sales.voided + data.sales.discounts)" :icon="CircleAlert" :hint="t('dashboard.voidsDiscountsHint', { voids: money(data.sales.voided), discounts: money(data.sales.discounts) })" />
+            </div>
+
+            <div v-if="data.sales || tableStats || data.shifts" class="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                <div class="space-y-5">
+                    <!-- Payments by method -->
+                    <div v-if="data.sales" class="panel">
+                        <div class="panel-head">
+                            <h2 class="section-title">{{ t('dashboard.byMethod') }}</h2>
+                            <span class="num text-sm font-semibold text-stone-700">{{ money(data.sales.money_net) }}</span>
+                        </div>
+                        <div class="p-4 sm:p-5">
+                            <div class="flex h-3 overflow-hidden rounded-full bg-stone-100" role="img" :aria-label="t('dashboard.byMethod')">
+                                <span v-for="m in methods" :key="m.key" :class="m.color" :style="{ width: `${m.share * 100}%` }" />
+                            </div>
+                            <dl class="mt-4 grid grid-cols-3 gap-3">
+                                <div v-for="m in methods" :key="m.key">
+                                    <dt class="flex items-center gap-2 text-sm text-stone-600"><span class="size-2.5 rounded-sm" :class="m.color" aria-hidden="true" />{{ t(`billing.methods.${m.key}`) }}</dt>
+                                    <dd class="num mt-1 font-semibold">{{ money(m.value) }}</dd>
+                                </div>
+                            </dl>
+                            <p v-if="data.sales.sponsors_owed" class="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-600">
+                                {{ t('dashboard.sponsorsOwe', { amount: money(data.sales.sponsors_owed) }) }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Sales by hour -->
+                    <div v-if="data.sales" class="panel">
+                        <div class="panel-head"><h2 class="section-title">{{ t('dashboard.byHour') }}</h2></div>
+                        <div class="p-4 sm:p-5">
+                            <p v-if="!hours.length" class="text-sm text-stone-500">{{ t('dashboard.noPaymentsYet') }}</p>
+                            <div v-else class="flex h-36 items-end gap-1.5" role="img" :aria-label="t('dashboard.byHour')">
+                                <div v-for="b in hours" :key="b.h" class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" :title="`${b.h}:00 · ${money(b.value)}`">
+                                    <span class="w-full rounded-t-md transition-[height]" :class="b.value ? 'bg-brand-500' : 'bg-stone-100'" :style="{ height: `${Math.max(b.height, 3)}%` }" />
+                                    <span class="num text-[0.6875rem] text-stone-500">{{ b.h }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-5">
+                    <!-- Floor -->
+                    <div v-if="tableStats" class="panel">
+                        <div class="panel-head">
+                            <h2 class="section-title">{{ t('dashboard.floor') }}</h2>
+                            <RouterLink :to="{ name: 'service' }" class="text-sm font-semibold text-brand-700 hover:underline">{{ t('alerts.open') }}</RouterLink>
+                        </div>
+                        <div class="grid grid-cols-3 divide-x divide-stone-100">
+                            <div v-for="k in ['occupied', 'billed', 'free']" :key="k" class="px-4 py-4 text-center">
+                                <p class="num text-2xl font-semibold">{{ tableStats[k] }}</p>
+                                <p class="mt-1 text-sm text-stone-600">{{ t(`service.status.${k}`) }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Open drawers -->
+                    <div v-if="data.shifts" class="panel">
+                        <div class="panel-head"><h2 class="section-title">{{ t('dashboard.openDrawers') }}</h2><span class="badge-neutral">{{ data.shifts.length }}</span></div>
+                        <p v-if="!data.shifts.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noOpenDrawers') }}</p>
+                        <ul v-else class="divide-y divide-stone-100">
+                            <li v-for="s in data.shifts" :key="s.id" class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                                <span class="flex items-center gap-3">
+                                    <span class="grid size-8 place-items-center rounded-full bg-stone-100 text-stone-600"><Clock3 class="size-4" aria-hidden="true" /></span>
+                                    <span><span class="block font-medium">{{ s.user }}</span><span class="block text-xs text-stone-500">{{ t('shift.since', { time: new Date(s.opened_at).toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }) }) }}</span></span>
+                                </span>
+                                <span class="text-right"><span class="num block font-semibold">{{ money(s.expected_cash) }}</span><span class="block text-xs text-stone-500">{{ t('dashboard.inDrawer') }}</span></span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Pricing now -->
+                    <div v-if="data.active_rules" class="panel">
+                        <div class="panel-head">
+                            <h2 class="section-title">{{ t('dashboard.pricesNow') }}</h2>
+                            <RouterLink :to="{ name: 'pricing' }" class="text-sm font-semibold text-brand-700 hover:underline">{{ t('alerts.open') }}</RouterLink>
+                        </div>
+                        <p v-if="!data.active_rules.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noRulesNow') }}</p>
+                        <ul v-else class="flex flex-wrap gap-2 p-4 sm:p-5">
+                            <li v-for="r in data.active_rules" :key="r.id" class="badge-brand px-2.5 py-1 text-[0.8125rem]"><Tag class="size-3.5" aria-hidden="true" />{{ r.name }}</li>
+                        </ul>
+                    </div>
+
+                    <div v-if="data.sales && !attention.length" class="alert-ok items-center">
+                        <CircleCheck class="size-5 shrink-0" aria-hidden="true" />
+                        <span>{{ t('dashboard.allGood') }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick actions -->
+            <div v-if="quick.length" class="mt-6">
+                <h2 class="eyebrow mb-3">{{ t('dashboard.quickTitle') }}</h2>
+                <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <li v-for="q in quick" :key="q.name">
+                        <RouterLink :to="{ name: q.name }" class="card group flex h-full items-start gap-4 transition hover:border-stone-300 hover:shadow-(--shadow-raise)">
+                            <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-stone-900 text-white transition group-hover:bg-brand-600"><component :is="q.icon" class="size-5" aria-hidden="true" /></span>
+                            <span><span class="block font-semibold">{{ q.label }}</span><span class="mt-0.5 block text-sm text-stone-600">{{ q.text }}</span></span>
+                        </RouterLink>
+                    </li>
+                </ul>
+            </div>
+        </template>
     </section>
 </template>

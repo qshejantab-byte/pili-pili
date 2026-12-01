@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { confirmAction } from '../composables/feedback';
 import AgentsPanel from '../components/AgentsPanel.vue';
 import BaseModal from '../components/BaseModal.vue';
 import { api } from '../api';
@@ -54,7 +55,7 @@ async function testPrint(p) {
 }
 
 async function remove() {
-    if (!window.confirm(t('common.confirmDelete'))) return;
+    if (!await confirmAction({ title: t('common.areYouSure'), body: t('common.confirmDelete'), confirm: t('common.confirm'), tone: 'danger' })) return;
     if (await run(() => api.delete(`/printers/${editing.value.id}`).then(() => true))) {
         editing.value = null;
         await run(load);
@@ -65,28 +66,28 @@ async function remove() {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-2xl font-bold">{{ t('printers.title') }}</h1>
+            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('printers.title') }}</h1>
             <button type="button" class="btn-primary" @click="open()">+ {{ t('printers.add') }}</button>
         </div>
-        <p class="text-slate-600">{{ t('printers.intro') }}</p>
+        <p class="text-stone-600">{{ t('printers.intro') }}</p>
         <p v-if="message && !editing" class="error-text" role="alert">{{ message }}</p>
-        <p v-if="!printers.length && !busy" class="card text-slate-600">{{ t('printers.empty') }}</p>
+        <p v-if="!printers.length && !busy" class="card text-stone-600">{{ t('printers.empty') }}</p>
 
         <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <li v-for="p in printers" :key="p.id">
-                <button type="button" class="card w-full space-y-1 text-left hover:ring-sky-400" :class="!p.active && 'opacity-60'" @click="open(p)">
+                <button type="button" class="card w-full space-y-1 text-left transition hover:border-stone-300 hover:shadow-(--shadow-raise)" :class="!p.active && 'opacity-60'" @click="open(p)">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-lg font-semibold">{{ p.name }}</span>
-                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-sm">{{ p.paper_mm }} mm</span>
+                        <span class="rounded-full bg-stone-100 px-2 py-0.5 text-sm">{{ p.paper_mm }} mm</span>
                     </div>
-                    <div class="font-mono text-sm text-slate-600">{{ p.ip }}:{{ p.port }}</div>
+                    <div class="font-mono text-sm text-stone-600">{{ p.ip }}:{{ p.port }}</div>
                     <div class="text-sm">
-                        <span v-if="p.is_cashier" class="font-medium text-sky-800">{{ t('printers.cashier') }}</span>
+                        <span v-if="p.is_cashier" class="font-medium text-brand-800">{{ t('printers.cashier') }}</span>
                         <span v-if="p.is_cashier && p.departments.length"> · </span>
                         <span v-if="p.departments.length">{{ p.departments.map((d) => d.name).join(', ') }}</span>
                         <span v-if="!p.is_cashier && !p.departments.length" class="text-amber-800">{{ t('printers.unused') }}</span>
                     </div>
-                    <div v-if="p.fallback" class="text-sm text-slate-500">{{ t('printers.fallbackShort', { name: p.fallback.name }) }}</div>
+                    <div v-if="p.fallback" class="text-sm text-stone-500">{{ t('printers.fallbackShort', { name: p.fallback.name }) }}</div>
                     <div v-if="!p.active" class="text-sm font-medium">{{ t('common.inactive') }}</div>
                 </button>
             </li>
@@ -118,11 +119,11 @@ async function remove() {
                             v-for="size in PAPER_SIZES"
                             :key="size"
                             class="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-lg border-2 p-2 text-center"
-                            :class="editing.paper_mm === size ? 'border-sky-600 bg-sky-50' : 'border-slate-200'"
+                            :class="editing.paper_mm === size ? 'border-stone-900 bg-stone-50 ring-2 ring-stone-900/10' : 'border-stone-200'"
                         >
                             <input v-model="editing.paper_mm" type="radio" class="sr-only" :value="size">
                             <span class="font-semibold">{{ size }} mm</span>
-                            <span class="text-xs text-slate-600">{{ t(`printers.size.${size}`) }}</span>
+                            <span class="text-xs text-stone-600">{{ t(`printers.size.${size}`) }}</span>
                         </label>
                     </div>
                     <p v-if="errors.paper_mm" class="error-text">{{ errors.paper_mm }}</p>
@@ -136,11 +137,11 @@ async function remove() {
                     <p v-if="errors.fallback_printer_id" class="error-text">{{ errors.fallback_printer_id }}</p>
                 </div>
                 <label class="flex min-h-11 items-center gap-3">
-                    <input v-model="editing.is_cashier" type="checkbox" class="size-5">
+                    <input v-model="editing.is_cashier" type="checkbox" class="check">
                     <span>{{ t('printers.cashierHint') }}</span>
                 </label>
                 <label class="flex min-h-11 items-center gap-3">
-                    <input v-model="editing.active" type="checkbox" class="size-5">
+                    <input v-model="editing.active" type="checkbox" class="check">
                     <span>{{ t('printers.activeHint') }}</span>
                 </label>
                 <div>
@@ -148,12 +149,12 @@ async function remove() {
                     <select id="pcodepage" v-model="editing.codepage" class="field">
                         <option v-for="c in CODEPAGES" :key="c" :value="c">{{ t(`printers.codepages.${c}`) }}</option>
                     </select>
-                    <p class="mt-1 text-sm text-slate-500">{{ t('printers.codepageHint') }}</p>
+                    <p class="hint">{{ t('printers.codepageHint') }}</p>
                 </div>
-                <div v-if="editing.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
+                <div v-if="editing.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-stone-50 p-3">
                     <button type="button" class="btn-secondary" :disabled="busy || !editing.active" @click="testPrint(editing)">{{ t('printers.testPrint') }}</button>
                     <span v-if="testSent === editing.id" class="text-sm text-emerald-800" role="status">{{ t('printers.testQueued') }}</span>
-                    <span v-else class="text-sm text-slate-500">{{ t('printers.testHint') }}</span>
+                    <span v-else class="text-sm text-stone-500">{{ t('printers.testHint') }}</span>
                 </div>
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
                 <div class="flex flex-wrap justify-between gap-2">

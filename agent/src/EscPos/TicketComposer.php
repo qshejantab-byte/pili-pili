@@ -140,6 +140,10 @@ final class TicketComposer
             if ($line['qty'] > 1) {
                 $layout->text('    @ '.$m((int) $line['unit_price']));
             }
+            // Optional (server 1.3+): the price rule that set this price, e.g. "Happy hour".
+            if (! empty($line['price_label'])) {
+                $layout->text('    * '.$line['price_label'], Layout::NORMAL, false, 'left', false, 6);
+            }
         }
 
         $layout->rule('-');

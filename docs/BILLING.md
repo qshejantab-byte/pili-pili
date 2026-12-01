@@ -201,6 +201,7 @@ An open amendment blocks the day close.
   - `net = received − reversed`;
   - `refunds_due` = MoMo/card reversals not yet marked refunded.
 - **Cash drawers:** every shift that took or gave back cash that day, with expected, counted and difference.
+- **Sponsors** (phase 6): what each sponsor owes for the day's sponsored units (base price − price charged, voided units excluded).
 - **Voids:** count, value back to stock, value wasted. Plus *corrections today*: voids, payments and reversals made today on earlier days' orders, so they are visible without being counted twice in sales.
 
 **Reconciliation** — independent checks; any failure blocks the close:
@@ -209,7 +210,8 @@ An open amendment blocks the day close.
 2. every paid bill: netPaid = total;
 3. sales identity: `net = billed + not_billed`, and `not_billed ≥ 0`;
 4. every payment: `reversed_total` = Σ its reversal rows (and never more than its amount);
-5. every order line: `voided_qty` = Σ its void rows.
+5. every order line: `voided_qty` = Σ its void rows;
+6. (phase 6) every sent line matches its price snapshot: unit price = the snapshot's price, sponsor share = base − price (0 for a hand-set price). See `docs/PRICING.md`.
 
 **No double counting:** sales count each order once, on its own business day. Money counts each payment on the day it was confirmed and each reversal on the day it was made. Tips are outside sales.
 

@@ -16,6 +16,7 @@ use App\Models\PaymentReversal;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Pricing\SponsorReport;
 use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -42,6 +43,7 @@ final class DayCloseService
         private readonly BillingService $billing,
         private readonly ShiftService $shifts,
         private readonly AuditLogger $audit,
+        private readonly SponsorReport $sponsors,
     ) {}
 
     /** The day to close: the oldest business day with activity that is not closed yet. */
@@ -107,7 +109,7 @@ final class DayCloseService
             ->whereHas('order', fn ($q) => $q->where('business_date', '<=', $date))->count();
         $earlierOpenDay = $this->earlierUnclosedDay($date);
 
-        $checks = $this->reconcile($active, $gross, $voided, $billedItems, $discounts, $serviceCharge, $netSales, $billed, $notBilled);
+        $checks = $this->reconcile($active, $sent, $gross, $voided, $billedItems, $discounts, $serviceCharge, $netSales, $billed, $notBilled);
 
         $blockers = [];
         if ($unresolved->contains(fn ($o) => ! $o['carried_over'])) {
@@ -160,6 +162,7 @@ final class DayCloseService
                 'reversals_on_earlier_orders' => (int) $reversals->whereNotIn('order_id', $orderIds)->sum('amount'),
                 'payments_on_earlier_orders' => (int) $payments->whereNotIn('order_id', $orderIds)->sum('amount'),
             ],
+            'sponsors' => $this->sponsors->between($date, $date),
             'unresolved' => $unresolved->values(),
             'pending_payments' => $pending,
             'earlier_open_day' => $earlierOpenDay,
@@ -173,7 +176,7 @@ final class DayCloseService
      * Independent checks that the numbers agree. A failure blocks the close: it means a bug or a
      * tampered row, never something to paper over.
      */
-    private function reconcile(Collection $active, int $gross, int $voided, int $billedItems, int $discounts, int $serviceCharge, int $netSales, int $billed, int $notBilled): array
+    private function reconcile(Collection $active, Collection $sent, int $gross, int $voided, int $billedItems, int $discounts, int $serviceCharge, int $netSales, int $billed, int $notBilled): array
     {
         $problems = [];
 
@@ -213,10 +216,34 @@ final class DayCloseService
             $problems[] = 'voided quantities do not match their void records';
         }
 
+        // Every sent line still matches the price snapshot it was charged at (phase 6).
+        $badSnapshots = $sent->filter(fn (OrderItem $l) => ! $this->pricingConsistent($l))->count();
+        if ($badSnapshots > 0) {
+            $problems[] = "{$badSnapshots} order line(s) do not match their price snapshot";
+        }
+
         return ['ok' => $problems === [], 'problems' => $problems];
     }
 
     /** @param list<int> $orderIds */
+    /** A rule-priced line charges what its snapshot says; the sponsor share is base − price, or 0 for a hand-set price. */
+    private function pricingConsistent(OrderItem $line): bool
+    {
+        if ($line->price_rule_id === null) {
+            return $line->sponsor_share === 0 && $line->sponsor_id === null;
+        }
+        $snap = $line->pricing ?? [];
+        if (($snap['rule_id'] ?? null) !== $line->price_rule_id || ($snap['base_price'] ?? null) !== $line->base_price) {
+            return false;
+        }
+        if ($line->price_overridden_by !== null) {
+            return $line->sponsor_share === 0;
+        }
+        $expectedShare = $line->sponsor_id !== null ? max(0, $line->base_price - $line->unit_price) : 0;
+
+        return ($snap['unit_price'] ?? null) === $line->unit_price && $line->sponsor_share === $expectedShare;
+    }
+
     public function carryOver(User $actor, string $date, array $orderIds, string $reason): Collection
     {
         if (! $actor->is_owner) {

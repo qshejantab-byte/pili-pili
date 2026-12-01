@@ -18,7 +18,7 @@ class BillTicketBuilder
     /** @return array<string, mixed> printer-independent content of a bill or receipt */
     public function content(Bill $bill, bool $receipt): array
     {
-        $bill->loadMissing(['lines', 'order.table', 'order.waiter', 'creator']);
+        $bill->loadMissing(['lines.orderItem:id,pricing,price_overridden_by', 'order.table', 'order.waiter', 'creator']);
         $settings = Setting::current();
 
         $content = [
@@ -43,6 +43,7 @@ class BillTicketBuilder
             'waiter' => $bill->order->waiter->name,
             'lines' => $bill->lines->map(fn ($l) => [
                 'qty' => $l->qty, 'name' => $l->item_name, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total,
+                ...($l->priceLabel() ? ['price_label' => $l->priceLabel()] : []),
             ])->values()->all(),
             'subtotal' => $bill->subtotal,
             'discount' => $bill->discount,

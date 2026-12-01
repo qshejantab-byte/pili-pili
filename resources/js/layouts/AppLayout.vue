@@ -1,38 +1,73 @@
 <script setup>
+import {
+    BadgeCheck, BookOpen, CalendarCheck2, CircleUserRound, Grid2x2, Handshake, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
+    Printer, PrinterCheck, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
+} from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import LocaleSwitch from '../components/LocaleSwitch.vue';
+import ConfirmHost from '../components/ui/ConfirmHost.vue';
+import ToastHost from '../components/ui/ToastHost.vue';
 import { api } from '../api';
+import { online } from '../composables/connection';
+import { toast } from '../composables/feedback';
 import { useAuthStore } from '../stores/auth';
 
 const { t } = useI18n();
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
-const open = ref(false);
+const drawer = ref(false);
 
-const links = computed(() => [
-    { name: 'home', label: t('nav.home') },
-    { name: 'service', label: t('nav.service'), perm: ['tables.view_all', 'tables.view_assigned'] },
-    { name: 'shift', label: t('nav.shift'), perm: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] },
-    { name: 'pending-payments', label: t('nav.pendingPayments'), perm: ['payments.confirm'] },
-    { name: 'day-close', label: t('nav.dayClose'), perm: ['reports.dayclose', 'dayclose.approve'] },
-    { name: 'assign', label: t('nav.assign'), perm: ['tables.assign', 'tables.transfer'] },
-    { name: 'tables', label: t('nav.tables'), perm: ['tables.manage'] },
-    { name: 'menu', label: t('nav.menu'), perm: ['menu.manage', 'prices.manage'] },
-    { name: 'printers', label: t('nav.printers'), perm: ['printers.manage'] },
-    { name: 'print-status', label: t('nav.printStatus'), perm: ['printers.manage', 'printers.view_health'] },
-    { name: 'users', label: t('nav.users'), perm: 'users.manage' },
-    { name: 'roles', label: t('nav.roles'), perm: 'roles.manage' },
-    { name: 'audit', label: t('nav.audit'), perm: 'audit.view' },
-    { name: 'settings', label: t('nav.settings'), perm: 'settings.manage' },
-    { name: 'account', label: t('nav.account') },
-].filter((l) => !l.perm || auth.can(...[l.perm].flat())));
+const groups = computed(() => [
+    {
+        key: 'service',
+        links: [
+            { name: 'home', label: t('nav.home'), icon: House },
+            { name: 'service', label: t('nav.service'), icon: LayoutGrid, perm: ['tables.view_all', 'tables.view_assigned'], also: ['order', 'bill'] },
+            { name: 'shift', label: t('nav.shift'), icon: Wallet, perm: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] },
+            { name: 'pending-payments', label: t('nav.pendingPayments'), icon: BadgeCheck, perm: ['payments.confirm'] },
+        ],
+    },
+    {
+        key: 'control',
+        links: [
+            { name: 'day-close', label: t('nav.dayClose'), icon: CalendarCheck2, perm: ['reports.dayclose', 'dayclose.approve'] },
+            { name: 'pricing', label: t('nav.pricing'), icon: Tag, perm: ['prices.manage', 'events.manage', 'sponsors.manage'] },
+            { name: 'sponsor-report', label: t('nav.sponsorReport'), icon: Handshake, perm: ['reports.sponsors'] },
+            { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },
+        ],
+    },
+    {
+        key: 'setup',
+        links: [
+            { name: 'menu', label: t('nav.menu'), icon: BookOpen, perm: ['menu.manage', 'prices.manage'] },
+            { name: 'tables', label: t('nav.tables'), icon: Grid2x2, perm: ['tables.manage'] },
+            { name: 'assign', label: t('nav.assign'), icon: UserRoundCheck, perm: ['tables.assign', 'tables.transfer'] },
+            { name: 'printers', label: t('nav.printers'), icon: Printer, perm: ['printers.manage'] },
+            { name: 'users', label: t('nav.users'), icon: Users, perm: ['users.manage'] },
+            { name: 'roles', label: t('nav.roles'), icon: KeyRound, perm: ['roles.manage'] },
+            { name: 'audit', label: t('nav.audit'), icon: ScrollText, perm: ['audit.view'] },
+            { name: 'settings', label: t('nav.settings'), icon: Settings, perm: ['settings.manage'] },
+        ],
+    },
+].map((g) => ({ ...g, links: g.links.filter((l) => !l.perm || auth.can(...l.perm)) })).filter((g) => g.links.length));
 
-watch(() => route.fullPath, () => { open.value = false; });
+const allLinks = computed(() => groups.value.flatMap((g) => g.links));
+const isActive = (l) => route.name === l.name || (l.also ?? []).includes(route.name);
+// Phones: the four most used destinations; the rest are one tap away in "More".
+const tabs = computed(() => allLinks.value.filter((l) => ['home', 'service', 'shift', 'pending-payments', 'day-close'].includes(l.name)).slice(0, 3));
+const inService = computed(() => ['order', 'bill'].includes(route.name));
+const initials = computed(() => (auth.user?.name || '?').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase());
+const roleName = computed(() => (auth.user?.is_owner ? t('home.owner') : (auth.user?.role?.name || t('home.noRole'))));
 
-// Printing problems are shown on every screen to those who can act on them (plan §5 step 4: alert the Owner/manager).
+watch(() => route.fullPath, () => { drawer.value = false; });
+watch(online, (now, before) => {
+    if (now && before === false) toast(t('shell.backOnline'), 'ok');
+});
+
+// Printing problems are shown on every screen to those who can act on them (plan §5 step 4).
 const ALERT_MS = 30000;
 const alerts = ref(null);
 let alertTimer = null;
@@ -68,52 +103,122 @@ async function logout() {
 </script>
 
 <template>
-    <div class="min-h-dvh lg:flex">
-        <header class="sticky top-0 z-20 flex items-center justify-between bg-slate-900 px-4 py-2 text-white lg:hidden">
-            <span class="font-bold">{{ auth.settings.venue_name }}</span>
-            <button type="button" class="btn min-h-11 text-white" :aria-expanded="open" aria-controls="nav" @click="open = !open">☰ {{ t('nav.toggle') }}</button>
+    <div class="min-h-dvh md:flex">
+        <!-- ── Phone top bar ── -->
+        <header class="sticky top-0 z-30 flex h-14 items-center gap-3 bg-night-900 px-4 pt-[env(safe-area-inset-top)] text-white md:hidden">
+            <span class="grid size-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold" aria-hidden="true">P</span>
+            <span class="min-w-0 flex-1 truncate font-semibold">{{ auth.settings.venue_name }}</span>
+            <span v-if="!online" class="badge bg-amber-400/15 text-amber-300 ring-amber-400/30"><WifiOff class="size-3.5" aria-hidden="true" />{{ t('shell.offlineShort') }}</span>
+            <RouterLink :to="{ name: 'account' }" class="grid size-9 place-items-center rounded-full bg-night-700 text-xs font-semibold" :aria-label="t('nav.account')">{{ initials }}</RouterLink>
         </header>
 
-        <nav
-            id="nav"
-            class="bg-slate-900 text-slate-100 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:flex-col"
-            :class="open ? 'block' : 'hidden lg:flex'"
-        >
-            <div class="hidden px-4 py-5 text-lg font-bold lg:block">{{ auth.settings.venue_name }}</div>
-            <ul class="space-y-1 p-2">
-                <li v-for="l in links" :key="l.name">
-                    <RouterLink
-                        :to="{ name: l.name }"
-                        class="flex min-h-12 items-center rounded-lg px-3 font-medium hover:bg-slate-800"
-                        :class="l.name === 'service' && ['order', 'bill'].includes(route.name) && 'bg-slate-700 text-white'"
-                        :active-class="l.name === 'home' ? '' : 'bg-slate-800 text-white'"
-                        exact-active-class="bg-slate-700"
-                    >
-                        {{ l.label }}
-                    </RouterLink>
-                </li>
-            </ul>
-            <div class="mt-auto space-y-3 border-t border-slate-800 p-4">
-                <div class="text-sm">
-                    <div class="font-semibold">{{ auth.user?.name }}</div>
-                    <div class="text-slate-400">{{ auth.user?.is_owner ? t('home.owner') : (auth.user?.role?.name || t('home.noRole')) }}</div>
+        <!-- ── Tablet rail / desktop sidebar ── -->
+        <nav class="sticky top-0 z-30 hidden h-dvh shrink-0 flex-col bg-night-900 text-night-300 md:flex md:w-[5.25rem] xl:w-64" :aria-label="t('nav.toggle')">
+            <div class="flex h-16 items-center gap-3 px-5 xl:px-5">
+                <span class="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-brand-600 text-base font-bold text-white shadow-[0_0_0_4px_rgb(226_90_44/0.15)]" aria-hidden="true">P</span>
+                <span class="hidden min-w-0 xl:block">
+                    <span class="block truncate text-[0.9375rem] font-semibold text-white">{{ auth.settings.venue_name }}</span>
+                    <span class="block text-xs text-night-500">PILI POS</span>
+                </span>
+            </div>
+            <div class="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
+                <div v-for="g in groups" :key="g.key" class="mt-4 first:mt-1">
+                    <p class="mb-1.5 hidden px-3 text-[0.6875rem] font-semibold tracking-[0.1em] text-night-500 uppercase xl:block">{{ t(`nav.groups.${g.key}`) }}</p>
+                    <div class="mx-3 mb-2 h-px bg-night-800 xl:hidden" />
+                    <ul class="space-y-0.5">
+                        <li v-for="l in g.links" :key="l.name">
+                            <RouterLink
+                                :to="{ name: l.name }"
+                                class="group relative flex min-h-11 items-center justify-center gap-3 rounded-[0.625rem] px-3 text-[0.9375rem] font-medium transition hover:bg-night-800 hover:text-white xl:justify-start"
+                                :class="isActive(l) && 'bg-night-800 text-white'"
+                                :aria-current="isActive(l) ? 'page' : undefined"
+                                :title="l.label"
+                            >
+                                <span v-if="isActive(l)" class="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r bg-brand-500" aria-hidden="true" />
+                                <component :is="l.icon" class="size-5 shrink-0" :class="isActive(l) ? 'text-brand-400' : 'text-night-500 group-hover:text-night-300'" aria-hidden="true" />
+                                <span class="sr-only xl:not-sr-only xl:truncate">{{ l.label }}</span>
+                            </RouterLink>
+                        </li>
+                    </ul>
                 </div>
-                <LocaleSwitch />
-                <button type="button" class="btn w-full bg-slate-800 text-white hover:bg-slate-700" @click="logout">{{ t('nav.logout') }}</button>
+            </div>
+            <div class="border-t border-night-800 p-3">
+                <RouterLink :to="{ name: 'account' }" class="flex items-center justify-center gap-3 rounded-[0.625rem] p-2 hover:bg-night-800 xl:justify-start" :title="t('nav.account')">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-full bg-night-700 text-xs font-semibold text-white">{{ initials }}</span>
+                    <span class="hidden min-w-0 xl:block">
+                        <span class="block truncate text-sm font-semibold text-white">{{ auth.user?.name }}</span>
+                        <span class="block truncate text-xs text-night-500">{{ roleName }}</span>
+                    </span>
+                </RouterLink>
+                <div class="mt-2 hidden xl:block"><LocaleSwitch dark /></div>
+                <button type="button" class="mt-2 flex min-h-11 w-full items-center justify-center gap-3 rounded-[0.625rem] px-3 text-sm font-medium hover:bg-night-800 hover:text-white xl:justify-start" :title="t('nav.logout')" @click="logout">
+                    <LogOut class="size-5 shrink-0 text-night-500" aria-hidden="true" />
+                    <span class="sr-only xl:not-sr-only">{{ t('nav.logout') }}</span>
+                </button>
             </div>
         </nav>
 
-        <main class="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
-            <RouterLink
-                v-if="printingProblem && route.name !== 'print-status'"
-                :to="{ name: 'print-status' }"
-                class="mb-4 flex min-h-12 items-center justify-between gap-3 rounded-lg bg-red-700 px-4 py-2 font-semibold text-white"
-                role="alert"
-            >
-                <span>🖨 {{ printingProblem }}</span>
-                <span class="shrink-0 underline">{{ t('alerts.open') }}</span>
+        <!-- ── Content ── -->
+        <div class="min-w-0 flex-1">
+            <div v-if="!online" class="sticky top-14 z-20 flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 md:top-0 md:px-8" role="alert">
+                <WifiOff class="size-4 shrink-0" aria-hidden="true" />
+                <span>{{ t('shell.offline') }}</span>
+            </div>
+            <main class="mx-auto w-full max-w-[90rem] px-4 pt-5 pb-28 sm:px-6 md:px-8 md:pt-8 md:pb-10" :class="inService && 'pb-36'">
+                <RouterLink
+                    v-if="printingProblem && route.name !== 'print-status'"
+                    :to="{ name: 'print-status' }"
+                    class="alert-bad mb-5 items-center font-medium"
+                    role="alert"
+                >
+                    <TriangleAlert class="size-5 shrink-0 text-red-700" aria-hidden="true" />
+                    <span class="flex-1">{{ printingProblem }}</span>
+                    <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
+                </RouterLink>
+                <RouterView />
+            </main>
+        </div>
+
+        <!-- ── Phone tab bar (hidden on the order and bill screens, which have their own action bar) ── -->
+        <nav v-if="!inService" class="fixed inset-x-0 bottom-0 z-30 grid border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" :style="{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }" :aria-label="t('nav.toggle')">
+            <RouterLink v-for="l in tabs" :key="l.name" :to="{ name: l.name }" class="flex min-h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold" :class="isActive(l) ? 'text-brand-700' : 'text-stone-500'" :aria-current="isActive(l) ? 'page' : undefined">
+                <component :is="l.icon" class="size-6" aria-hidden="true" />
+                <span class="max-w-full truncate px-1">{{ l.label }}</span>
             </RouterLink>
-            <RouterView />
-        </main>
+            <button type="button" class="flex min-h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold text-stone-500" :aria-expanded="drawer" aria-controls="more" @click="drawer = true">
+                <MenuIcon class="size-6" aria-hidden="true" />
+                <span>{{ t('nav.more') }}</span>
+            </button>
+        </nav>
+
+        <!-- ── Phone "More" drawer ── -->
+        <Transition enter-from-class="opacity-0" enter-active-class="transition duration-150" leave-to-class="opacity-0" leave-active-class="transition duration-150">
+            <div v-if="drawer" class="fixed inset-0 z-40 bg-night-950/55 md:hidden" @click.self="drawer = false">
+                <div id="more" class="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-[1.25rem] bg-white pb-[env(safe-area-inset-bottom)] animate-sheet" role="dialog" aria-modal="true" :aria-label="t('nav.more')">
+                    <div class="sticky top-0 flex items-center justify-between border-b border-stone-200 bg-white px-5 py-3">
+                        <div class="flex items-center gap-3">
+                            <span class="grid size-10 place-items-center rounded-full bg-stone-900 text-sm font-semibold text-white">{{ initials }}</span>
+                            <span><span class="block font-semibold">{{ auth.user?.name }}</span><span class="block text-sm text-stone-500">{{ roleName }}</span></span>
+                        </div>
+                        <button type="button" class="btn-ghost btn-icon" :aria-label="t('common.close')" @click="drawer = false"><X class="size-5" aria-hidden="true" /></button>
+                    </div>
+                    <div v-for="g in groups" :key="g.key" class="px-3 pt-4">
+                        <p class="eyebrow mb-1 px-3">{{ t(`nav.groups.${g.key}`) }}</p>
+                        <RouterLink v-for="l in g.links" :key="l.name" :to="{ name: l.name }" class="flex min-h-12 items-center gap-3 rounded-xl px-3 font-medium" :class="isActive(l) ? 'bg-brand-50 text-brand-800' : 'text-stone-800 active:bg-stone-100'">
+                            <component :is="l.icon" class="size-5" :class="isActive(l) ? 'text-brand-600' : 'text-stone-500'" aria-hidden="true" />
+                            {{ l.label }}
+                        </RouterLink>
+                    </div>
+                    <div class="mt-4 space-y-3 border-t border-stone-200 p-5">
+                        <RouterLink :to="{ name: 'account' }" class="btn-secondary w-full justify-start"><CircleUserRound class="size-5" aria-hidden="true" />{{ t('nav.account') }}</RouterLink>
+                        <LocaleSwitch />
+                        <button type="button" class="btn-secondary w-full" @click="logout"><LogOut class="size-5" aria-hidden="true" />{{ t('nav.logout') }}</button>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+
+        <ToastHost />
+        <ConfirmHost />
     </div>
 </template>

@@ -190,6 +190,18 @@ class EscPosTest extends TestCase
         $this->assertMatchesRegularExpression('/^Refund MTN MoMo \(to refund\) +-1,000 RWF$/m', $text);
     }
 
+    public function test_a_price_rule_label_prints_under_its_line_and_older_payloads_still_print(): void
+    {
+        $payload = Payloads::receipt(32);
+        $payload['lines'][0]['price_label'] = 'Happy hour (Brewery sponsored)';
+        $text = implode("\n", (new TextPreview)->render((new TicketComposer)->compose($payload)));
+        $this->assertMatchesRegularExpression('/^ *\* Happy hour \(Brewery sponsored\)$/m', $text);
+        foreach ((new TextPreview)->render((new TicketComposer)->compose($payload)) as $line) {
+            $this->assertLessThanOrEqual(32, mb_strlen($line));
+        }
+        $this->assertStringNotContainsString('* ', implode("\n", (new TextPreview)->render((new TicketComposer)->compose(Payloads::receipt(32)))));
+    }
+
     public function test_an_incomplete_bill_is_refused_rather_than_printed_with_gaps(): void
     {
         $this->expectException(UnsupportedJob::class);

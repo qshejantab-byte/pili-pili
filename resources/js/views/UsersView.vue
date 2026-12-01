@@ -96,21 +96,21 @@ async function resetPin() {
 }
 
 function fmt(iso) {
-    return iso ? new Date(iso).toLocaleString(locale.value) : t('users.never');
+    return iso ? new Date(iso).toLocaleString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' }) : t('users.never');
 }
 </script>
 
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-2xl font-bold">{{ t('users.title') }}</h1>
+            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('users.title') }}</h1>
             <button type="button" class="btn-primary" @click="openCreate">+ {{ t('users.add') }}</button>
         </div>
         <p v-if="message && !mode" class="error-text" role="alert">{{ message }}</p>
 
         <div class="card overflow-x-auto p-0 sm:p-0">
             <table class="w-full text-left text-sm">
-                <thead class="bg-slate-50 text-slate-600">
+                <thead class="bg-stone-50 text-stone-600">
                     <tr>
                         <th class="p-3">{{ t('users.name') }}</th>
                         <th class="p-3">{{ t('users.role') }}</th>
@@ -119,12 +119,12 @@ function fmt(iso) {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="u in users" :key="u.id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" tabindex="0" @click="openEdit(u)" @keydown.enter="openEdit(u)">
-                        <td class="p-3"><div class="font-medium">{{ u.name }}</div><div class="text-slate-500">{{ u.username }}</div></td>
+                    <tr v-for="u in users" :key="u.id" class="cursor-pointer border-t border-stone-100 hover:bg-stone-50" tabindex="0" @click="openEdit(u)" @keydown.enter="openEdit(u)">
+                        <td class="p-3"><div class="font-medium">{{ u.name }}</div><div class="text-stone-500">{{ u.username }}</div></td>
                         <td class="p-3">{{ u.is_owner ? t('users.owner') : (u.role?.name || '—') }}</td>
                         <td class="hidden p-3 sm:table-cell">
                             <span v-if="u.locked_until" class="rounded bg-red-100 px-2 py-0.5 text-red-800">{{ t('users.locked') }}</span>
-                            <span v-else-if="!u.active" class="rounded bg-slate-200 px-2 py-0.5">{{ t('common.inactive') }}</span>
+                            <span v-else-if="!u.active" class="rounded bg-stone-200 px-2 py-0.5">{{ t('common.inactive') }}</span>
                             <span v-else class="rounded bg-emerald-100 px-2 py-0.5 text-emerald-800">{{ t('common.active') }}</span>
                         </td>
                         <td class="hidden p-3 md:table-cell">{{ fmt(u.last_login_at) }}</td>
@@ -135,7 +135,7 @@ function fmt(iso) {
 
         <BaseModal v-if="mode" :title="mode === 'create' ? t('users.add') : current.name" @close="close">
             <div class="space-y-6">
-                <p v-if="notice" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" role="status">{{ notice }}</p>
+                <p v-if="notice" class="alert-ok sm " role="status">{{ notice }}</p>
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
 
                 <form class="space-y-3" novalidate @submit.prevent="mode === 'create' ? create() : saveDetails()">
@@ -171,7 +171,7 @@ function fmt(iso) {
                             <PinPad id="npin" v-model="form.pin" :label="t('users.newPin')" :error="errors.pin" />
                             <PinPad id="npin2" v-model="form.pin_confirmation" :label="t('setup.pinConfirm')" :error="errors.pin_confirmation" />
                         </div>
-                        <p class="text-sm text-slate-500">{{ t('pin.weakHint') }}</p>
+                        <p class="text-sm text-stone-500">{{ t('pin.weakHint') }}</p>
                     </template>
                     <div class="flex justify-end">
                         <button type="submit" class="btn-primary" :disabled="busy">{{ mode === 'create' ? t('common.create') : t('common.save') }}</button>
@@ -197,13 +197,13 @@ function fmt(iso) {
 
                     <form v-if="!current.is_owner && !isSelf" class="space-y-3 border-t pt-4" novalidate @submit.prevent="saveOverrides">
                         <h3 class="font-semibold">{{ t('users.permissions') }}</h3>
-                        <p class="text-sm text-slate-600">{{ t('users.overridesIntro') }}</p>
-                        <fieldset v-for="(keys, module) in catalog" :key="module" class="rounded-lg border border-slate-200 p-3">
+                        <p class="text-sm text-stone-600">{{ t('users.overridesIntro') }}</p>
+                        <fieldset v-for="(keys, module) in catalog" :key="module" class="rounded-lg border border-stone-200 p-3">
                             <legend class="px-1 font-semibold">{{ t(`modules.${module}`) }}</legend>
                             <div v-for="k in keys" :key="k" class="flex flex-wrap items-center justify-between gap-2 py-1" :class="!auth.can(k) && 'opacity-50'">
                                 <span class="text-sm">
                                     {{ t(`perm.${k}`) }}
-                                    <span v-if="roleKeys.has(k)" class="ml-1 rounded bg-slate-100 px-1.5 text-xs text-slate-600">{{ t('users.fromRole') }}</span>
+                                    <span v-if="roleKeys.has(k)" class="ml-1 rounded bg-stone-100 px-1.5 text-xs text-stone-600">{{ t('users.fromRole') }}</span>
                                 </span>
                                 <select v-model="overrides[k]" class="field min-h-10 w-auto py-1 text-sm" :disabled="!auth.can(k)" :aria-label="t(`perm.${k}`)">
                                     <option :value="undefined">{{ t('users.inherit') }}</option>

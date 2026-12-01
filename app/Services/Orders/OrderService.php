@@ -116,12 +116,9 @@ final class OrderService
                 $item = $this->sellableItem($data['item_id']);
                 $price = $this->prices->resolve($item, now());
 
-                $unitPrice = $price->unitPrice;
-                $overriddenBy = null;
-                if (isset($data['unit_price']) && $data['unit_price'] !== $price->unitPrice) {
+                $manual = isset($data['unit_price']) && $data['unit_price'] !== $price->unitPrice ? $data['unit_price'] : null;
+                if ($manual !== null) {
                     abort_unless($actor->hasPermission('pricing.override'), 403, __('pos.errors.forbidden'));
-                    $unitPrice = $data['unit_price'];
-                    $overriddenBy = $actor->id;
                 }
 
                 $line = OrderItem::create([
@@ -131,9 +128,8 @@ final class OrderService
                     'item_name' => $item->name,
                     'qty' => $data['qty'],
                     'note' => $this->cleanNote($data['note'] ?? null),
-                    'base_price' => $price->basePrice,
-                    'unit_price' => $unitPrice,
-                    'price_overridden_by' => $overriddenBy,
+                    ...$price->lineAttributes($manual),
+                    'price_overridden_by' => $manual !== null ? $actor->id : null,
                     'status' => 'draft',
                     'added_by' => $actor->id,
                     'client_uuid' => $data['client_uuid'],
@@ -171,8 +167,12 @@ final class OrderService
             }
             if (array_key_exists('unit_price', $data) && $data['unit_price'] !== $line->unit_price) {
                 abort_unless($actor->hasPermission('pricing.override'), 403, __('pos.errors.forbidden'));
+                // A hand-set price replaces the rule's price and the sponsor pays nothing; setting the line back
+                // to the price the system offered restores it.
+                $offered = $line->pricing['unit_price'] ?? $line->base_price;
                 $line->unit_price = $data['unit_price'];
-                $line->price_overridden_by = $data['unit_price'] === $line->base_price ? null : $actor->id;
+                $line->price_overridden_by = $data['unit_price'] === $offered ? null : $actor->id;
+                $line->sponsor_share = $line->price_overridden_by === null && $line->sponsor_id !== null ? max(0, $line->base_price - $offered) : 0;
             }
 
             if ($line->isDirty()) {
@@ -465,6 +465,6 @@ final class OrderService
     /** @return array<string, mixed> */
     private function lineAudit(OrderItem $line): array
     {
-        return $line->only(['item_id', 'item_name', 'qty', 'note', 'base_price', 'unit_price', 'price_overridden_by', 'status']);
+        return $line->only(['item_id', 'item_name', 'qty', 'note', 'base_price', 'unit_price', 'price_overridden_by', 'price_rule_id', 'sponsor_share', 'status']);
     }
 }

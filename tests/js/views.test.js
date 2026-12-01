@@ -17,6 +17,13 @@ const responses = {
     '/menu': menuTree,
     '/departments': { data: [{ id: 5, name: 'Bar', active: true, printer_id: null, printer: null, items_count: 2 }] },
     '/printers': { data: [] },
+    '/dashboard': {
+        business_date: '2026-12-04', window: {}, previous_day_open: null,
+        sales: { net: 13200, orders: 1, paid: 13200, outstanding: 0, voided: 1500, discounts: 0, by_method: { cash: 9200, momo: 4000, card: 0 }, money_net: 13200, refunds_due: 0, sponsors_owed: 500, reconciled: true, closed: false },
+        by_hour: { 18: 9200, 19: 4000 }, tables: { free: 3, occupied: 2, billed: 1 }, open_orders: 3,
+        shifts: [{ id: 1, user: 'Bob', opened_at: '2026-12-04T16:00:00+02:00', expected_cash: 29200 }],
+        pending_payments: 2, printing: { printers: 3, down: 0, failed: 0, stuck: 0, agent_online: true }, active_rules: [{ id: 1, name: 'Happy hour' }],
+    },
     '/tables': {
         data: [
             { id: 1, name: 'T10', area: 'Terrace', seats: 4, active: true, status: 'free' },
@@ -35,19 +42,34 @@ vi.mock('../../resources/js/api', () => ({
 }));
 
 const { default: HomeView } = await import('../../resources/js/views/HomeView.vue');
+const { default: AccountView } = await import('../../resources/js/views/AccountView.vue');
 const { default: MenuView } = await import('../../resources/js/views/MenuView.vue');
 const { default: TablesView } = await import('../../resources/js/views/TablesView.vue');
 
 describe('HomeView', () => {
+    it('shows the figures the server sends, what needs attention, and only the allowed shortcuts', async () => {
+        const wrapper = mountAs(HomeView, ['reports.dayclose', 'payments.confirm', 'tables.view_all']);
+        await flush();
+        expect(wrapper.text()).toContain('13,200 RWF');
+        expect(wrapper.text()).toContain('2 card/MoMo payments wait for confirmation');
+        expect(wrapper.text()).toContain('Sponsors owe 500 RWF');
+        expect(wrapper.text()).toContain('Happy hour');
+        expect(wrapper.text()).toContain('Bob');
+        expect(wrapper.text()).toContain('Confirm payments');
+        expect(wrapper.text()).not.toContain('Pricing');
+    });
+});
+
+describe('AccountView', () => {
     it('shows readable permission names, not raw keys', () => {
-        const wrapper = mountAs(HomeView, ['tables.view_all', 'orders.send']);
+        const wrapper = mountAs(AccountView, ['tables.view_all', 'orders.send']);
         expect(wrapper.text()).toContain('See all tables');
         expect(wrapper.text()).toContain('Send to kitchen and bar');
         expect(wrapper.text()).not.toContain('perm.');
     });
 
     it('translates them in French', () => {
-        const wrapper = mountAs(HomeView, ['orders.send'], { locale: 'fr' });
+        const wrapper = mountAs(AccountView, ['orders.send'], { locale: 'fr' });
         expect(wrapper.text()).not.toContain('perm.');
         expect(wrapper.text()).not.toContain('Send to kitchen');
     });

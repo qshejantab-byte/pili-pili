@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { confirmAction } from '../composables/feedback';
 import BaseModal from '../components/BaseModal.vue';
 import ReorderButtons from '../components/ReorderButtons.vue';
 import { api } from '../api';
@@ -128,7 +129,7 @@ async function save() {
 
 async function remove() {
     const e = editor.value;
-    if (!window.confirm(t('common.confirmDelete'))) return;
+    if (!await confirmAction({ title: t('common.areYouSure'), body: t('common.confirmDelete'), confirm: t('common.confirm'), tone: 'danger' })) return;
     const done = await run(() => api.delete(`${endpoints[e.kind]}/${e.id}`).then(() => true));
     if (done) {
         editor.value = null;
@@ -147,15 +148,15 @@ const reorder = {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-2xl font-bold">{{ t('menu.title') }}</h1>
-            <div role="tablist" class="inline-flex overflow-hidden rounded-lg ring-1 ring-slate-300">
+            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('menu.title') }}</h1>
+            <div role="tablist" class="inline-flex overflow-hidden rounded-lg ring-1 ring-stone-300">
                 <button
                     v-for="name in ['items', 'departments']"
                     :key="name"
                     type="button"
                     role="tab"
                     class="min-h-11 px-4 font-semibold"
-                    :class="tab === name ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'"
+                    :class="tab === name ? 'bg-stone-800 text-white' : 'bg-white text-stone-700'"
                     :aria-selected="tab === name"
                     @click="tab = name"
                 >
@@ -164,11 +165,11 @@ const reorder = {
             </div>
         </div>
         <p v-if="message && !editor" class="error-text" role="alert">{{ message }}</p>
-        <p v-if="!loaded && !message" class="text-slate-600">{{ t('app.loading') }}</p>
+        <p v-if="!loaded && !message" class="text-stone-600">{{ t('app.loading') }}</p>
 
         <!-- ── Items ── -->
         <template v-if="loaded && tab === 'items'">
-            <p v-if="!departments.length" class="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
+            <p v-if="!departments.length" class="alert-warn">
                 {{ t('menu.needDepartment') }}
                 <button type="button" class="font-semibold underline" @click="tab = 'departments'">{{ t('menu.tabs.departments') }}</button>
             </p>
@@ -177,15 +178,15 @@ const reorder = {
             <input id="msearch" v-model="search" type="search" class="field" :placeholder="t('menu.searchPlaceholder')">
 
             <div v-if="search.trim()" class="card">
-                <p v-if="!searchResults.length" class="text-slate-600">{{ t('menu.noResults') }}</p>
-                <ul class="divide-y divide-slate-100">
+                <p v-if="!searchResults.length" class="text-stone-600">{{ t('menu.noResults') }}</p>
+                <ul class="divide-y divide-stone-100">
                     <li v-for="i in searchResults" :key="i.id">
                         <button type="button" class="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" @click="openItem(i)">
                             <span>
-                                <span class="font-medium" :class="!i.active && 'text-slate-400 line-through'">{{ i.name }}</span>
-                                <span class="block text-sm text-slate-500">{{ i.path }}</span>
+                                <span class="font-medium" :class="!i.active && 'text-stone-400 line-through'">{{ i.name }}</span>
+                                <span class="block text-sm text-stone-500">{{ i.path }}</span>
                             </span>
-                            <span class="font-semibold tabular-nums">{{ money(i.base_price) }}</span>
+                            <span class="font-semibold num">{{ money(i.base_price) }}</span>
                         </button>
                     </li>
                 </ul>
@@ -196,16 +197,16 @@ const reorder = {
                 <div class="min-w-0 space-y-4">
                     <div class="card space-y-2 p-3 sm:p-4">
                         <div class="flex items-center justify-between">
-                            <h2 class="font-semibold">{{ t('menu.menus') }}</h2>
-                            <button v-if="canMenu" type="button" class="btn-secondary min-h-10 px-3 text-sm" @click="openMenu()">+ {{ t('common.add') }}</button>
+                            <h2 class="section-title">{{ t('menu.menus') }}</h2>
+                            <button v-if="canMenu" type="button" class="btn-secondary btn-sm" @click="openMenu()">+ {{ t('common.add') }}</button>
                         </div>
-                        <p v-if="!menus.length" class="text-sm text-slate-600">{{ t('menu.noMenus') }}</p>
+                        <p v-if="!menus.length" class="text-sm text-stone-600">{{ t('menu.noMenus') }}</p>
                         <ul class="flex gap-2 overflow-x-auto lg:flex-col">
                             <li v-for="m in menus" :key="m.id" class="shrink-0">
                                 <button
                                     type="button"
                                     class="min-h-11 w-full rounded-lg px-3 text-left font-medium"
-                                    :class="[m.id === menuId ? 'bg-sky-700 text-white' : 'bg-slate-100 hover:bg-slate-200', !m.active && 'opacity-60']"
+                                    :class="[m.id === menuId ? 'bg-stone-900 text-white' : 'bg-stone-100 hover:bg-stone-200', !m.active && 'opacity-60']"
                                     @click="selectMenu(m.id)"
                                 >
                                     {{ m.name }}
@@ -213,7 +214,7 @@ const reorder = {
                             </li>
                         </ul>
                         <div v-if="menu && canMenu" class="flex flex-wrap gap-2 pt-1">
-                            <button type="button" class="btn-secondary min-h-10 px-3 text-sm" @click="openMenu(menu)">{{ t('common.edit') }}</button>
+                            <button type="button" class="btn-secondary btn-sm" @click="openMenu(menu)">{{ t('common.edit') }}</button>
                             <ReorderButtons
                                 :label="menu.name"
                                 :first="menus[0]?.id === menu.id"
@@ -226,16 +227,16 @@ const reorder = {
 
                     <div v-if="menu" class="card space-y-2 p-3 sm:p-4">
                         <div class="flex items-center justify-between">
-                            <h2 class="font-semibold">{{ t('menu.categories') }}</h2>
-                            <button v-if="canMenu" type="button" class="btn-secondary min-h-10 px-3 text-sm" @click="openCategory()">+ {{ t('common.add') }}</button>
+                            <h2 class="section-title">{{ t('menu.categories') }}</h2>
+                            <button v-if="canMenu" type="button" class="btn-secondary btn-sm" @click="openCategory()">+ {{ t('common.add') }}</button>
                         </div>
-                        <p v-if="!menu.categories.length" class="text-sm text-slate-600">{{ t('menu.noCategories') }}</p>
+                        <p v-if="!menu.categories.length" class="text-sm text-stone-600">{{ t('menu.noCategories') }}</p>
                         <ul class="flex gap-2 overflow-x-auto lg:flex-col">
                             <li v-for="c in menu.categories" :key="c.id" class="shrink-0">
                                 <button
                                     type="button"
                                     class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left font-medium"
-                                    :class="[c.id === categoryId ? 'bg-sky-700 text-white' : 'bg-slate-100 hover:bg-slate-200', !c.active && 'opacity-60']"
+                                    :class="[c.id === categoryId ? 'bg-stone-900 text-white' : 'bg-stone-100 hover:bg-stone-200', !c.active && 'opacity-60']"
                                     @click="categoryId = c.id"
                                 >
                                     <span>{{ c.name }}</span>
@@ -244,7 +245,7 @@ const reorder = {
                             </li>
                         </ul>
                         <div v-if="category && canMenu" class="flex flex-wrap gap-2 pt-1">
-                            <button type="button" class="btn-secondary min-h-10 px-3 text-sm" @click="openCategory(category)">{{ t('common.edit') }}</button>
+                            <button type="button" class="btn-secondary btn-sm" @click="openCategory(category)">{{ t('common.edit') }}</button>
                             <ReorderButtons
                                 :label="category.name"
                                 :first="menu.categories[0]?.id === category.id"
@@ -259,21 +260,21 @@ const reorder = {
                 <!-- Items of the selected category -->
                 <div v-if="category" class="card min-w-0 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-lg font-semibold">{{ category.name }}</h2>
+                        <h2 class="section-title text-lg">{{ category.name }}</h2>
                         <button v-if="canMenu && canPrice" type="button" class="btn-primary" :disabled="!departments.length" @click="openItem()">+ {{ t('menu.add.item') }}</button>
                     </div>
-                    <p v-if="canMenu && !canPrice" class="text-sm text-slate-600">{{ t('menu.addNeedsPrice') }}</p>
-                    <p v-if="!category.items.length" class="text-slate-600">{{ t('menu.noItems') }}</p>
-                    <ul class="divide-y divide-slate-100">
+                    <p v-if="canMenu && !canPrice" class="text-sm text-stone-600">{{ t('menu.addNeedsPrice') }}</p>
+                    <p v-if="!category.items.length" class="text-stone-600">{{ t('menu.noItems') }}</p>
+                    <ul class="divide-y divide-stone-100">
                         <li v-for="(i, index) in category.items" :key="i.id" class="flex items-center gap-2 py-2">
-                            <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-slate-50" @click="openItem(i)">
+                            <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-stone-50" @click="openItem(i)">
                                 <span class="min-w-0">
-                                    <span class="block truncate font-medium" :class="!i.active && 'text-slate-400 line-through'">{{ i.name }}</span>
-                                    <span class="block text-sm text-slate-500">
+                                    <span class="block truncate font-medium" :class="!i.active && 'text-stone-400 line-through'">{{ i.name }}</span>
+                                    <span class="block text-sm text-stone-500">
                                         {{ departmentName(i.department_id) }}<template v-if="i.track_stock"> · {{ t('menu.stockTracked') }}</template><template v-if="!i.active"> · {{ t('common.inactive') }}</template>
                                     </span>
                                 </span>
-                                <span class="shrink-0 font-semibold tabular-nums">{{ money(i.base_price) }}</span>
+                                <span class="shrink-0 font-semibold num">{{ money(i.base_price) }}</span>
                             </button>
                             <ReorderButtons
                                 v-if="canMenu"
@@ -292,18 +293,18 @@ const reorder = {
         <!-- ── Departments ── -->
         <div v-if="loaded && tab === 'departments'" class="card space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-slate-600">{{ t('menu.departmentsIntro') }}</p>
+                <p class="text-stone-600">{{ t('menu.departmentsIntro') }}</p>
                 <button v-if="canMenu" type="button" class="btn-primary" @click="openDepartment()">+ {{ t('menu.add.department') }}</button>
             </div>
-            <p v-if="!departments.length" class="text-slate-600">{{ t('menu.noDepartments') }}</p>
-            <ul class="divide-y divide-slate-100">
+            <p v-if="!departments.length" class="text-stone-600">{{ t('menu.noDepartments') }}</p>
+            <ul class="divide-y divide-stone-100">
                 <li v-for="(d, index) in departments" :key="d.id" class="flex items-center gap-2 py-2">
-                    <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-slate-50" :disabled="!canMenu && !canPrinters" @click="openDepartment(d)">
+                    <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-stone-50" :disabled="!canMenu && !canPrinters" @click="openDepartment(d)">
                         <span>
-                            <span class="block font-medium" :class="!d.active && 'text-slate-400 line-through'">{{ d.name }}</span>
-                            <span class="block text-sm text-slate-500">{{ t('menu.itemsCount', d.items_count) }}</span>
+                            <span class="block font-medium" :class="!d.active && 'text-stone-400 line-through'">{{ d.name }}</span>
+                            <span class="block text-sm text-stone-500">{{ t('menu.itemsCount', d.items_count) }}</span>
                         </span>
-                        <span class="text-sm" :class="d.printer ? 'text-slate-700' : 'font-semibold text-amber-800'">
+                        <span class="text-sm" :class="d.printer ? 'text-stone-700' : 'font-semibold text-amber-800'">
                             🖨 {{ d.printer?.name ?? t('menu.noPrinter') }}
                         </span>
                     </button>
@@ -340,7 +341,7 @@ const reorder = {
                         <label for="eprice" class="label">{{ t('menu.price', { currency: auth.settings.currency || 'RWF' }) }}</label>
                         <input id="eprice" v-model="editor.base_price" type="number" min="0" step="1" inputmode="numeric" class="field text-lg font-semibold" :disabled="!canPrice" required>
                         <p v-if="errors.base_price" class="error-text">{{ errors.base_price }}</p>
-                        <p v-else-if="!canPrice" class="mt-1 text-sm text-slate-500">{{ t('menu.priceLocked') }}</p>
+                        <p v-else-if="!canPrice" class="hint">{{ t('menu.priceLocked') }}</p>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
@@ -361,7 +362,7 @@ const reorder = {
                         </div>
                     </div>
                     <label class="flex min-h-11 items-center gap-3">
-                        <input v-model="editor.track_stock" type="checkbox" class="size-5" :disabled="!canMenu">
+                        <input v-model="editor.track_stock" type="checkbox" class="check" :disabled="!canMenu">
                         <span>{{ t('menu.trackStock') }}</span>
                     </label>
                 </template>
@@ -372,12 +373,12 @@ const reorder = {
                         <option :value="null">{{ t('menu.noPrinter') }}</option>
                         <option v-for="p in printers" :key="p.id" :value="p.id">{{ p.name }}{{ p.active ? '' : ` (${t('common.inactive')})` }}</option>
                     </select>
-                    <p v-if="!canPrinters" class="mt-1 text-sm text-slate-500">{{ t('menu.printerLocked') }}</p>
+                    <p v-if="!canPrinters" class="hint">{{ t('menu.printerLocked') }}</p>
                     <p v-if="errors.printer_id" class="error-text">{{ errors.printer_id }}</p>
                 </div>
 
                 <label class="flex min-h-11 items-center gap-3">
-                    <input v-model="editor.active" type="checkbox" class="size-5" :disabled="!canMenu">
+                    <input v-model="editor.active" type="checkbox" class="check" :disabled="!canMenu">
                     <span>{{ t(`menu.activeHint.${editor.kind}`) }}</span>
                 </label>
 

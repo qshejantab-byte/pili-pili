@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { confirmAction } from '../composables/feedback';
 import BaseModal from '../components/BaseModal.vue';
 import { api } from '../api';
 import { useForm } from '../composables/useForm';
@@ -71,7 +72,7 @@ async function saveBulk() {
 }
 
 async function remove() {
-    if (!window.confirm(t('common.confirmDelete'))) return;
+    if (!await confirmAction({ title: t('common.areYouSure'), body: t('common.confirmDelete'), confirm: t('common.confirm'), tone: 'danger' })) return;
     if (await run(() => api.delete(`/tables/${editing.value.id}`).then(() => true))) {
         editing.value = null;
         await run(load);
@@ -82,30 +83,30 @@ async function remove() {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-2xl font-bold">{{ t('tables.title') }}</h1>
+            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('tables.title') }}</h1>
             <div class="flex flex-wrap gap-2">
                 <button type="button" class="btn-secondary" @click="openBulk()">+ {{ t('tables.addSeveral') }}</button>
                 <button type="button" class="btn-primary" @click="open()">+ {{ t('tables.add') }}</button>
             </div>
         </div>
         <p v-if="message && !editing && !bulk" class="error-text" role="alert">{{ message }}</p>
-        <p v-if="!tables.length && !busy" class="card text-slate-600">{{ t('tables.empty') }}</p>
+        <p v-if="!tables.length && !busy" class="card text-stone-600">{{ t('tables.empty') }}</p>
 
         <div v-for="a in areas" :key="a.name" class="card space-y-3">
             <div class="flex items-center justify-between gap-2">
-                <h2 class="text-lg font-semibold">{{ a.name || t('tables.noArea') }} <span class="text-sm font-normal text-slate-500">({{ a.tables.length }})</span></h2>
-                <button type="button" class="btn-secondary min-h-10 px-3 text-sm" @click="open(null, a.name)">+ {{ t('common.add') }}</button>
+                <h2 class="section-title text-lg">{{ a.name || t('tables.noArea') }} <span class="text-sm font-normal text-stone-500">({{ a.tables.length }})</span></h2>
+                <button type="button" class="btn-secondary btn-sm" @click="open(null, a.name)">+ {{ t('common.add') }}</button>
             </div>
             <ul class="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
                 <li v-for="tbl in a.tables" :key="tbl.id">
                     <button
                         type="button"
                         class="flex aspect-square w-full flex-col items-center justify-center rounded-xl border-2 p-1 text-center"
-                        :class="tbl.active ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100' : 'border-dashed border-slate-300 bg-slate-50 text-slate-400'"
+                        :class="tbl.active ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100' : 'border-dashed border-stone-300 bg-stone-50 text-stone-400'"
                         @click="open(tbl)"
                     >
                         <span class="text-lg font-bold break-all">{{ tbl.name }}</span>
-                        <span v-if="tbl.seats" class="text-xs text-slate-600">{{ t('tables.seatsShort', tbl.seats) }}</span>
+                        <span v-if="tbl.seats" class="text-xs text-stone-600">{{ t('tables.seatsShort', tbl.seats) }}</span>
                         <span v-if="!tbl.active" class="text-xs">{{ t('common.inactive') }}</span>
                     </button>
                 </li>
@@ -135,7 +136,7 @@ async function remove() {
                     </div>
                 </div>
                 <label class="flex min-h-11 items-center gap-3">
-                    <input v-model="editing.active" type="checkbox" class="size-5">
+                    <input v-model="editing.active" type="checkbox" class="check">
                     <span>{{ t('tables.activeHint') }}</span>
                 </label>
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
@@ -176,7 +177,7 @@ async function remove() {
                         <input id="bseats" v-model="bulk.seats" type="number" min="1" max="99" inputmode="numeric" class="field">
                     </div>
                 </div>
-                <p v-if="bulkPreview" class="rounded-lg bg-slate-100 p-3 text-sm" role="status">{{ bulkPreview }}</p>
+                <p v-if="bulkPreview" class="rounded-lg bg-stone-100 p-3 text-sm" role="status">{{ bulkPreview }}</p>
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
                 <div class="flex justify-end gap-2">
                     <button type="button" class="btn-secondary" @click="bulk = null">{{ t('common.cancel') }}</button>

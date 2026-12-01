@@ -1,4 +1,5 @@
 <script setup>
+import { Banknote, CreditCard, HandCoins, Plus, Smartphone } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '../../money';
@@ -30,6 +31,7 @@ const tenderedNum = computed(() => (tendered.value === '' ? amountNum.value + ti
 const change = computed(() => tenderedNum.value - amountNum.value - tipNum.value);
 const valid = computed(() => Number.isInteger(amountNum.value) && amountNum.value >= 1 && amountNum.value <= props.bill.available
     && (method.value !== 'cash' || change.value >= 0));
+const partial = computed(() => amountNum.value > 0 && amountNum.value < props.bill.available);
 
 /** Quick "cash received" buttons: exact, then the next round notes above the amount due. */
 const quickCash = computed(() => {
@@ -38,6 +40,12 @@ const quickCash = computed(() => {
     [1000, 5000, 10000, 20000].forEach((step) => options.add(Math.ceil(due / step) * step));
     return [...options].filter((v) => v >= due).sort((a, b) => a - b).slice(0, 4);
 });
+
+const methods = [
+    { key: 'cash', icon: Banknote },
+    { key: 'momo', icon: Smartphone },
+    { key: 'card', icon: CreditCard },
+];
 
 function submit() {
     if (!valid.value) return;
@@ -57,65 +65,66 @@ function submit() {
 </script>
 
 <template>
-    <form class="space-y-3 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200" novalidate @submit.prevent="submit">
+    <form class="space-y-4 rounded-(--radius-panel) border border-stone-200 bg-stone-50/80 p-4" novalidate @submit.prevent="submit">
         <div role="radiogroup" :aria-label="t('billing.method')" class="grid grid-cols-3 gap-2">
             <button
-                v-for="m in ['cash', 'momo', 'card']"
-                :key="m"
+                v-for="m in methods"
+                :key="m.key"
                 type="button"
                 role="radio"
-                class="min-h-12 rounded-lg font-semibold ring-1"
-                :class="method === m ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white ring-slate-300'"
-                :aria-checked="method === m"
-                @click="method = m"
+                class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 text-sm font-semibold whitespace-nowrap transition xl:flex-row xl:gap-2 xl:text-[0.9375rem]"
+                :class="method === m.key ? 'border-stone-900 bg-stone-900 text-white shadow-(--shadow-raise)' : 'border-stone-300 bg-white text-stone-700 hover:border-stone-400'"
+                :aria-checked="method === m.key"
+                @click="method = m.key"
             >
-                {{ t(`billing.methods.${m}`) }}
+                <component :is="m.icon" class="size-5" aria-hidden="true" />{{ t(`billing.methods.${m.key}`) }}
             </button>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
             <div>
                 <label :for="`pamount${bill.id}`" class="label">{{ t('billing.amount') }}</label>
-                <input :id="`pamount${bill.id}`" v-model="amount" type="number" min="1" :max="bill.available" step="1" inputmode="numeric" class="field text-lg font-semibold">
+                <input :id="`pamount${bill.id}`" v-model="amount" type="number" min="1" :max="bill.available" step="1" inputmode="numeric" class="field num min-h-13 text-xl font-semibold">
+                <p v-if="partial" class="hint">{{ t('billing.partialHint', { left: money(bill.available - amountNum) }) }}</p>
                 <p v-if="errors.amount" class="error-text">{{ errors.amount }}</p>
             </div>
             <div v-if="method === 'cash'">
                 <label :for="`ptendered${bill.id}`" class="label">{{ t('billing.received') }}</label>
-                <input :id="`ptendered${bill.id}`" v-model="tendered" type="number" min="0" step="1" inputmode="numeric" class="field text-lg" :placeholder="String(amountNum + tipNum)">
+                <input :id="`ptendered${bill.id}`" v-model="tendered" type="number" min="0" step="1" inputmode="numeric" class="field num min-h-13 text-xl" :placeholder="String(amountNum + tipNum)">
                 <p v-if="errors.tendered" class="error-text">{{ errors.tendered }}</p>
             </div>
             <div v-else-if="method === 'momo'">
                 <label :for="`pphone${bill.id}`" class="label">{{ t('billing.phone') }}</label>
-                <input :id="`pphone${bill.id}`" v-model.trim="phone" type="tel" class="field" placeholder="+250 7xx xxx xxx">
+                <input :id="`pphone${bill.id}`" v-model.trim="phone" type="tel" class="field min-h-13" placeholder="+250 7xx xxx xxx">
                 <p v-if="errors.payer_phone" class="error-text">{{ errors.payer_phone }}</p>
             </div>
             <div v-else>
                 <label :for="`pref${bill.id}`" class="label">{{ t('billing.terminalRef') }}</label>
-                <input :id="`pref${bill.id}`" v-model.trim="reference" class="field font-mono" maxlength="100" autocomplete="off">
+                <input :id="`pref${bill.id}`" v-model.trim="reference" class="field min-h-13 font-mono" maxlength="100" autocomplete="off">
                 <p v-if="errors.provider_reference" class="error-text">{{ errors.provider_reference }}</p>
             </div>
         </div>
 
-        <div v-if="method === 'cash'" class="flex flex-wrap gap-2">
-            <button v-for="v in quickCash" :key="v" type="button" class="btn-secondary min-h-11 px-3 tabular-nums" @click="tendered = v">{{ money(v) }}</button>
+        <div v-if="method === 'cash'" class="grid grid-cols-2 gap-2 xl:grid-cols-4">
+            <button v-for="v in quickCash" :key="v" type="button" class="num min-h-11 rounded-[0.625rem] border bg-white px-2 text-sm font-semibold whitespace-nowrap transition sm:text-[0.9375rem]" :class="Number(tendered) === v ? 'border-stone-900 ring-2 ring-stone-900/10' : 'border-stone-300 hover:border-stone-400'" @click="tendered = v">{{ money(v) }}</button>
         </div>
 
         <div v-if="tipsEnabled">
-            <button v-if="!showTip" type="button" class="text-sm font-medium text-sky-700 underline" @click="showTip = true">+ {{ t('billing.addTip') }}</button>
+            <button v-if="!showTip" type="button" class="btn-ghost btn-sm -ml-2" @click="showTip = true"><Plus class="size-4" aria-hidden="true" />{{ t('billing.addTip') }}</button>
             <div v-else class="max-w-xs">
                 <label :for="`ptip${bill.id}`" class="label">{{ t('billing.tip') }}</label>
-                <input :id="`ptip${bill.id}`" v-model="tip" type="number" min="0" step="1" inputmode="numeric" class="field">
+                <input :id="`ptip${bill.id}`" v-model="tip" type="number" min="0" step="1" inputmode="numeric" class="field num">
                 <p v-if="errors.tip" class="error-text">{{ errors.tip }}</p>
             </div>
         </div>
 
-        <p v-if="method === 'cash' && change > 0" class="rounded-lg bg-amber-100 p-3 text-center text-2xl font-bold text-amber-950 tabular-nums" role="status">
-            {{ t('billing.changeDue') }}: {{ money(change) }}
+        <p v-if="method === 'cash' && change > 0" class="flex items-center justify-between gap-3 rounded-xl bg-amber-100 px-4 py-3 text-amber-950" role="status">
+            <span class="flex items-center gap-2 font-semibold"><HandCoins class="size-5" aria-hidden="true" />{{ t('billing.changeDue') }}: <span class="num text-2xl font-bold">{{ money(change) }}</span></span>
         </p>
         <p v-else-if="method === 'cash' && change < 0" class="error-text">{{ t('billing.notEnough', { missing: money(-change) }) }}</p>
-        <p v-if="method !== 'cash'" class="text-sm text-slate-600">{{ t(`billing.pendingHint.${method}`) }}</p>
+        <p v-if="method !== 'cash'" class="alert-info text-sm">{{ t(`billing.pendingHint.${method}`) }}</p>
 
-        <button type="submit" class="btn-primary w-full text-lg" :disabled="busy || !valid">
+        <button type="submit" class="btn-brand btn-lg w-full" :disabled="busy || !valid">
             {{ method === 'cash' ? t('billing.recordCash', { amount: money(amountNum) }) : t('billing.recordPending', { amount: money(amountNum) }) }}
         </button>
     </form>

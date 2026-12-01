@@ -1,4 +1,7 @@
 <script setup>
+import {
+    ArrowLeft, BadgePercent, CircleAlert, CircleCheck, Eye, FileClock, Printer, Receipt, RotateCcw, Scissors, Tag, Undo2, Wallet,
+} from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -8,7 +11,9 @@ import PaymentPanel from '../components/billing/PaymentPanel.vue';
 import SplitDialog from '../components/billing/SplitDialog.vue';
 import AmendmentPanel from '../components/corrections/AmendmentPanel.vue';
 import ReverseDialog from '../components/corrections/ReverseDialog.vue';
+import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
 import { api, ApiError } from '../api';
+import { confirmAction, toast } from '../composables/feedback';
 import { useForm } from '../composables/useForm';
 import { formatMoney } from '../money';
 import { useAuthStore } from '../stores/auth';
@@ -40,7 +45,7 @@ let timer = null;
 
 const can = (...keys) => auth.can(...keys);
 const money = (n) => formatMoney(n, data.value?.settings.currency || 'RWF', locale.value);
-const time = (iso) => new Date(iso).toLocaleTimeString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+const time = (iso) => new Date(iso).toLocaleTimeString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kigali' });
 const activeBills = computed(() => data.value?.bills.filter((b) => b.status !== 'superseded') ?? []);
 const oldBills = computed(() => data.value?.bills.filter((b) => b.status === 'superseded') ?? []);
 const unbilledTotal = computed(() => (data.value?.unbilled ?? []).reduce((s, l) => s + l.qty * l.unit_price, 0));
@@ -54,6 +59,8 @@ const amendedBill = computed(() => {
     return activeBills.value.find((b) => b.status === 'open' && b.number === original?.number) ?? null;
 });
 const modalOpen = computed(() => Boolean(splitting.value || discounting.value || confirming.value || failing.value || reversing.value || refunding.value || amending.value));
+const orderTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok', amending: 'badge-pending', void: 'badge-neutral' };
+const payTone = { confirmed: 'badge-ok', pending: 'badge-pending', failed: 'badge-bad', cancelled: 'badge-neutral', expired: 'badge-neutral' };
 
 async function load() {
     data.value = await api.get(`/orders/${orderId.value}/billing`);
@@ -72,6 +79,7 @@ onUnmounted(() => clearInterval(timer));
 
 function show(text) {
     notice.value = text;
+    toast(text);
     setTimeout(() => { if (notice.value === text) notice.value = null; }, 4000);
 }
 
@@ -150,7 +158,7 @@ async function showPreview(bill, type) {
 }
 
 async function cancelPayment(payment) {
-    if (!window.confirm(t('billing.cancelPaymentConfirm'))) return;
+    if (!await confirmAction({ title: t('billing.cancelPayment'), body: t('billing.cancelPaymentConfirm'), confirm: t('billing.cancelPayment'), tone: 'danger' })) return;
     if (await run(() => api.post(`/payments/${payment.id}/cancel`))) await run(load);
 }
 
@@ -210,7 +218,7 @@ async function amendAdd(body, done) {
 }
 
 async function finishAmendment() {
-    if (!window.confirm(t('amendments.finishConfirm'))) return;
+    if (!await confirmAction({ title: t('amendments.finish'), body: t('amendments.finishConfirm'), confirm: t('amendments.finish'), tone: 'brand' })) return;
     if (await run(() => api.post(`/amendments/${data.value.amendment.id}/finish`))) {
         show(t('amendments.finished'));
         await run(load);
@@ -224,55 +232,51 @@ async function failPayment() {
         await run(load);
     }
 }
-
-const statusClass = {
-    confirmed: 'bg-emerald-100 text-emerald-900',
-    pending: 'bg-amber-100 text-amber-900',
-    failed: 'bg-red-100 text-red-900',
-    cancelled: 'bg-slate-100 text-slate-600',
-    expired: 'bg-slate-100 text-slate-600',
-};
 </script>
 
 <template>
-    <section class="space-y-4">
-        <div class="flex flex-wrap items-center gap-3">
-            <RouterLink :to="{ name: 'order', params: { id: orderId } }" class="btn-secondary px-3">← {{ t('billing.backToOrder') }}</RouterLink>
-            <div v-if="data" class="min-w-0">
-                <h1 class="truncate text-2xl font-bold">{{ t('billing.title') }} · {{ data.order.table.name }} <span class="text-lg font-semibold text-slate-500">#{{ data.order.number }}</span></h1>
-                <p class="text-sm text-slate-600">{{ data.order.waiter.name }} · {{ t(`order.status.${data.order.status}`) }}</p>
+    <section>
+        <header class="mb-5 flex flex-wrap items-center gap-3 sm:mb-6">
+            <RouterLink :to="{ name: 'order', params: { id: orderId } }" class="btn-secondary btn-icon size-11 shrink-0" :aria-label="t('billing.backToOrder')"><ArrowLeft class="size-5" aria-hidden="true" /></RouterLink>
+            <div v-if="data" class="min-w-0 flex-1">
+                <h1 class="flex items-baseline gap-2 truncate text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">
+                    {{ t('billing.title') }} · {{ data.order.table.name }} <span class="num text-lg font-medium text-stone-500">#{{ data.order.number }}</span>
+                </h1>
+                <p class="mt-1 flex items-center gap-2 text-sm text-stone-600">{{ data.order.waiter.name }} <span :class="orderTone[data.order.status]">{{ t(`order.status.${data.order.status}`) }}</span></p>
             </div>
-        </div>
+        </header>
 
-        <p v-if="message && !modalOpen && !data?.amendment" class="rounded-lg bg-red-50 p-3 text-red-800 ring-1 ring-red-200" role="alert">{{ message }}</p>
-        <p v-if="notice" class="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800 ring-1 ring-emerald-200" role="status">{{ notice }}</p>
-        <p v-if="!data && !message" class="text-slate-600">{{ t('app.loading') }}</p>
+        <p v-if="message && !modalOpen && !data?.amendment" class="alert-bad mb-4" role="alert"><CircleAlert class="size-5 shrink-0" aria-hidden="true" /><span>{{ message }}</span></p>
+        <p v-if="notice" class="sr-only" role="status">{{ notice }}</p>
+        <LoadingSpinner v-if="!data && !message" :label="t('app.loading')" />
 
-        <template v-if="data">
-            <p v-if="orderPaid" class="rounded-xl bg-emerald-600 p-4 text-center text-xl font-bold text-white" role="status">✓ {{ t('billing.orderPaid') }}</p>
+        <div v-if="data" class="space-y-5">
+            <p v-if="orderPaid" class="flex items-center justify-center gap-3 rounded-(--radius-panel) bg-emerald-700 p-4 text-lg font-semibold text-white" role="status">
+                <CircleCheck class="size-6" aria-hidden="true" />{{ t('billing.orderPaid') }}
+            </p>
 
-            <div v-if="can('payments.take') && !data.shift && !orderPaid" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
-                <span>{{ t('billing.noShift') }}</span>
-                <RouterLink :to="{ name: 'shift' }" class="btn-secondary min-h-10 px-3 text-sm">{{ t('billing.openShift') }}</RouterLink>
+            <div v-if="can('payments.take') && !data.shift && !orderPaid" class="alert-warn items-center justify-between">
+                <span class="flex items-center gap-2"><Wallet class="size-5 shrink-0" aria-hidden="true" />{{ t('billing.noShift') }}</span>
+                <RouterLink :to="{ name: 'shift' }" class="btn-secondary btn-sm">{{ t('billing.openShift') }}</RouterLink>
             </div>
 
             <!-- Not yet billed -->
-            <div v-if="data.order.draft_count" class="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">{{ t('billing.unsentWarning', data.order.draft_count) }}</div>
-            <div v-if="data.unbilled.length && !orderPaid" class="card space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-lg font-semibold">{{ activeBills.length ? t('billing.newItems') : t('billing.toBill') }}</h2>
-                    <span class="font-semibold tabular-nums">{{ money(unbilledTotal) }}</span>
+            <div v-if="data.order.draft_count" class="alert-warn">{{ t('billing.unsentWarning', data.order.draft_count) }}</div>
+            <div v-if="data.unbilled.length && !orderPaid" class="panel">
+                <div class="panel-head">
+                    <h2 class="section-title">{{ activeBills.length ? t('billing.newItems') : t('billing.toBill') }}</h2>
+                    <span class="num text-lg font-semibold">{{ money(unbilledTotal) }}</span>
                 </div>
-                <ul class="text-sm">
-                    <li v-for="l in data.unbilled" :key="l.order_item_id" class="flex justify-between gap-2 py-0.5">
-                        <span>{{ l.qty }} × {{ l.item_name }}</span><span class="tabular-nums">{{ money(l.qty * l.unit_price) }}</span>
+                <ul class="divide-y divide-stone-100 px-4 sm:px-5">
+                    <li v-for="l in data.unbilled" :key="l.order_item_id" class="flex justify-between gap-3 py-2 text-[0.9375rem]">
+                        <span><span class="num font-semibold">{{ l.qty }}</span> × {{ l.item_name }}</span><span class="num">{{ money(l.qty * l.unit_price) }}</span>
                     </li>
                 </ul>
-                <div v-if="can('bills.print')" class="flex flex-wrap items-center gap-2">
-                    <div role="group" :aria-label="t('billing.customerLanguage')" class="inline-flex overflow-hidden rounded-lg ring-1 ring-slate-300">
-                        <button v-for="l in ['en', 'fr']" :key="l" type="button" class="min-h-11 px-3 text-sm font-semibold" :class="customerLocale === l ? 'bg-slate-800 text-white' : 'bg-white'" :aria-pressed="customerLocale === l" @click="customerLocale = l">{{ t(`lang.${l}`) }}</button>
+                <div v-if="can('bills.print')" class="flex flex-col gap-3 border-t border-stone-200 p-4 sm:flex-row sm:items-center sm:px-5">
+                    <div role="group" :aria-label="t('billing.customerLanguage')" class="segmented">
+                        <button v-for="l in ['en', 'fr']" :key="l" type="button" class="segment min-h-10 flex-1" :aria-pressed="customerLocale === l" @click="customerLocale = l">{{ t(`lang.${l}`) }}</button>
                     </div>
-                    <button type="button" class="btn-primary flex-1 text-lg" :disabled="busy || data.order.draft_count > 0" @click="printBill">🧾 {{ t('billing.printBill') }}</button>
+                    <button type="button" class="btn-brand btn-lg flex-1" :disabled="busy || data.order.draft_count > 0" @click="printBill"><Receipt class="size-5" aria-hidden="true" />{{ t('billing.printBill') }}</button>
                 </div>
             </div>
 
@@ -291,172 +295,183 @@ const statusClass = {
             />
 
             <!-- Bills -->
-            <article v-for="bill in activeBills" :key="bill.id" class="card space-y-3">
-                <div class="flex flex-wrap items-start justify-between gap-2">
+            <article v-for="bill in activeBills" :key="bill.id" class="panel overflow-hidden">
+                <div class="panel-head">
                     <div>
-                        <h2 class="text-lg font-bold">{{ bill.label }}</h2>
-                        <p class="text-sm text-slate-600">
+                        <h2 class="num text-lg font-semibold">{{ bill.label }}</h2>
+                        <p class="text-sm text-stone-500">
                             <template v-if="bill.origin === 'split'">{{ t('billing.origin.split') }} · </template>
                             <template v-if="bill.origin === 'supplement'">{{ t('billing.origin.supplement') }} · </template>
                             {{ time(bill.created_at) }} · {{ t(`lang.${bill.locale}`) }}
                         </p>
                     </div>
-                    <span class="rounded-full px-3 py-1 text-sm font-bold" :class="bill.status === 'paid' ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-sky-900'">{{ t(`billing.status.${bill.status}`) }}</span>
+                    <span :class="bill.status === 'paid' ? 'badge-ok' : 'badge-info'" class="px-2.5 py-1 text-[0.8125rem]">{{ t(`billing.status.${bill.status}`) }}</span>
                 </div>
 
-                <ul class="divide-y divide-slate-100 text-sm">
-                    <li v-for="l in bill.lines" :key="l.id" class="flex justify-between gap-2 py-1">
-                        <span class="min-w-0 break-words"><span class="font-semibold tabular-nums">{{ l.qty }}×</span> {{ l.item_name }}<span v-if="l.qty > 1" class="text-slate-500"> @ {{ money(l.unit_price) }}</span></span>
-                        <span class="shrink-0 tabular-nums">{{ money(l.line_total) }}</span>
-                    </li>
-                </ul>
+                <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                    <!-- Receipt -->
+                    <div class="p-4 sm:p-5 lg:border-r lg:border-stone-200">
+                        <ul class="divide-y divide-dashed divide-stone-200 text-[0.9375rem]">
+                            <li v-for="l in bill.lines" :key="l.id" class="flex justify-between gap-3 py-2">
+                                <span class="min-w-0 break-words">
+                                    <span class="num font-semibold">{{ l.qty }}×</span> {{ l.item_name }}<span v-if="l.qty > 1" class="num text-stone-500"> @ {{ money(l.unit_price) }}</span>
+                                    <span v-if="l.price_rule" class="mt-0.5 flex items-center gap-1 text-xs font-medium text-brand-700"><Tag class="size-3" aria-hidden="true" />{{ l.price_rule }}</span>
+                                </span>
+                                <span class="num shrink-0">{{ money(l.line_total) }}</span>
+                            </li>
+                        </ul>
 
-                <dl class="space-y-1 border-t border-slate-200 pt-2 text-sm">
-                    <div class="flex justify-between"><dt>{{ t('billing.subtotal') }}</dt><dd class="tabular-nums">{{ money(bill.subtotal) }}</dd></div>
-                    <div v-if="bill.discount" class="flex justify-between text-emerald-800">
-                        <dt>{{ t('billing.discount') }}<template v-if="bill.discount_type === 'percent'"> {{ bill.discount_value }}%</template> <span class="text-slate-500">({{ bill.discount_reason }})</span></dt>
-                        <dd class="tabular-nums">−{{ money(bill.discount) }}</dd>
+                        <dl class="mt-3 border-t border-stone-200 pt-3 text-[0.9375rem]">
+                            <div class="kv"><dt class="text-stone-600">{{ t('billing.subtotal') }}</dt><dd class="num">{{ money(bill.subtotal) }}</dd></div>
+                            <div v-if="bill.discount" class="kv text-emerald-800">
+                                <dt>{{ t('billing.discount') }}<template v-if="bill.discount_type === 'percent'"> {{ bill.discount_value }}%</template> <span class="text-stone-500">({{ bill.discount_reason }})</span></dt>
+                                <dd class="num">−{{ money(bill.discount) }}</dd>
+                            </div>
+                            <div v-if="bill.service_charge || bill.service_charge_waived" class="kv">
+                                <dt class="text-stone-600">
+                                    {{ t('billing.serviceCharge', { percent: bill.service_charge_percent }) }}
+                                    <button
+                                        v-if="bill.status === 'open' && !hasPayments(bill) && can('bills.print') && (bill.service_charge_waived || data.settings.service_charge_optional)"
+                                        type="button"
+                                        class="ml-2 text-sm font-semibold text-brand-700 hover:underline"
+                                        :disabled="busy"
+                                        @click="toggleServiceCharge(bill)"
+                                    >
+                                        {{ bill.service_charge_waived ? t('billing.restore') : t('billing.remove') }}
+                                    </button>
+                                </dt>
+                                <dd class="num" :class="bill.service_charge_waived && 'text-stone-400 line-through'">{{ money(bill.service_charge) }}</dd>
+                            </div>
+                            <div class="kv mt-1 border-t border-stone-200 pt-2 text-lg font-semibold"><dt>{{ t('billing.total') }}</dt><dd class="num">{{ money(bill.total) }}</dd></div>
+                            <div v-if="bill.credit" class="kv text-emerald-800"><dt>{{ t('reversals.credit') }}</dt><dd class="num">{{ money(bill.credit) }}</dd></div>
+                            <div v-if="bill.net_paid" class="kv text-emerald-800"><dt>{{ t('billing.paid') }}</dt><dd class="num">{{ money(bill.net_paid) }}</dd></div>
+                            <div v-if="bill.pending_total" class="kv text-violet-800"><dt>{{ t('billing.pending') }}</dt><dd class="num">{{ money(bill.pending_total) }}</dd></div>
+                        </dl>
+                        <div v-if="bill.status === 'open'" class="mt-3 flex items-baseline justify-between rounded-xl bg-night-900 px-4 py-3 text-white">
+                            <span class="font-semibold">{{ t('billing.balance') }}</span><span class="num text-2xl font-semibold">{{ money(bill.balance) }}</span>
+                        </div>
                     </div>
-                    <div v-if="bill.service_charge || bill.service_charge_waived" class="flex items-center justify-between gap-2">
-                        <dt>
-                            {{ t('billing.serviceCharge', { percent: bill.service_charge_percent }) }}
-                            <button
-                                v-if="bill.status === 'open' && !hasPayments(bill) && can('bills.print') && (bill.service_charge_waived || data.settings.service_charge_optional)"
-                                type="button"
-                                class="ml-2 text-sky-700 underline"
-                                :disabled="busy"
-                                @click="toggleServiceCharge(bill)"
-                            >
-                                {{ bill.service_charge_waived ? t('billing.restore') : t('billing.remove') }}
-                            </button>
-                        </dt>
-                        <dd class="tabular-nums" :class="bill.service_charge_waived && 'line-through text-slate-400'">{{ money(bill.service_charge) }}</dd>
-                    </div>
-                    <div class="flex justify-between text-lg font-bold"><dt>{{ t('billing.total') }}</dt><dd class="tabular-nums">{{ money(bill.total) }}</dd></div>
-                    <div v-if="bill.credit" class="flex justify-between text-emerald-800"><dt>{{ t('reversals.credit') }}</dt><dd class="tabular-nums">{{ money(bill.credit) }}</dd></div>
-                    <div v-if="bill.net_paid" class="flex justify-between text-emerald-800"><dt>{{ t('billing.paid') }}</dt><dd class="tabular-nums">{{ money(bill.net_paid) }}</dd></div>
-                    <div v-if="bill.pending_total" class="flex justify-between text-amber-800"><dt>{{ t('billing.pending') }}</dt><dd class="tabular-nums">{{ money(bill.pending_total) }}</dd></div>
-                    <div v-if="bill.status === 'open'" class="flex justify-between rounded-lg bg-slate-900 px-3 py-2 text-xl font-bold text-white">
-                        <dt>{{ t('billing.balance') }}</dt><dd class="tabular-nums">{{ money(bill.balance) }}</dd>
-                    </div>
-                </dl>
 
-                <!-- Payments -->
-                <ul v-if="bill.payments.length" class="space-y-2">
-                    <li v-for="p in bill.payments" :key="p.id" class="rounded-lg bg-slate-50 p-2 text-sm ring-1 ring-slate-200">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="font-semibold">{{ t(`billing.methods.${p.method}`) }} · <span class="tabular-nums">{{ money(p.amount) }}</span></span>
-                            <span class="rounded-full px-2 py-0.5 text-xs font-bold" :class="statusClass[p.status]">{{ t(`billing.paymentStatus.${p.status}`) }}</span>
-                        </div>
-                        <div class="text-slate-600">
-                            {{ p.recorded_by.name }} · {{ time(p.created_at) }}
-                            <template v-if="p.tip"> · {{ t('billing.tip') }} {{ money(p.tip) }}</template>
-                            <template v-if="p.tendered"> · {{ t('billing.received') }} {{ money(p.tendered) }}</template>
-                            <template v-if="p.change"> · {{ t('billing.change') }} {{ money(p.change) }}</template>
-                            <template v-if="p.provider_reference"> · {{ p.provider_reference }}</template>
-                            <template v-if="p.payer_phone"> · {{ p.payer_phone }}</template>
-                            <template v-if="p.failure_reason"> · {{ p.failure_reason }}</template>
-                        </div>
-                        <div v-if="['pending', 'expired'].includes(p.status) && bill.status === 'open'" class="mt-2 flex flex-wrap gap-2">
-                            <button v-if="can('payments.confirm')" type="button" class="btn-primary min-h-10 px-3 text-sm" :disabled="busy" @click="confirming = { payment: p, reference: p.provider_reference || '' }">{{ t('billing.confirmReceived') }}</button>
-                            <button v-if="can('payments.confirm')" type="button" class="btn-secondary min-h-10 px-3 text-sm" :disabled="busy" @click="failing = { payment: p, reason: '' }">{{ t('billing.markFailed') }}</button>
-                            <button v-if="p.status === 'pending' && (p.recorded_by.id === auth.user.id || can('payments.confirm'))" type="button" class="btn-secondary min-h-10 px-3 text-sm text-red-700" :disabled="busy" @click="cancelPayment(p)">{{ t('billing.cancelPayment') }}</button>
-                            <span v-if="!can('payments.confirm') && p.status === 'pending'" class="self-center text-xs text-slate-500">{{ t('billing.needsConfirmer') }}</span>
-                        </div>
-                    </li>
-                </ul>
+                    <!-- Money -->
+                    <div class="space-y-4 border-t border-stone-200 p-4 sm:p-5 lg:border-t-0">
+                        <ul v-if="bill.payments.length" class="space-y-2">
+                            <li v-for="p in bill.payments" :key="p.id" class="rounded-xl border border-stone-200 bg-white p-3 text-sm">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="font-semibold">{{ t(`billing.methods.${p.method}`) }} · <span class="num">{{ money(p.amount) }}</span></span>
+                                    <span :class="payTone[p.status]">{{ t(`billing.paymentStatus.${p.status}`) }}</span>
+                                </div>
+                                <div class="mt-1 text-stone-600">
+                                    {{ p.recorded_by.name }} · {{ time(p.created_at) }}
+                                    <template v-if="p.tip"> · {{ t('billing.tip') }} {{ money(p.tip) }}</template>
+                                    <template v-if="p.tendered"> · {{ t('billing.received') }} {{ money(p.tendered) }}</template>
+                                    <template v-if="p.change"> · {{ t('billing.change') }} {{ money(p.change) }}</template>
+                                    <template v-if="p.provider_reference"> · {{ p.provider_reference }}</template>
+                                    <template v-if="p.payer_phone"> · {{ p.payer_phone }}</template>
+                                    <template v-if="p.failure_reason"> · {{ p.failure_reason }}</template>
+                                </div>
+                                <div v-if="['pending', 'expired'].includes(p.status) && bill.status === 'open'" class="mt-3 flex flex-wrap gap-2">
+                                    <button v-if="can('payments.confirm')" type="button" class="btn-primary btn-sm" :disabled="busy" @click="confirming = { payment: p, reference: p.provider_reference || '' }"><CircleCheck class="size-4" aria-hidden="true" />{{ t('billing.confirmReceived') }}</button>
+                                    <button v-if="can('payments.confirm')" type="button" class="btn-secondary btn-sm" :disabled="busy" @click="failing = { payment: p, reason: '' }">{{ t('billing.markFailed') }}</button>
+                                    <button v-if="p.status === 'pending' && (p.recorded_by.id === auth.user.id || can('payments.confirm'))" type="button" class="btn-danger-soft btn-sm" :disabled="busy" @click="cancelPayment(p)">{{ t('billing.cancelPayment') }}</button>
+                                    <span v-if="!can('payments.confirm') && p.status === 'pending'" class="self-center text-xs text-stone-500">{{ t('billing.needsConfirmer') }}</span>
+                                </div>
+                            </li>
+                        </ul>
 
-                <div v-if="bill.refund_due > 0" class="rounded-lg bg-amber-100 p-3 font-semibold text-amber-950 ring-1 ring-amber-300" role="alert">
-                    {{ t('reversals.refundDueBanner', { amount: money(bill.refund_due) }) }}
+                        <div v-if="bill.refund_due > 0" class="alert-warn font-semibold" role="alert"><CircleAlert class="size-5 shrink-0" aria-hidden="true" />{{ t('reversals.refundDueBanner', { amount: money(bill.refund_due) }) }}</div>
+                        <div v-if="bill.status === 'open' && can('payments.reverse') && bill.reversible_payments.some((p) => p.reversible > 0) && (bill.refund_due > 0 || data.order.status !== 'amending')">
+                            <h3 class="eyebrow mb-2">{{ t('reversals.reverseFrom') }}</h3>
+                            <ul class="flex flex-wrap gap-2">
+                                <li v-for="p in bill.reversible_payments.filter((x) => x.reversible > 0)" :key="p.id">
+                                    <button type="button" class="btn-secondary btn-sm" :disabled="busy" @click="reversing = { payment: p, suggested: bill.refund_due || p.reversible }">
+                                        <Undo2 class="size-4" aria-hidden="true" />{{ t('reversals.reverseButton', { method: t(`billing.methods.${p.method}`), amount: money(p.reversible) }) }}
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                        <ul v-if="bill.reversals.length" class="space-y-2 text-sm">
+                            <li v-for="r in bill.reversals" :key="r.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-100 bg-red-50/70 px-3 py-2.5">
+                                <span>{{ t('reversals.line', { method: t(`billing.methods.${r.method}`), amount: money(r.amount) }) }} · {{ r.reason }} · {{ r.by }}</span>
+                                <span class="flex items-center gap-2">
+                                    <span :class="r.refund_status === 'refund_due' ? 'badge-warn' : 'badge-neutral'">{{ t(`reversals.status.${r.refund_status}`) }}</span>
+                                    <button v-if="r.refund_status === 'refund_due' && can('payments.reverse')" type="button" class="btn-secondary btn-sm" @click="refunding = { reversal: r, reference: '' }">{{ t('reversals.markRefunded') }}</button>
+                                </span>
+                            </li>
+                        </ul>
+
+                        <PaymentPanel
+                            v-if="bill.status === 'open' && bill.available > 0 && can('payments.take') && data.shift"
+                            :bill="bill"
+                            :tips-enabled="data.settings.tips_enabled"
+                            :currency="data.settings.currency"
+                            :busy="busy"
+                            :errors="errors"
+                            @pay="(body, reset) => pay(bill, body, reset)"
+                        />
+                        <p v-else-if="bill.status === 'paid' && !bill.payments.length" class="text-sm text-stone-500">{{ t('billing.paid') }}</p>
+                        <p v-else-if="bill.status === 'open' && !bill.payments.length" class="flex h-full min-h-24 items-center justify-center rounded-xl border border-dashed border-stone-300 px-4 text-center text-sm text-stone-500">{{ t('billing.noPaymentYet') }}</p>
+                    </div>
                 </div>
-                <div v-if="bill.status === 'open' && can('payments.reverse') && bill.reversible_payments.some((p) => p.reversible > 0) && (bill.refund_due > 0 || data.order.status !== 'amending')" class="space-y-1">
-                    <h3 class="text-sm font-semibold text-slate-700">{{ t('reversals.reverseFrom') }}</h3>
-                    <ul class="flex flex-wrap gap-2">
-                        <li v-for="p in bill.reversible_payments.filter((x) => x.reversible > 0)" :key="p.id">
-                            <button type="button" class="btn-secondary min-h-10 px-3 text-sm" :disabled="busy" @click="reversing = { payment: p, suggested: bill.refund_due || p.reversible }">
-                                {{ t('reversals.reverseButton', { method: t(`billing.methods.${p.method}`), amount: money(p.reversible) }) }}
-                            </button>
-                        </li>
-                    </ul>
-                </div>
-                <ul v-if="bill.reversals.length" class="space-y-1 text-sm">
-                    <li v-for="r in bill.reversals" :key="r.id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 ring-1 ring-red-100">
-                        <span>{{ t('reversals.line', { method: t(`billing.methods.${r.method}`), amount: money(r.amount) }) }} · {{ r.reason }} · {{ r.by }}</span>
-                        <span class="flex items-center gap-2">
-                            <span class="rounded-full px-2 py-0.5 text-xs font-bold" :class="r.refund_status === 'refund_due' ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700'">{{ t(`reversals.status.${r.refund_status}`) }}</span>
-                            <button v-if="r.refund_status === 'refund_due' && can('payments.reverse')" type="button" class="btn-secondary min-h-10 px-2 text-xs" @click="refunding = { reversal: r, reference: '' }">{{ t('reversals.markRefunded') }}</button>
-                        </span>
-                    </li>
-                </ul>
 
-                <PaymentPanel
-                    v-if="bill.status === 'open' && bill.available > 0 && can('payments.take') && data.shift"
-                    :bill="bill"
-                    :tips-enabled="data.settings.tips_enabled"
-                    :currency="data.settings.currency"
-                    :busy="busy"
-                    :errors="errors"
-                    @pay="(body, reset) => pay(bill, body, reset)"
-                />
-
-                <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                <div class="flex flex-wrap items-center gap-2 border-t border-stone-200 bg-stone-50/70 px-4 py-3 sm:px-5">
                     <template v-if="bill.status === 'open'">
-                        <button v-if="bill.bill_prints === 0 ? can('bills.print') : can('bills.reprint')" type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy || !data.cashier_printers.length" @click="reprintBill(bill)">
-                            {{ bill.bill_prints === 0 ? t('billing.print') : t('billing.reprint') }}
+                        <button v-if="bill.bill_prints === 0 ? can('bills.print') : can('bills.reprint')" type="button" class="btn-secondary btn-sm" :disabled="busy || !data.cashier_printers.length" @click="reprintBill(bill)">
+                            <Printer class="size-4" aria-hidden="true" />{{ bill.bill_prints === 0 ? t('billing.print') : t('billing.reprint') }}
                         </button>
-                        <button v-if="can('pricing.apply_discount') && !hasPayments(bill)" type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy" @click="discounting = bill">{{ t('billing.discount') }}</button>
-                        <button v-if="can('bills.split') && !hasPayments(bill) && bill.lines.reduce((s, l) => s + l.qty, 0) > 1" type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy" @click="splitting = bill">{{ t('billing.split') }}</button>
-                        <button type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy" @click="showPreview(bill, 'bill')">{{ t('billing.preview') }}</button>
+                        <button v-if="can('pricing.apply_discount') && !hasPayments(bill)" type="button" class="btn-secondary btn-sm" :disabled="busy" @click="discounting = bill"><BadgePercent class="size-4" aria-hidden="true" />{{ t('billing.discount') }}</button>
+                        <button v-if="can('bills.split') && !hasPayments(bill) && bill.lines.reduce((s, l) => s + l.qty, 0) > 1" type="button" class="btn-secondary btn-sm" :disabled="busy" @click="splitting = bill"><Scissors class="size-4" aria-hidden="true" />{{ t('billing.split') }}</button>
+                        <button type="button" class="btn-ghost btn-sm" :disabled="busy" @click="showPreview(bill, 'bill')"><Eye class="size-4" aria-hidden="true" />{{ t('billing.preview') }}</button>
                     </template>
                     <template v-else-if="bill.has_receipt">
-                        <button v-if="bill.receipt_prints === 0 ? can('bills.print') : can('bills.reprint')" type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy || !data.cashier_printers.length" @click="reprintReceipt(bill)">
-                            {{ bill.receipt_prints === 0 ? t('billing.printReceipt') : t('billing.reprintReceipt') }}
+                        <button v-if="bill.receipt_prints === 0 ? can('bills.print') : can('bills.reprint')" type="button" class="btn-secondary btn-sm" :disabled="busy || !data.cashier_printers.length" @click="reprintReceipt(bill)">
+                            <Printer class="size-4" aria-hidden="true" />{{ bill.receipt_prints === 0 ? t('billing.printReceipt') : t('billing.reprintReceipt') }}
                         </button>
-                        <button type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy" @click="showPreview(bill, 'receipt')">{{ t('billing.previewReceipt') }}</button>
-                        <button v-if="can('orders.amend_paid') && !data.amendment && data.order.status === 'paid'" type="button" class="btn-secondary min-h-11 px-3 text-sm text-violet-800" :disabled="busy" @click="amending = { bill, reason: '' }">{{ t('amendments.start') }}</button>
+                        <button type="button" class="btn-ghost btn-sm" :disabled="busy" @click="showPreview(bill, 'receipt')"><Eye class="size-4" aria-hidden="true" />{{ t('billing.previewReceipt') }}</button>
+                        <button v-if="can('orders.amend_paid') && !data.amendment && data.order.status === 'paid'" type="button" class="btn-secondary btn-sm ml-auto border-violet-200 text-violet-800 hover:bg-violet-50" :disabled="busy" @click="amending = { bill, reason: '' }"><RotateCcw class="size-4" aria-hidden="true" />{{ t('amendments.start') }}</button>
                     </template>
-                    <span v-if="!data.cashier_printers.length" class="self-center text-xs text-slate-500">{{ t('billing.noPrinter') }}</span>
+                    <span v-if="!data.cashier_printers.length" class="text-xs text-stone-500">{{ t('billing.noPrinter') }}</span>
                 </div>
             </article>
 
-            <div v-if="oldBills.length" class="text-sm">
-                <button type="button" class="text-sky-700 underline" @click="showHistory = !showHistory">{{ t('billing.history', { n: oldBills.length }) }}</button>
-                <ul v-if="showHistory" class="mt-2 space-y-1">
-                    <li v-for="b in oldBills" :key="b.id" class="flex justify-between gap-2 rounded bg-slate-50 px-2 py-1 text-slate-600">
-                        <span>{{ b.label }} · {{ t('billing.status.superseded') }} · {{ time(b.created_at) }}</span><span class="tabular-nums line-through">{{ money(b.total) }}</span>
+            <div v-if="oldBills.length">
+                <button type="button" class="btn-ghost btn-sm -ml-2" :aria-expanded="showHistory" @click="showHistory = !showHistory"><FileClock class="size-4" aria-hidden="true" />{{ t('billing.history', { n: oldBills.length }) }}</button>
+                <ul v-if="showHistory" class="panel mt-2 divide-y divide-stone-100">
+                    <li v-for="b in oldBills" :key="b.id" class="flex justify-between gap-2 px-4 py-2.5 text-sm text-stone-600">
+                        <span>{{ b.label }} · {{ t('billing.status.superseded') }} · {{ time(b.created_at) }}</span><span class="num line-through">{{ money(b.total) }}</span>
                     </li>
                 </ul>
             </div>
-            <p v-if="hasPending" class="text-xs text-slate-500">{{ t('billing.autoRefresh') }}</p>
-        </template>
+            <p v-if="hasPending" class="hint">{{ t('billing.autoRefresh') }}</p>
+        </div>
 
         <SplitDialog v-if="splitting" :bill="splitting" :currency="data.settings.currency" :busy="busy" :message="message" @close="splitting = null" @split="split" />
         <DiscountDialog v-if="discounting" :bill="discounting" :busy="busy" :errors="errors" :message="message" @close="discounting = null" @apply="applyDiscount" />
 
-        <BaseModal v-if="confirming" :title="t('billing.confirmTitle')" @close="confirming = null">
-            <form class="space-y-3" novalidate @submit.prevent="confirmPayment">
-                <p>{{ t(`billing.methods.${confirming.payment.method}`) }} · <strong class="tabular-nums">{{ money(confirming.payment.amount) }}</strong></p>
-                <p class="text-sm text-slate-600">{{ t('billing.confirmHint') }}</p>
-                <label for="cref" class="label">{{ t('billing.reference') }}</label>
-                <input id="cref" v-model.trim="confirming.reference" class="field font-mono" maxlength="100" autocomplete="off" required>
-                <p v-if="errors.provider_reference || message" class="error-text" role="alert">{{ errors.provider_reference || message }}</p>
-                <div class="flex justify-end gap-2">
-                    <button type="button" class="btn-secondary" @click="confirming = null">{{ t('common.cancel') }}</button>
-                    <button type="submit" class="btn-primary" :disabled="busy || !confirming.reference">{{ t('billing.confirmReceived') }}</button>
+        <BaseModal v-if="confirming" :title="t('billing.confirmTitle')" :description="t('billing.confirmHint')" size="sm" @close="confirming = null">
+            <form id="confirm-pay" class="space-y-4" novalidate @submit.prevent="confirmPayment">
+                <p class="flex items-baseline justify-between rounded-xl bg-stone-100 px-4 py-3"><span>{{ t(`billing.methods.${confirming.payment.method}`) }}</span><strong class="num text-lg">{{ money(confirming.payment.amount) }}</strong></p>
+                <div>
+                    <label for="cref" class="label">{{ t('billing.reference') }}</label>
+                    <input id="cref" v-model.trim="confirming.reference" class="field font-mono" maxlength="100" autocomplete="off" required>
+                    <p v-if="errors.provider_reference || message" class="error-text" role="alert">{{ errors.provider_reference || message }}</p>
                 </div>
             </form>
+            <template #footer>
+                <button type="button" class="btn-secondary" @click="confirming = null">{{ t('common.cancel') }}</button>
+                <button type="submit" form="confirm-pay" class="btn-brand" :disabled="busy || !confirming.reference">{{ t('billing.confirmReceived') }}</button>
+            </template>
         </BaseModal>
 
-        <BaseModal v-if="failing" :title="t('billing.failTitle')" @close="failing = null">
-            <form class="space-y-3" novalidate @submit.prevent="failPayment">
+        <BaseModal v-if="failing" :title="t('billing.failTitle')" size="sm" @close="failing = null">
+            <form id="fail-pay" class="space-y-3" novalidate @submit.prevent="failPayment">
                 <label for="freason" class="label">{{ t('billing.failReason') }}</label>
                 <input id="freason" v-model.trim="failing.reason" class="field" maxlength="255" required>
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-                <div class="flex justify-end gap-2">
-                    <button type="button" class="btn-secondary" @click="failing = null">{{ t('common.cancel') }}</button>
-                    <button type="submit" class="btn-danger" :disabled="busy || !failing.reason">{{ t('billing.markFailed') }}</button>
-                </div>
             </form>
+            <template #footer>
+                <button type="button" class="btn-secondary" @click="failing = null">{{ t('common.cancel') }}</button>
+                <button type="submit" form="fail-pay" class="btn-danger" :disabled="busy || !failing.reason">{{ t('billing.markFailed') }}</button>
+            </template>
         </BaseModal>
 
         <ReverseDialog
@@ -471,34 +486,35 @@ const statusClass = {
             @confirm="reverse"
         />
 
-        <BaseModal v-if="refunding" :title="t('reversals.markRefundedTitle')" @close="refunding = null">
-            <form class="space-y-3" novalidate @submit.prevent="markRefunded">
-                <p class="text-sm text-slate-600">{{ t('reversals.markRefundedHint', { amount: money(refunding.reversal.amount) }) }}</p>
+        <BaseModal v-if="refunding" :title="t('reversals.markRefundedTitle')" :description="t('reversals.markRefundedHint', { amount: money(refunding.reversal.amount) })" size="sm" @close="refunding = null">
+            <form id="refund-form" class="space-y-3" novalidate @submit.prevent="markRefunded">
                 <label for="rref" class="label">{{ t('billing.reference') }}</label>
                 <input id="rref" v-model.trim="refunding.reference" class="field font-mono" maxlength="100" autocomplete="off">
                 <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-                <div class="flex justify-end gap-2">
-                    <button type="button" class="btn-secondary" @click="refunding = null">{{ t('common.cancel') }}</button>
-                    <button type="submit" class="btn-primary" :disabled="busy || !refunding.reference">{{ t('reversals.markRefunded') }}</button>
-                </div>
             </form>
+            <template #footer>
+                <button type="button" class="btn-secondary" @click="refunding = null">{{ t('common.cancel') }}</button>
+                <button type="submit" form="refund-form" class="btn-primary" :disabled="busy || !refunding.reference">{{ t('reversals.markRefunded') }}</button>
+            </template>
         </BaseModal>
 
         <BaseModal v-if="amending" :title="t('amendments.startTitle', { label: amending.bill.label })" @close="amending = null">
-            <form class="space-y-3" novalidate @submit.prevent="startAmendment">
-                <p class="rounded-lg bg-violet-50 p-3 text-sm text-violet-950">{{ t('amendments.startHint') }}</p>
-                <label for="areason" class="label">{{ t('amendments.reason') }}</label>
-                <input id="areason" v-model.trim="amending.reason" class="field" maxlength="255" :placeholder="t('amendments.reasonPlaceholder')">
-                <p v-if="errors.reason || message" class="error-text" role="alert">{{ errors.reason || message }}</p>
-                <div class="flex justify-end gap-2">
-                    <button type="button" class="btn-secondary" @click="amending = null">{{ t('common.cancel') }}</button>
-                    <button type="submit" class="btn-primary" :disabled="busy || !amending.reason">{{ t('amendments.start') }}</button>
+            <form id="amend-form" class="space-y-4" novalidate @submit.prevent="startAmendment">
+                <p class="alert border-violet-200 bg-violet-50 text-sm text-violet-950">{{ t('amendments.startHint') }}</p>
+                <div>
+                    <label for="areason" class="label">{{ t('amendments.reason') }}</label>
+                    <input id="areason" v-model.trim="amending.reason" class="field" maxlength="255" :placeholder="t('amendments.reasonPlaceholder')">
+                    <p v-if="errors.reason || message" class="error-text" role="alert">{{ errors.reason || message }}</p>
                 </div>
             </form>
+            <template #footer>
+                <button type="button" class="btn-secondary" @click="amending = null">{{ t('common.cancel') }}</button>
+                <button type="submit" form="amend-form" class="btn-primary" :disabled="busy || !amending.reason">{{ t('amendments.start') }}</button>
+            </template>
         </BaseModal>
 
-        <BaseModal v-if="preview" :title="preview.title" @close="preview = null">
-            <pre class="overflow-x-auto rounded-lg bg-slate-50 p-3 font-mono text-xs leading-snug">{{ preview.lines.join('\n') }}</pre>
+        <BaseModal v-if="preview" :title="preview.title" size="sm" @close="preview = null">
+            <pre class="overflow-x-auto rounded-xl border border-stone-200 bg-[#fffdf8] p-4 font-mono text-xs leading-snug text-stone-800">{{ preview.lines.join('\n') }}</pre>
         </BaseModal>
     </section>
 </template>

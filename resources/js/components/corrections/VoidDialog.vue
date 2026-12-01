@@ -1,4 +1,5 @@
 <script setup>
+import { Minus, Plus, TriangleAlert } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BaseModal from '../BaseModal.vue';
@@ -23,22 +24,25 @@ const note = ref('');
 const amount = computed(() => qty.value * props.line.unit_price);
 const money = (n) => formatMoney(n, props.currency, locale.value);
 const ready = computed(() => qty.value >= 1 && qty.value <= props.line.active_qty && reasonId.value && disposition.value);
+const formId = `void-${props.line.id}`;
 
 function confirm() {
-    emit('confirm', { qty: qty.value, void_reason_id: reasonId.value, disposition: disposition.value, note: note.value || null });
+    if (ready.value) emit('confirm', { qty: qty.value, void_reason_id: reasonId.value, disposition: disposition.value, note: note.value || null });
 }
 </script>
 
 <template>
     <BaseModal :title="t('voids.title', { name: line.item_name })" @close="emit('close')">
-        <form class="space-y-4" novalidate @submit.prevent="confirm">
+        <form :id="formId" class="space-y-5" novalidate @submit.prevent="confirm">
             <div>
                 <span class="label">{{ t('voids.qty') }}</span>
                 <div class="flex items-center gap-3">
-                    <button type="button" class="btn-secondary min-h-12 w-12 px-0 text-xl" :disabled="qty <= 1" :aria-label="t('voids.less')" @click="qty--">−</button>
-                    <span class="w-10 text-center text-2xl font-bold tabular-nums" aria-live="polite">{{ qty }}</span>
-                    <button type="button" class="btn-secondary min-h-12 w-12 px-0 text-xl" :disabled="qty >= line.active_qty" :aria-label="t('voids.more')" @click="qty++">+</button>
-                    <span class="text-sm text-slate-600">{{ t('voids.ofN', { n: line.active_qty }) }}</span>
+                    <div class="flex items-center rounded-xl border border-stone-300 bg-white">
+                        <button type="button" class="grid size-12 place-items-center rounded-l-xl hover:bg-stone-50 disabled:opacity-35" :disabled="qty <= 1" :aria-label="t('voids.less')" @click="qty--"><Minus class="size-5" aria-hidden="true" /></button>
+                        <span class="num w-12 text-center text-2xl font-semibold" aria-live="polite">{{ qty }}</span>
+                        <button type="button" class="grid size-12 place-items-center rounded-r-xl hover:bg-stone-50 disabled:opacity-35" :disabled="qty >= line.active_qty" :aria-label="t('voids.more')" @click="qty++"><Plus class="size-5" aria-hidden="true" /></button>
+                    </div>
+                    <span class="text-sm text-stone-600">{{ t('voids.ofN', { n: line.active_qty }) }}</span>
                 </div>
                 <p v-if="errors.qty" class="error-text">{{ errors.qty }}</p>
             </div>
@@ -46,16 +50,16 @@ function confirm() {
             <fieldset>
                 <legend class="label">{{ t('voids.reason') }}</legend>
                 <div class="flex flex-wrap gap-2">
-                    <button v-for="r in reasons" :key="r.id" type="button" class="min-h-11 rounded-full px-4 font-medium ring-1" :class="reasonId === r.id ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white ring-slate-300'" :aria-pressed="reasonId === r.id" @click="reasonId = r.id">{{ r.name }}</button>
+                    <button v-for="r in reasons" :key="r.id" type="button" class="chip min-h-11" :aria-pressed="reasonId === r.id" @click="reasonId = r.id">{{ r.name }}</button>
                 </div>
-                <p v-if="!reasons.length" class="text-sm text-amber-800">{{ t('voids.noReasons') }}</p>
+                <p v-if="!reasons.length" class="alert-warn mt-2 text-sm">{{ t('voids.noReasons') }}</p>
                 <p v-if="errors.void_reason_id" class="error-text">{{ errors.void_reason_id }}</p>
             </fieldset>
 
             <fieldset>
                 <legend class="label">{{ t('voids.whereGoods') }}</legend>
                 <div class="grid grid-cols-2 gap-2">
-                    <button v-for="d in ['return_to_stock', 'waste']" :key="d" type="button" class="min-h-12 rounded-lg px-3 font-semibold ring-1" :class="disposition === d ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white ring-slate-300'" :aria-pressed="disposition === d" @click="disposition = d">{{ t(`voids.disposition.${d}`) }}</button>
+                    <button v-for="d in ['return_to_stock', 'waste']" :key="d" type="button" class="min-h-12 rounded-xl border px-3 font-semibold transition" :class="disposition === d ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white hover:border-stone-400'" :aria-pressed="disposition === d" @click="disposition = d">{{ t(`voids.disposition.${d}`) }}</button>
                 </div>
                 <p v-if="errors.disposition" class="error-text">{{ errors.disposition }}</p>
             </fieldset>
@@ -65,15 +69,18 @@ function confirm() {
                 <input id="vnote" v-model.trim="note" class="field" maxlength="255">
             </div>
 
-            <p class="rounded-lg bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-200" role="status">
-                {{ t('voids.consequence', { qty, name: line.item_name, amount: money(amount) }) }}
-                {{ amendment ? t('voids.consequenceAmendment') : t('voids.consequenceKitchen') }}
+            <p class="alert-warn" role="status">
+                <TriangleAlert class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                <span>
+                    <strong class="font-semibold">{{ t('voids.consequence', { qty, name: line.item_name, amount: money(amount) }) }}</strong>
+                    {{ amendment ? t('voids.consequenceAmendment') : t('voids.consequenceKitchen') }}
+                </span>
             </p>
-            <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-            <div class="flex justify-end gap-2">
-                <button type="button" class="btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button>
-                <button type="submit" class="btn-danger" :disabled="busy || !ready">{{ t('voids.confirm', { qty }) }}</button>
-            </div>
+            <p v-if="message" class="alert-bad text-sm" role="alert">{{ message }}</p>
         </form>
+        <template #footer>
+            <button type="button" class="btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button>
+            <button type="submit" :form="formId" class="btn-danger" :disabled="busy || !ready">{{ t('voids.confirm', { qty }) }}</button>
+        </template>
     </BaseModal>
 </template>

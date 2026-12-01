@@ -1,4 +1,5 @@
 <script setup>
+import { Minus, Plus, Shuffle } from 'lucide-vue-next';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BaseModal from '../BaseModal.vue';
@@ -56,49 +57,48 @@ function submit() {
 </script>
 
 <template>
-    <BaseModal :title="t('billing.splitTitle', { label: bill.label })" @close="emit('close')">
-        <div class="space-y-3">
-            <p class="text-sm text-slate-600">{{ t('billing.splitIntro') }}</p>
+    <BaseModal :title="t('billing.splitTitle', { label: bill.label })" :description="t('billing.splitIntro')" size="lg" @close="emit('close')">
+        <div class="space-y-4">
             <div class="flex flex-wrap gap-2">
-                <button type="button" class="btn-secondary min-h-10 px-3 text-sm" :disabled="parts >= MAX_PARTS" @click="addPart">+ {{ t('billing.addPart') }}</button>
-                <button type="button" class="btn-secondary min-h-10 px-3 text-sm" @click="spreadEvenly">{{ t('billing.spreadEvenly') }}</button>
+                <button type="button" class="btn-secondary btn-sm" :disabled="parts >= MAX_PARTS" @click="addPart"><Plus class="size-4" aria-hidden="true" />{{ t('billing.addPart') }}</button>
+                <button type="button" class="btn-secondary btn-sm" @click="spreadEvenly"><Shuffle class="size-4" aria-hidden="true" />{{ t('billing.spreadEvenly') }}</button>
             </div>
 
-            <div class="overflow-x-auto">
+            <div class="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
                 <table class="w-full min-w-max text-sm">
                     <thead>
-                        <tr class="text-left text-slate-600">
-                            <th class="py-2 pr-2 font-medium">{{ t('billing.item') }}</th>
-                            <th v-for="p in parts" :key="p" class="px-1 py-2 text-center font-medium">{{ t('billing.partN', { n: p }) }}</th>
+                        <tr class="text-left text-xs tracking-wide text-stone-500 uppercase">
+                            <th class="py-2 pr-3 font-semibold">{{ t('billing.item') }}</th>
+                            <th v-for="p in parts" :key="p" class="px-1 py-2 text-center font-semibold">{{ t('billing.partN', { n: p }) }}</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="line in bill.lines" :key="line.id" class="border-t border-slate-100">
-                            <td class="py-2 pr-2">
+                        <tr v-for="line in bill.lines" :key="line.id" class="border-t border-stone-100">
+                            <td class="py-2.5 pr-3">
                                 <div class="font-medium">{{ line.qty }} × {{ line.item_name }}</div>
                                 <div v-if="left(line) !== 0" class="text-xs font-semibold text-red-700">{{ t('billing.left', { n: left(line) }) }}</div>
                             </td>
                             <td v-for="(_, p) in parts" :key="p" class="px-1 py-2">
                                 <div class="flex items-center justify-center gap-1">
-                                    <button v-if="p > 0" type="button" class="btn-secondary min-h-10 w-9 px-0" :disabled="qty[line.id][p] === 0" :aria-label="t('billing.lessOn', { name: line.item_name, n: p + 1 })" @click="move(line, p, -1)">−</button>
-                                    <span class="w-6 text-center font-bold tabular-nums">{{ qty[line.id][p] }}</span>
-                                    <button v-if="p > 0" type="button" class="btn-secondary min-h-10 w-9 px-0" :disabled="qty[line.id][0] === 0" :aria-label="t('billing.moreOn', { name: line.item_name, n: p + 1 })" @click="move(line, p, 1)">+</button>
+                                    <button v-if="p > 0" type="button" class="grid size-9 place-items-center rounded-lg border border-stone-300 bg-white disabled:opacity-35" :disabled="qty[line.id][p] === 0" :aria-label="t('billing.lessOn', { name: line.item_name, n: p + 1 })" @click="move(line, p, -1)"><Minus class="size-4" aria-hidden="true" /></button>
+                                    <span class="num w-7 text-center font-semibold" :class="qty[line.id][p] ? 'text-stone-900' : 'text-stone-300'">{{ qty[line.id][p] }}</span>
+                                    <button v-if="p > 0" type="button" class="grid size-9 place-items-center rounded-lg border border-stone-300 bg-white disabled:opacity-35" :disabled="qty[line.id][0] === 0" :aria-label="t('billing.moreOn', { name: line.item_name, n: p + 1 })" @click="move(line, p, 1)"><Plus class="size-4" aria-hidden="true" /></button>
                                 </div>
                             </td>
                         </tr>
-                        <tr class="border-t-2 border-slate-300 font-semibold">
-                            <td class="py-2">{{ t('billing.itemsTotal') }}</td>
-                            <td v-for="(_, p) in parts" :key="p" class="px-1 py-2 text-center tabular-nums">{{ money(partSubtotal(p)) }}</td>
+                        <tr class="border-t-2 border-stone-300 font-semibold">
+                            <td class="py-2.5">{{ t('billing.itemsTotal') }}</td>
+                            <td v-for="(_, p) in parts" :key="p" class="num px-1 py-2.5 text-center">{{ money(partSubtotal(p)) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p class="text-xs text-slate-500">{{ t('billing.splitShares') }}</p>
-            <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-            <div class="flex justify-end gap-2">
-                <button type="button" class="btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button>
-                <button type="button" class="btn-primary" :disabled="busy || !valid" @click="submit">{{ t('billing.splitInto', { n: parts }) }}</button>
-            </div>
+            <p class="hint">{{ t('billing.splitShares') }}</p>
+            <p v-if="message" class="alert-bad text-sm" role="alert">{{ message }}</p>
         </div>
+        <template #footer>
+            <button type="button" class="btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button>
+            <button type="button" class="btn-primary" :disabled="busy || !valid" @click="submit">{{ t('billing.splitInto', { n: parts }) }}</button>
+        </template>
     </BaseModal>
 </template>

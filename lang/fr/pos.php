@@ -34,6 +34,8 @@ return [
         'day_closed' => 'Cette journée est déjà clôturée.',
         'carry_over_not_allowed' => 'La commande #:number ne peut pas être reportée (seulement les commandes ouvertes ou à payer avec des articles servis).',
         'day_in_future' => 'Cette journée n\'a pas encore commencé.',
+        'stale_rule' => 'Quelqu\'un d\'autre a modifié cette règle de prix. Rechargez-la et refaites votre modification.',
+        'rule_in_use' => 'Cette règle a déjà servi à des commandes : elle ne peut pas être supprimée. Désactivez-la plutôt.',
         'day_cannot_close' => 'La journée ne peut pas encore être clôturée : :blockers.',
         'unsent_items' => 'Certains articles ne sont pas encore envoyés. Envoyez-les ou retirez-les avant d\'imprimer l\'addition.',
         'nothing_to_bill' => 'Rien n\'a encore été envoyé sur cette commande.',
@@ -82,6 +84,11 @@ return [
     ],
     'amendments' => [
         'not_on_bill' => 'Cet article n\'est pas sur l\'addition en cours de modification.',
+    ],
+    'pricing' => [
+        'end_after_start' => 'La fin doit être après le début.',
+        'percent_range' => 'Un pourcentage doit être entre 0,01 % et 100 %.',
+        'fixed_positive' => 'Une remise doit être d\'au moins 1.',
     ],
     'printing' => [
         'printer_off' => 'Cette imprimante est désactivée. Activez-la d\'abord.',

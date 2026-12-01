@@ -10,12 +10,12 @@ use LogicException;
 
 /**
  * One line of an order. The item name, department and price are snapshotted when the line is added,
- * so later menu or price changes never alter it. Once sent, a line is immutable
+ * so later menu, price or price-rule changes never alter it (the rule is copied into `pricing`). Once sent, a line is immutable
  * (corrections in phase 5 are recorded as voids, never edits). Lines are never deleted.
  */
 #[Fillable([
     'order_id', 'item_id', 'department_id', 'item_name', 'qty', 'voided_qty', 'note', 'base_price', 'unit_price',
-    'price_overridden_by', 'status', 'send_batch_id', 'amendment_id', 'added_by', 'client_uuid', 'voided_by', 'voided_at',
+    'price_overridden_by', 'price_rule_id', 'sponsor_id', 'sponsor_share', 'pricing', 'status', 'send_batch_id', 'amendment_id', 'added_by', 'client_uuid', 'voided_by', 'voided_at',
 ])]
 class OrderItem extends Model
 {
@@ -28,8 +28,16 @@ class OrderItem extends Model
             'voided_qty' => 'integer',
             'base_price' => 'integer',
             'unit_price' => 'integer',
+            'sponsor_share' => 'integer',
+            'pricing' => 'array',
             'voided_at' => 'datetime',
         ];
+    }
+
+    /** The rule that set the price (as it was named then), unless the price was set by hand. */
+    public function priceLabel(): ?string
+    {
+        return $this->price_overridden_by === null ? ($this->pricing['rule_name'] ?? null) : null;
     }
 
     protected static function booted(): void

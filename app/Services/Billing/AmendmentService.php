@@ -117,11 +117,12 @@ final class AmendmentService
             $this->assertOpen($amendment);
             $current = $this->lockCurrentBill($amendment);
 
-            $unitPrice = $data['unit_price'] ?? $price->unitPrice;
+            $manual = isset($data['unit_price']) && $data['unit_price'] !== $price->unitPrice ? $data['unit_price'] : null;
+            $unitPrice = $manual ?? $price->unitPrice;
             $line = OrderItem::create([
                 'order_id' => $order->id, 'item_id' => $item->id, 'department_id' => $item->department_id, 'item_name' => $item->name,
-                'qty' => $data['qty'], 'note' => $data['note'] ?? null, 'base_price' => $price->basePrice, 'unit_price' => $unitPrice,
-                'price_overridden_by' => $unitPrice !== $price->unitPrice ? $actor->id : null,
+                'qty' => $data['qty'], 'note' => $data['note'] ?? null, ...$price->lineAttributes($manual),
+                'price_overridden_by' => $manual !== null ? $actor->id : null,
                 'status' => 'sent', 'amendment_id' => $amendment->id, 'added_by' => $actor->id, 'client_uuid' => $data['client_uuid'],
             ]);
             $lines = [...$this->billing->linesOf($current), [

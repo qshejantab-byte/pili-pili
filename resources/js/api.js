@@ -1,3 +1,5 @@
+import { markReachable, markUnreachable } from './composables/connection';
+
 /**
  * Thin JSON client for the same-origin Laravel API (Sanctum SPA cookie auth).
  * All authorisation happens on the server; the client only reacts to answers.
@@ -51,12 +53,19 @@ export async function request(method, url, body, { retryCsrf = true } = {}) {
     const xsrf = readCookie('XSRF-TOKEN');
     if (unsafe && xsrf) headers['X-XSRF-TOKEN'] = xsrf;
 
-    const response = await fetch(`/api${url}`, {
-        method,
-        headers,
-        credentials: 'same-origin',
-        body: body === undefined || isForm ? body : JSON.stringify(body),
-    });
+    let response;
+    try {
+        response = await fetch(`/api${url}`, {
+            method,
+            headers,
+            credentials: 'same-origin',
+            body: body === undefined || isForm ? body : JSON.stringify(body),
+        });
+    } catch (error) {
+        markUnreachable(); // no answer at all: the outcome of an unsafe request is unknown
+        throw error;
+    }
+    markReachable();
 
     // CSRF token expired (e.g. after a session ended): refresh once and retry.
     if (response.status === 419 && retryCsrf) {

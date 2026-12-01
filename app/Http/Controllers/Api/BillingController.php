@@ -167,7 +167,7 @@ class BillingController extends Controller
     {
         $user = $request->user();
         $order->load(['table:id,name,area', 'waiter:id,name']);
-        $bills = Bill::query()->where('order_id', $order->id)->with(['lines', 'receipt:id,bill_id', 'payments.recorder:id,name'])->orderBy('id')->get();
+        $bills = Bill::query()->where('order_id', $order->id)->with(['lines.orderItem:id,pricing,price_overridden_by', 'receipt:id,bill_id', 'payments.recorder:id,name'])->orderBy('id')->get();
         $sent = $order->lines()->where('status', 'sent')->orderBy('id')->get();
         $active = $bills->whereIn('status', ['open', 'paid']);
         $settings = Setting::current();
@@ -196,7 +196,7 @@ class BillingController extends Controller
                 return [
                     'id' => $b->id, 'number' => $b->number, 'version' => $b->version, 'label' => $b->label(),
                     'status' => $b->status, 'origin' => $b->origin, 'origin_bill_id' => $b->origin_bill_id, 'locale' => $b->locale,
-                    'lines' => $b->lines->map(fn ($l) => $l->only(['id', 'order_item_id', 'item_name', 'note', 'qty', 'unit_price', 'line_total']))->values(),
+                    'lines' => $b->lines->map(fn ($l) => [...$l->only(['id', 'order_item_id', 'item_name', 'note', 'qty', 'unit_price', 'line_total']), 'price_rule' => $l->priceLabel()])->values(),
                     'subtotal' => $b->subtotal, 'discount' => $b->discount, 'discount_type' => $b->discount_type,
                     'discount_value' => $b->discount_value, 'discount_reason' => $b->discount_reason,
                     'service_charge' => $b->service_charge, 'service_charge_percent' => BillCalculator::percentLabel($b->service_charge_bp),
