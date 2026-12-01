@@ -5,6 +5,7 @@
  * PILI POS Local Agent.
  *
  *   php agent/bin/pili-agent run      [--config=path]   run the print service (used by the Windows task)
+ *   php agent/bin/pili-agent lan      [--config=path]   venue network service for devices during an internet outage
  *   php agent/bin/pili-agent once     [--config=path]   one cycle, with output (diagnostics)
  *   php agent/bin/pili-agent status   [--config=path]   local queue and outbox summary
  *   php agent/bin/pili-agent test     <ip> [port] [58|80|112] [codepage]   print a test page directly (no cloud)
@@ -18,7 +19,12 @@ use PiliAgent\Cloud\HttpCloudClient;
 use PiliAgent\Config;
 use PiliAgent\EscPos\EscPosEncoder;
 use PiliAgent\EscPos\TicketComposer;
+use PiliAgent\Lan\LanServer;
 use PiliAgent\Logger;
+use PiliAgent\Offline\LocalPrinting;
+use PiliAgent\Offline\OfflinePos;
+use PiliAgent\Offline\OfflineStore;
+use PiliAgent\Offline\Sync;
 use PiliAgent\Store\LocalStore;
 use PiliAgent\Transport\ParallelSender;
 use PiliAgent\Version;
@@ -57,13 +63,18 @@ function make_agent(string $configPath, bool $echo): array
         throw new RuntimeException('Another PILI agent is already running with this data folder.');
     }
     $store = new LocalStore($config->dataDir.DIRECTORY_SEPARATOR.'agent.sqlite');
+    $offline = new OfflineStore($config->dataDir.DIRECTORY_SEPARATOR.'offline.sqlite');
+    $cloud = new HttpCloudClient($config->serverUrl, $config->token, $config->caFile);
+    $sender = new ParallelSender($config->connectTimeout, $config->writeTimeout);
     $agent = new Agent(
-        new HttpCloudClient($config->serverUrl, $config->token, $config->caFile),
+        $cloud,
         $store,
-        new ParallelSender($config->connectTimeout, $config->writeTimeout),
+        $sender,
         $log,
         pollSeconds: $config->pollSeconds,
         heartbeatSeconds: $config->heartbeatSeconds,
+        sync: new Sync($cloud, $offline, $log, $config->snapshotSeconds),
+        localPrinting: new LocalPrinting($offline, $sender, $log),
     );
 
     return [$agent, $store, $log];
@@ -105,6 +116,25 @@ try {
             $log->info('Agent stopped.');
             break;
 
+        case 'lan':
+            $config = Config::load($configPath);
+            if (! is_dir($config->dataDir)) {
+                mkdir($config->dataDir, 0700, true);
+            }
+            $log = new Logger($config->dataDir.DIRECTORY_SEPARATOR.'logs', in_array('--verbose', $args, true), 'lan');
+            $lanLock = fopen($config->dataDir.DIRECTORY_SEPARATOR.'lan.lock', 'c');
+            if ($lanLock === false || ! flock($lanLock, LOCK_EX | LOCK_NB)) {
+                throw new RuntimeException('The venue network service is already running with this data folder.');
+            }
+            $offline = new OfflineStore($config->dataDir.DIRECTORY_SEPARATOR.'offline.sqlite');
+            $stop = false;
+            if (function_exists('sapi_windows_set_ctrl_handler')) {
+                sapi_windows_set_ctrl_handler(function () use (&$stop) { $stop = true; });
+            }
+            (new LanServer(new OfflinePos($offline), $offline, $config->lan, $log))->listen(fn () => $stop);
+            $log->info('Venue network service stopped.');
+            break;
+
         case 'once':
             [$agent, $store] = make_agent($configPath, echo: true);
             $agent->start();
@@ -115,7 +145,10 @@ try {
         case 'status':
             $config = Config::load($configPath);
             $store = new LocalStore($config->dataDir.DIRECTORY_SEPARATOR.'agent.sqlite');
-            echo json_encode(['version' => Version::VERSION, 'server' => $config->serverUrl, 'local' => $store->summary(), 'printers' => $store->printers()], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), "\n";
+            $offline = new OfflineStore($config->dataDir.DIRECTORY_SEPARATOR.'offline.sqlite');
+            echo json_encode(['version' => Version::VERSION, 'server' => $config->serverUrl, 'local' => $store->summary(), 'printers' => $store->printers(),
+                'offline' => ['pending' => $offline->pendingCount(), 'failed' => $offline->failedCount(), 'oldest_date' => $offline->oldestPendingDate(), 'venue_jobs' => $offline->jobCounts(),
+                    'last_sync_at' => $offline->get('last_sync_at'), 'snapshot_at' => $offline->get('snapshot_at')]], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), "\n";
             break;
 
         case 'test':
@@ -137,7 +170,7 @@ try {
             exit($probe->ok ? 0 : 1);
 
         default:
-            echo "PILI POS agent ".Version::VERSION."\nCommands: run, once, status, test <ip> [port] [58|80|112] [codepage], probe <ip> [port]\n";
+            echo "PILI POS agent ".Version::VERSION."\nCommands: run, lan, once, status, test <ip> [port] [58|80|112] [codepage], probe <ip> [port]\n";
     }
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n");

@@ -7,6 +7,8 @@ use PiliAgent\Cloud\CloudException;
 use PiliAgent\EscPos\EscPosEncoder;
 use PiliAgent\EscPos\TicketComposer;
 use PiliAgent\EscPos\UnsupportedJob;
+use PiliAgent\Offline\LocalPrinting;
+use PiliAgent\Offline\Sync;
 use PiliAgent\Store\LocalStore;
 use PiliAgent\Transport\ParallelSender;
 use PiliAgent\Transport\SendResult;
@@ -18,7 +20,8 @@ use Throwable;
  *   2. send results still in the outbox;
  *   3. lease jobs (the cloud gives at most one job per printer at a time, in order);
  *   4. print them all in parallel, recording each result durably first;
- *   5. send the results.
+ *   5. send the results;
+ *   6. (phase 7) print the venue's own offline tickets, then synchronise offline work with the cloud.
  *
  * Delivery guarantee, stated plainly: a job is never printed twice by this agent because of a lost
  * answer or a re-delivery (it remembers what it printed). A job is printed again only if the agent
@@ -42,6 +45,8 @@ final class Agent
         private readonly EscPosEncoder $encoder = new EscPosEncoder,
         float $pollSeconds = 1.5,
         int $heartbeatSeconds = 15,
+        private readonly ?Sync $sync = null,
+        private readonly ?LocalPrinting $localPrinting = null,
     ) {
         $this->pollSeconds = $pollSeconds;
         $this->heartbeatSeconds = $heartbeatSeconds;
@@ -60,12 +65,16 @@ final class Agent
             $this->log->warning('Recovered after restart, reporting as failed for retry: jobs '.implode(', ', $recovered));
         }
         $this->store->cleanup();
+        $this->localPrinting?->recover();
     }
 
-    /** @return array{printed: int, failed: int, duplicates: int, acked: int} */
+    /** @return array<string, mixed> */
     public function tick(): array
     {
-        $stats = ['printed' => 0, 'failed' => 0, 'duplicates' => 0, 'acked' => 0];
+        // Offline work first: it does not need the cloud, and must not wait behind a slow lease.
+        $local = $this->localPrinting?->tick() ?? [];
+        $sync = $this->sync?->tick() ?? [];
+        $stats = ['printed' => 0, 'failed' => 0, 'duplicates' => 0, 'acked' => 0, 'local' => $local, 'sync' => $sync];
 
         if (microtime(true) >= $this->nextHeartbeatAt) {
             $this->heartbeat();
@@ -161,6 +170,7 @@ final class Agent
                 'version' => Version::VERSION,
                 'hostname' => gethostname() ?: null,
                 'outbox_pending' => $this->store->outboxCount(),
+                ...($this->sync?->report() ?? []),
                 'printers' => $report,
             ]);
             $this->store->savePrinters($config['printers'] ?? []);

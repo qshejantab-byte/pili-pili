@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Exceptions\PosConflict;
+use App\Models\Agent;
 use App\Models\Payment;
 use App\Models\PaymentReversal;
 use App\Models\Shift;
@@ -46,6 +47,10 @@ final class ShiftService
             $shift = Shift::query()->lockForUpdate()->findOrFail($shift->id);
             if ($shift->status !== 'open') {
                 throw PosConflict::because('shift_closed');
+            }
+            // Phase 7: cash taken offline is not in the expected cash until the venue agent has sent it.
+            if (Agent::query()->whereNull('revoked_at')->where('offline_pending', '>', 0)->exists()) {
+                throw PosConflict::because('offline_sync_pending');
             }
             $expected = $this->expectedCash($shift);
             $variance = $counted - $expected;

@@ -29,6 +29,8 @@ class SettingsController extends Controller
             'receipt_footer' => ['sometimes', 'nullable', 'string', 'max:255'],
             'idle_timeout_minutes' => ['sometimes', 'integer', 'min:'.Setting::MIN_IDLE_MINUTES, 'max:'.Setting::MAX_IDLE_MINUTES],
             'day_starts_hour' => ['sometimes', 'integer', 'between:0,12'],
+            // Where devices find the venue agent when the internet is down (HTTPS on the venue network).
+            'agent_lan_url' => ['sometimes', 'nullable', 'string', 'max:200', 'regex:#^https?://[A-Za-z0-9.\-]+(:\d{2,5})?/?$#'],
             'default_locale' => ['sometimes', Rule::in(['en', 'fr'])],
             'ticket_locale' => ['sometimes', Rule::in(['en', 'fr'])],
             'service_charge_enabled' => ['sometimes', 'boolean'],

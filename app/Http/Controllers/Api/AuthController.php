@@ -39,6 +39,7 @@ class AuthController extends Controller
                 'idle_timeout_minutes' => $settings?->idle_timeout_minutes,
                 'currency' => $settings?->currency ?? 'RWF',
                 'logo_url' => $settings?->logoUrl(),
+                'agent_lan_url' => $settings?->agent_lan_url,
             ],
         ];
     }

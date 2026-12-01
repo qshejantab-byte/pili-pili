@@ -19,6 +19,8 @@ return [
         'reorder_mismatch' => 'The list changed while you were editing. Reload and try again.',
     ],
     'conflict' => [
+        'offline_sync_pending' => 'The venue agent still has offline work to send to the cloud. Wait until it has synchronised before closing a shift.',
+        'sync_not_conflict' => 'This operation is not waiting for a decision.',
         'provider_managed' => 'This payment is handled by the payment provider. It is confirmed or failed only by the provider\'s verified answer.',
         'provider_unavailable' => 'Automatic payments for this method are not available. Take the payment another way.',
         'provider_unreachable_cannot_cancel' => 'The payment provider cannot be reached, so we cannot be sure the customer has not paid. Try again in a moment.',

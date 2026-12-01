@@ -4,8 +4,6 @@ namespace Tests\Agent;
 
 use PHPUnit\Framework\TestCase;
 use PiliAgent\Agent;
-use PiliAgent\Cloud\CloudClient;
-use PiliAgent\Cloud\CloudException;
 use PiliAgent\Logger;
 use PiliAgent\Store\LocalStore;
 use PiliAgent\Transport\ParallelSender;
@@ -194,51 +192,5 @@ class AgentTest extends TestCase
     private function forceAckDue(int $jobId): void
     {
         (new \PDO('sqlite:'.$this->dbPath))->exec("UPDATE jobs SET next_ack_at = 0 WHERE job_id = {$jobId}");
-    }
-}
-
-/** A scripted cloud: hands out the queued lease answers, records results and heartbeats. */
-final class FakeCloud implements CloudClient
-{
-    /** @var list<list<array<string, mixed>>> */
-    public array $toLease = [];
-
-    /** @var list<array{int, array<string, mixed>}> */
-    public array $acks = [];
-
-    /** @var list<array<string, mixed>> */
-    public array $heartbeats = [];
-
-    /** @var list<array<string, mixed>> */
-    public array $printers = [];
-
-    public int $ackFailures = 0;
-
-    public bool $refuseAcks = false;
-
-    public function heartbeat(array $report): array
-    {
-        $this->heartbeats[] = $report;
-
-        return ['printers' => $this->printers];
-    }
-
-    public function lease(int $max): array
-    {
-        return array_shift($this->toLease) ?? [];
-    }
-
-    public function ack(int $jobId, array $body): array
-    {
-        if ($this->ackFailures > 0) {
-            $this->ackFailures--;
-            throw new CloudException('network: connection reset');
-        }
-        if ($this->refuseAcks) {
-            throw new CloudException('lease lost', 409, 'lease_lost');
-        }
-        $this->acks[] = [$jobId, $body];
-
-        return ['status' => $body['result']];
     }
 }

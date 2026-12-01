@@ -1,11 +1,15 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { CloudOff } from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import PinPad from '../components/PinPad.vue';
 import AuthShell from '../components/ui/AuthShell.vue';
 import { useAuthStore } from '../stores/auth';
 import { useForm } from '../composables/useForm';
+import { online } from '../composables/connection';
+import { agent } from '../offline/agent';
+import { watchConnection } from '../offline/monitor';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -16,7 +20,10 @@ const username = ref('');
 const pin = ref('');
 const notice = computed(() => (auth.endedReason ? t(`login.ended.${auth.endedReason}`, t('login.ended.default')) : null));
 
+let stopWatching = null;
+onUnmounted(() => stopWatching?.());
 onMounted(() => {
+    stopWatching = watchConnection();
     try {
         username.value = localStorage.getItem('pos.last_username') || '';
     } catch {
@@ -40,6 +47,10 @@ async function submit() {
                 <p class="mt-1 text-stone-600">{{ t('login.subtitle') }}</p>
             </div>
             <p v-if="notice" class="alert-warn text-sm" role="status">{{ notice }}</p>
+            <div v-if="!online && agent.reachable" class="alert-warn flex-col items-stretch gap-2 text-sm" role="alert">
+                <p class="flex items-center gap-2 font-medium"><CloudOff class="size-4 shrink-0" aria-hidden="true" />{{ t('offline.workHint') }}</p>
+                <RouterLink :to="{ name: 'offline' }" class="btn-brand" data-test="work-offline">{{ t('offline.work') }}</RouterLink>
+            </div>
             <div>
                 <label for="username" class="label">{{ t('login.username') }}</label>
                 <input id="username" v-model.trim="username" class="field" autocomplete="username" autocapitalize="none" spellcheck="false" required>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ReplayContext;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,6 +45,14 @@ class PrintJob extends Model
 
     protected static function booted(): void
     {
+        // Replaying an offline operation: what the venue agent already printed is recorded as printed, not queued again.
+        static::creating(function (self $job) {
+            if (ReplayContext::printedOffline((int) $job->printer_id)) {
+                $job->status = 'printed';
+                $job->printed_at = now();
+                $job->attempts = max(1, (int) $job->attempts);
+            }
+        });
         static::updating(function (self $job) {
             if ($job->isDirty('payload') || $job->isDirty('printer_id') || $job->isDirty('copy_no')) {
                 throw new LogicException('A print job\'s content and printer never change; create a new job instead.');

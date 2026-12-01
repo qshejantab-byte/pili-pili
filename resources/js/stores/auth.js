@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api, ApiError } from '../api';
 import { setLocale } from '../i18n';
+import { ensureDevice } from '../offline/agent';
 
 export const useAuthStore = defineStore('auth', () => {
     const user = ref(null);
@@ -18,6 +19,8 @@ export const useAuthStore = defineStore('auth', () => {
         settings.value = profile.settings;
         endedReason.value = null;
         setLocale(profile.user.locale);
+        // Phase 7: this device registers with the venue agent while online, so it can be used during an outage.
+        ensureDevice(profile.settings).catch(() => {});
     }
 
     function clear(reason = null) {

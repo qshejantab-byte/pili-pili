@@ -267,6 +267,10 @@ final class PrintQueue
             'hostname' => isset($report['hostname']) ? Str::limit((string) $report['hostname'], 120, '') : null,
             'ip' => $ip,
             'outbox_pending' => (int) ($report['outbox_pending'] ?? 0),
+            // Phase 7: offline operations still to replay (they hold the shift and day close).
+            'offline_pending' => (int) ($report['offline_pending'] ?? $agent->offline_pending ?? 0),
+            'offline_failed' => (int) ($report['offline_failed'] ?? $agent->offline_failed ?? 0),
+            'offline_oldest_date' => $report['offline_oldest_date'] ?? null,
         ])->save();
 
         $known = Printer::query()->pluck('id')->flip();

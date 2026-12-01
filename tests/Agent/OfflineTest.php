@@ -1,0 +1,475 @@
+<?php
+
+namespace Tests\Agent;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use PHPUnit\Framework\TestCase;
+use PiliAgent\Agent;
+use PiliAgent\Lan\LanServer;
+use PiliAgent\Lan\Network;
+use PiliAgent\Logger;
+use PiliAgent\Offline\LocalPrinting;
+use PiliAgent\Offline\OfflineError;
+use PiliAgent\Offline\OfflinePos;
+use PiliAgent\Offline\OfflineStore;
+use PiliAgent\Offline\Sync;
+use PiliAgent\Store\LocalStore;
+use PiliAgent\Transport\ParallelSender;
+
+/**
+ * Phase 7, agent side: offline POS rules, durable outbox, LAN security, local printing with crash recovery,
+ * and synchronisation (oldest first, lost answers, conflicts, tickets printed once).
+ */
+class OfflineTest extends TestCase
+{
+    private string $dir;
+
+    private OfflineStore $store;
+
+    private FakeCloud $cloud;
+
+    private DateTimeImmutable $now;
+
+    /** @var list<FakePrinter> */
+    private array $printers = [];
+
+    private const DEVICE_KEY = 'devicekeydevicekeydevicekey123456';
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir().'/pili-offline-test-'.bin2hex(random_bytes(4));
+        mkdir($this->dir);
+        $this->store = new OfflineStore($this->dir.'/offline.sqlite');
+        $this->cloud = new FakeCloud;
+        $this->now = new DateTimeImmutable('2026-12-01 20:00', new DateTimeZone('Africa/Kigali'));
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->printers as $p) {
+            $p->stop();
+        }
+        unset($this->store);
+        gc_collect_cycles();
+        foreach (glob($this->dir.'/*') ?: [] as $f) {
+            @unlink($f);
+        }
+        @rmdir($this->dir);
+    }
+
+    private function pos(): OfflinePos
+    {
+        return new OfflinePos($this->store, fn () => $this->now);
+    }
+
+    /** A venue: waiter Ana (PIN 1234, serves T1), cashier Ben (PIN 5678, till open), kitchen and cashier printers. */
+    private function snapshot(int $kitchenPort = 9, int $tillPort = 9, array $overrides = []): array
+    {
+        $at = $this->now->format(DATE_ATOM);
+
+        return array_replace_recursive([
+            'version' => 'v1', 'generated_at' => $at, 'valid_until' => $this->now->modify('+72 hours')->format(DATE_ATOM),
+            'settings' => ['venue_name' => 'Chez Test', 'phone' => null, 'receipt_footer' => null, 'currency' => 'RWF', 'ticket_locale' => 'en', 'default_locale' => 'en',
+                'service_charge_bp' => 1000, 'tips_enabled' => false, 'idle_timeout_minutes' => 15, 'day_starts_hour' => 5, 'timezone' => 'Africa/Kigali', 'last_closed_date' => '2026-11-30'],
+            'users' => [
+                ['id' => 1, 'name' => 'Ana', 'username' => 'ana', 'pin_hash' => password_hash('1234', PASSWORD_BCRYPT), 'locale' => 'en', 'is_owner' => false, 'role' => null,
+                    'permissions' => ['tables.view_assigned', 'orders.create', 'orders.edit_draft', 'orders.void_draft', 'orders.send', 'bills.print'], 'locked_until' => null],
+                ['id' => 2, 'name' => 'Ben', 'username' => 'ben', 'pin_hash' => password_hash('5678', PASSWORD_BCRYPT), 'locale' => 'fr', 'is_owner' => false, 'role' => null,
+                    'permissions' => ['tables.view_all', 'orders.view_all', 'bills.print', 'payments.take'], 'locked_until' => null],
+            ],
+            'devices' => [['id' => 5, 'name' => 'Tablet', 'key_hash' => hash('sha256', self::DEVICE_KEY)]],
+            'tables' => [['id' => 10, 'name' => 'T1', 'area' => 'Terrace', 'seats' => 4, 'assigned_user_id' => 1], ['id' => 11, 'name' => 'T2', 'area' => 'Terrace', 'seats' => 2, 'assigned_user_id' => null]],
+            'printers' => [
+                ['id' => 1, 'name' => 'Kitchen', 'ip' => '127.0.0.1', 'port' => $kitchenPort, 'paper_mm' => 80, 'codepage' => 'cp858', 'active' => true, 'is_cashier' => false, 'fallback_printer_id' => 2],
+                ['id' => 2, 'name' => 'Till', 'ip' => '127.0.0.1', 'port' => $tillPort, 'paper_mm' => 80, 'codepage' => 'cp858', 'active' => true, 'is_cashier' => true, 'fallback_printer_id' => null],
+            ],
+            'departments' => [['id' => 1, 'name' => 'Kitchen', 'printer_id' => 1, 'active' => true]],
+            'menu' => [['id' => 1, 'name' => 'Food', 'categories' => [['id' => 1, 'name' => 'Mains', 'items' => [
+                ['id' => 100, 'name' => 'Brochette', 'department_id' => 1, 'base_price' => 3500, 'prices' => [
+                    ['from' => $at, 'base_price' => 3500, 'unit_price' => 3500, 'price_rule_id' => null, 'sponsor_id' => null, 'pricing' => null],
+                    // Happy hour from 21:00: the price the cloud computed in advance.
+                    ['from' => $this->now->modify('+1 hour')->format(DATE_ATOM), 'base_price' => 3500, 'unit_price' => 3000, 'price_rule_id' => 9, 'sponsor_id' => null, 'pricing' => ['rule' => 'Happy hour']],
+                ]],
+            ]]]]],
+            'shifts' => [['id' => 1, 'user_id' => 2, 'opening_float' => 10000]],
+            'orders' => [],
+        ], $overrides);
+    }
+
+    private function printer(): FakePrinter
+    {
+        return $this->printers[] = new FakePrinter;
+    }
+
+    private function agent(): Agent
+    {
+        $log = new Logger(null);
+        $sender = new ParallelSender(connectTimeout: 1);
+        $this->cloud->printers = [];
+
+        return new Agent($this->cloud, new LocalStore($this->dir.'/agent.sqlite'), $sender, $log, heartbeatSeconds: 3600,
+            sync: new Sync($this->cloud, $this->store, $log), localPrinting: new LocalPrinting($this->store, $sender, $log));
+    }
+
+    private function user(int $id): array
+    {
+        return $this->pos()->user($id);
+    }
+
+    /** Ana opens T1, adds 2 Brochette, sends. Returns the order key. */
+    private function sentOrder(): string
+    {
+        $pos = $this->pos();
+        $order = $pos->openOrder($this->user(1), 5, 10, $pos->uuid());
+        $pos->addLine($this->user(1), 5, $order['key'], 100, 2, 'no onions', $pos->uuid());
+        $pos->send($this->user(1), 5, $order['key'], $pos->uuid());
+
+        return $order['key'];
+    }
+
+    private function lan(array $config = []): LanServer
+    {
+        return new LanServer($this->pos(), $this->store, $config + ['listen' => '127.0.0.1:0', 'tls_cert' => null, 'tls_key' => null,
+            'allowed_origins' => ['https://pos.example.com'], 'allowed_networks' => Network::DEFAULT_ALLOWED], new Logger(null));
+    }
+
+    private function call(LanServer $lan, string $method, string $path, array $body = [], ?string $token = null, string $ip = '192.168.1.20', array $headers = []): array
+    {
+        $headers += ['x-pili-device' => '5.'.self::DEVICE_KEY, 'origin' => 'https://pos.example.com'];
+        if ($token) {
+            $headers['authorization'] = "Bearer {$token}";
+        }
+        [$status, $extra, $data] = $lan->handle($method, $path, $headers, $body ? json_encode($body) : '', $ip);
+
+        return [$status, $data, $extra];
+    }
+
+    // ── Offline POS rules ──
+
+    public function test_an_order_taken_offline_is_saved_with_its_outbox_operations_and_tickets_in_one_go(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $key = $this->sentOrder();
+
+        $doc = $this->store->order($key);
+        $this->assertSame(['L1', 'sent', 2, 3500, '2026-12-01'], [$doc['number'], $doc['lines'][0]['status'], $doc['lines'][0]['qty'], $doc['lines'][0]['unit_price'], $doc['business_date']]);
+        $ops = array_reverse($this->store->recentOperations());
+        $this->assertSame(['order.open', 'order.add_line', 'order.send'], array_column($ops, 'type'));
+        $this->assertSame(['1', '1', '1'], array_map('strval', array_column($ops, 'user_id')));
+        $this->assertSame('2026-12-01T20:00:00.000+02:00', $ops[0]['occurred_at']);
+        $jobs = $this->store->recentJobs();
+        $this->assertCount(1, $jobs);
+        $this->assertSame(['order', 1, 'queued'], [$jobs[0]['kind'], (int) $jobs[0]['printer_id'], $jobs[0]['state']]);
+
+        // After 05:00 the business day changes; before it, night sales still belong to the evening.
+        $this->now = new DateTimeImmutable('2026-12-02 01:30', new DateTimeZone('Africa/Kigali'));
+        $this->assertSame('2026-12-01', $this->pos()->businessDate());
+        $this->now = new DateTimeImmutable('2026-12-02 05:30', new DateTimeZone('Africa/Kigali'));
+        $this->assertSame('2026-12-02', $this->pos()->businessDate());
+    }
+
+    public function test_prices_come_from_the_cloud_timeline_and_permissions_and_tables_are_enforced(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $pos = $this->pos();
+        $order = $pos->openOrder($this->user(1), 5, 10, $pos->uuid());
+
+        $this->now = $this->now->modify('+70 minutes'); // happy hour
+        $doc = $pos->addLine($this->user(1), 5, $order['key'], 100, 1, null, $pos->uuid());
+        $this->assertSame([3000, 'Happy hour'], [$doc['lines'][0]['unit_price'], $doc['lines'][0]['price_rule']]);
+
+        $refused = function (callable $fn, string $code) {
+            try {
+                $fn();
+                $this->fail("Expected {$code}");
+            } catch (OfflineError $e) {
+                $this->assertSame($code, $e->codeName);
+            }
+        };
+        $refused(fn () => $pos->openOrder($this->user(1), 5, 11, $pos->uuid()), 'forbidden'); // T2 is not Ana's
+        $refused(fn () => $pos->openOrder($this->user(2), 5, 11, $pos->uuid()), 'forbidden'); // Ben cannot create orders
+        $refused(fn () => $pos->addLine($this->user(1), 5, $order['key'], 999, 1, null, $pos->uuid()), 'item_unavailable');
+        $refused(fn () => $pos->addLine($this->user(1), 5, $order['key'], 100, 0, null, $pos->uuid()), 'invalid');
+        $refused(fn () => $pos->cash($this->user(1), 5, $order['key'], 'x', 100, 100, $pos->uuid()), 'forbidden');
+        $refused(fn () => $pos->bill($this->user(1), 5, $order['key'], $pos->uuid()), 'unsent_items');
+
+        // After 72 hours without the cloud, nothing more is sold on old prices.
+        $this->now = $this->now->modify('+73 hours');
+        $refused(fn () => $pos->addLine($this->user(1), 5, $order['key'], 100, 1, null, $pos->uuid()), 'snapshot_expired');
+    }
+
+    public function test_draft_items_can_change_sent_items_cannot_and_a_repeated_request_changes_nothing(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $pos = $this->pos();
+        $order = $pos->openOrder($this->user(1), 5, 10, $pos->uuid());
+        $lineUuid = $pos->uuid();
+        $pos->addLine($this->user(1), 5, $order['key'], 100, 1, null, $lineUuid);
+        $pos->addLine($this->user(1), 5, $order['key'], 100, 1, null, $lineUuid); // device retry: same uuid
+        $this->assertCount(1, $this->store->order($order['key'])['lines']);
+
+        $change = $pos->uuid();
+        $pos->updateLine($this->user(1), 5, $order['key'], $lineUuid, ['qty' => 3], $change);
+        $pos->updateLine($this->user(1), 5, $order['key'], $lineUuid, ['qty' => 5], $change); // retry: ignored
+        $this->assertSame(3, $this->store->order($order['key'])['lines'][0]['qty']);
+
+        $pos->send($this->user(1), 5, $order['key'], $pos->uuid());
+        try {
+            $pos->removeLine($this->user(1), 5, $order['key'], $lineUuid, $pos->uuid());
+            $this->fail('A sent item cannot be removed offline.');
+        } catch (OfflineError $e) {
+            $this->assertSame('line_sent', $e->codeName);
+        }
+        $this->assertSame(['order.open', 'order.add_line', 'order.update_line', 'order.send'], array_column(array_reverse($this->store->recentOperations()), 'type'));
+    }
+
+    public function test_bill_and_cash_payment_print_locally_and_close_the_order(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $pos = $this->pos();
+        $key = $this->sentOrder();
+        $doc = $pos->bill($this->user(2), 5, $key, $pos->uuid());
+        $bill = $doc['bills'][0];
+        $this->assertSame([7000, 700, 7700, 'billed'], [$bill['subtotal'], $bill['service_charge'], $bill['total'], $doc['status']]);
+
+        try {
+            $pos->bill($this->user(2), 5, $key, $pos->uuid());
+            $this->fail('Only one offline bill.');
+        } catch (OfflineError $e) {
+            $this->assertSame('offline_bill_exists', $e->codeName);
+        }
+        try {
+            $pos->cash($this->user(2), 5, $key, $bill['key'], 8000, 10000, $pos->uuid());
+            $this->fail('More than the balance.');
+        } catch (OfflineError $e) {
+            $this->assertSame('invalid', $e->codeName);
+        }
+        $doc = $pos->cash($this->user(2), 5, $key, $bill['key'], 7700, 10000, $pos->uuid());
+        $this->assertSame(['paid', 'paid', 2300], [$doc['status'], $doc['bills'][0]['status'], $doc['bills'][0]['payments'][0]['change']]);
+        $this->assertNull($this->store->activeOrderOfTable(10), 'the table is free');
+        $this->assertSame(['order', 'bill', 'receipt'], array_reverse(array_column($this->store->recentJobs(), 'kind')));
+
+        // A cashier without an open till cannot take cash offline (a shift cannot be opened without the cloud).
+        $this->store->saveSnapshot($this->snapshot(overrides: ['shifts' => [['id' => 1, 'user_id' => 99, 'opening_float' => 0]]]));
+        try {
+            $this->pos()->cash($this->user(2), 5, $key, $bill['key'], 1, 1, $this->pos()->uuid());
+            $this->fail('No open shift.');
+        } catch (OfflineError $e) {
+            $this->assertSame('no_open_shift', $e->codeName);
+        }
+    }
+
+    // ── LAN service ──
+
+    public function test_the_lan_service_needs_the_venue_network_a_known_device_and_a_pin_session(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $lan = $this->lan();
+
+        $this->assertSame(403, $this->call($lan, 'GET', '/v1/health', ip: '8.8.8.8')[0]);
+        $this->assertSame(403, $this->call($lan, 'GET', '/v1/health', headers: ['origin' => 'https://evil.example'])[0]);
+        [$status, $body, $headers] = $this->call($lan, 'OPTIONS', '/v1/login');
+        $this->assertSame([204, 'https://pos.example.com', 'true'], [$status, $headers['Access-Control-Allow-Origin'], $headers['Access-Control-Allow-Private-Network']]);
+        $this->assertSame(['ok' => true, 'service' => 'pili-agent'], $this->call($lan, 'GET', '/v1/health', headers: ['x-pili-device' => ''])[1]);
+        $this->assertSame('device_unknown', $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '1234'], headers: ['x-pili-device' => '5.wrongkeywrongkeywrongkey'])[1]['code']);
+        $this->assertSame(401, $this->call($lan, 'GET', '/v1/tables')[0]);
+
+        [$status, $login] = $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '1234']);
+        $this->assertSame([200, 'Ana'], [$status, $login['user']['name']]);
+        [$status, $tables] = $this->call($lan, 'GET', '/v1/tables', token: $login['token']);
+        $this->assertSame([200, ['T1']], [$status, array_column($tables['data'], 'name')], 'a waiter sees only assigned tables');
+
+        // The session belongs to the device it was opened on.
+        $this->store->saveSnapshot($this->snapshot(overrides: ['devices' => [['id' => 6, 'name' => 'Other', 'key_hash' => hash('sha256', 'otherkeyotherkeyotherkey1')]]]));
+        $this->assertSame(401, $this->call($lan, 'GET', '/v1/tables', token: $login['token'], headers: ['x-pili-device' => '6.otherkeyotherkeyotherkey1'])[0]);
+
+        // A device switched off in the cloud is refused at the next snapshot.
+        $this->assertSame('device_unknown', $this->call($lan, 'GET', '/v1/tables', token: $login['token'])[1]['code']);
+    }
+
+    public function test_five_wrong_pins_lock_the_username_for_fifteen_minutes_and_are_recorded(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $lan = $this->lan();
+        for ($i = 1; $i <= 4; $i++) {
+            $this->assertSame('bad_credentials', $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '0000'])[1]['code']);
+        }
+        $this->assertSame([423, 'locked'], [($r = $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '0000']))[0], $r[1]['code']]);
+        $this->assertSame('locked', $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '1234'])[1]['code'], 'even the right PIN');
+        $this->assertSame(200, $this->call($lan, 'POST', '/v1/login', ['username' => 'ben', 'pin' => '5678'])[0], 'other people are not affected');
+
+        $types = array_column($this->store->recentOperations(), 'type');
+        $this->assertSame(5, count(array_filter($types, fn ($t) => $t === 'auth.login_failed')));
+        $this->assertStringNotContainsString('0000', json_encode($this->store->recentOperations()), 'PINs are never stored');
+
+        // A user switched off in the cloud is absent from the snapshot: refused.
+        $this->store->saveSnapshot($this->snapshot(overrides: ['users' => [1 => ['username' => 'ben-old']]]));
+        $this->assertSame('bad_credentials', $this->call($lan, 'POST', '/v1/login', ['username' => 'ben', 'pin' => '5678'])[1]['code']);
+    }
+
+    public function test_the_lan_service_runs_a_full_offline_service_and_rejects_bad_input(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $lan = $this->lan();
+        $ana = $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '1234'])[1]['token'];
+        $uuid = fn () => $this->pos()->uuid();
+
+        [$status, $order] = $this->call($lan, 'POST', '/v1/tables/10/order', ['uuid' => $uuid()], $ana);
+        $this->assertSame(201, $status);
+        $this->assertSame(422, $this->call($lan, 'POST', "/v1/orders/{$order['key']}/lines", ['uuid' => $uuid(), 'item_id' => '100', 'qty' => 1], $ana)[0]);
+        $this->assertSame(422, $this->call($lan, 'POST', "/v1/orders/{$order['key']}/lines", ['uuid' => 'nope', 'item_id' => 100, 'qty' => 1], $ana)[0]);
+        $this->assertSame(422, $lan->handle('POST', '/v1/login', ['x-pili-device' => '5.'.self::DEVICE_KEY], '{bad', '127.0.0.1')[0]);
+        [, $order] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/lines", ['uuid' => $uuid(), 'item_id' => 100, 'qty' => 2, 'note' => ' well done '], $ana);
+        $this->assertSame('well done', $order['lines'][0]['note']);
+        [$status] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/send", ['uuid' => $uuid()], $ana);
+        $this->assertSame(201, $status);
+        $this->assertSame('not_available_offline', $this->call($lan, 'POST', "/v1/orders/{$order['key']}/void", [], $ana)[1]['code']);
+
+        $ben = $this->call($lan, 'POST', '/v1/login', ['username' => 'ben', 'pin' => '5678'])[1]['token'];
+        [, $order] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/bill", ['uuid' => $uuid()], $ben);
+        [$status, $order] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/bills/{$order['bills'][0]['key']}/cash", ['uuid' => $uuid(), 'amount' => 7700, 'tendered' => 10000], $ben);
+        $this->assertSame([201, 'paid'], [$status, $order['status']]);
+        $this->assertSame(1, $this->call($lan, 'GET', '/v1/health')[1]['pending'] >= 1 ? 1 : 0);
+        $this->assertSame(200, $this->call($lan, 'POST', '/v1/logout', [], $ben)[0]);
+        $this->assertSame(401, $this->call($lan, 'GET', '/v1/me', [], $ben)[0]);
+    }
+
+    // ── Printing and synchronisation ──
+
+    public function test_tickets_print_without_the_cloud_and_sync_sends_operations_in_order_with_the_printed_printers(): void
+    {
+        $kitchen = $this->printer();
+        $till = $this->printer();
+        $this->store->saveSnapshot($this->snapshot($kitchen->port, $till->port));
+        $this->cloud->offline = true;
+        $agent = $this->agent();
+        $agent->start();
+        $key = $this->sentOrder();
+
+        $agent->tick();
+        $tickets = $kitchen->received();
+        $this->assertCount(1, $tickets);
+        $this->assertStringContainsString('OFFLINE', $tickets[0]);
+        $this->assertStringContainsString('2 x Brochette', $tickets[0]);
+        $this->assertStringContainsString('#L1', $tickets[0]);
+        $this->assertSame(3, $this->store->pendingCount(), 'nothing lost while the internet is down');
+        $this->assertSame([], $this->cloud->pushed);
+
+        // Internet back.
+        $this->cloud->offline = false;
+        $this->cloud->snapshotData = $this->snapshot($kitchen->port, $till->port);
+        $agent = $this->agent(); // restarted, or 10 s later: the next snapshot pull succeeds
+        $agent->tick();
+        $this->assertSame(['order.open', 'order.add_line', 'order.send'], array_column($this->cloud->pushed[0], 'type'));
+        $this->assertSame([1, 2, 3], array_column($this->cloud->pushed[0], 'sequence'));
+        $this->assertSame([1], $this->cloud->pushed[0][2]['payload']['printed_printer_ids']);
+        $this->assertSame(1, $this->cloud->pushed[0][0]['user_id']);
+        $this->assertSame(0, $this->store->pendingCount());
+        $this->assertCount(1, $kitchen->received(), 'printed once');
+    }
+
+    public function test_a_lost_answer_is_resent_and_a_send_waits_for_its_tickets(): void
+    {
+        $this->store->saveSnapshot($this->snapshot(9, 9)); // port 9: nothing listens, printing fails
+        $this->sentOrder();
+        $sync = new Sync($this->cloud, $this->store, new Logger(null));
+
+        // The cloud processed only the first operation before the connection dropped.
+        $this->cloud->answer = fn ($op) => $op['sequence'] === 1 ? ['op_id' => $op['op_id'], 'status' => 'applied'] : ['op_id' => $op['op_id'], 'status' => 'lost'];
+        $sync->push();
+        $this->assertSame(2, $this->store->pendingCount());
+        $this->assertSame(['order.open', 'order.add_line'], array_column($this->cloud->pushed[0], 'type'), 'the send waits until its ticket was tried');
+
+        // The ticket was tried and failed: the cloud now gets the send, with no printed printer, and prints it itself.
+        $job = $this->store->recentJobs()[0];
+        $this->store->setJob((int) $job['id'], ['state' => 'failed', 'attempts' => 1]);
+        $this->cloud->answer = null;
+        $sync->push();
+        $last = end($this->cloud->pushed);
+        $this->assertSame(['order.add_line', 'order.send'], array_column($last, 'type'));
+        $this->assertSame([], $last[1]['payload']['printed_printer_ids']);
+        $this->assertSame('handed_over', $this->store->recentJobs()[0]['state'], 'not printed twice: the cloud owns it now');
+        $this->assertSame(0, $this->store->pendingCount());
+    }
+
+    public function test_conflicts_are_final_here_and_venue_orders_are_kept_until_everything_is_sent(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $key = $this->sentOrder();
+        $this->store->setJob((int) $this->store->recentJobs()[0]['id'], ['state' => 'printed']);
+
+        // The cloud snapshot does not know the offline order yet: the venue copy is kept.
+        $this->assertFalse($this->store->saveSnapshot($this->snapshot()));
+        $this->assertNotNull($this->store->order($key));
+
+        $this->cloud->answer = fn ($op) => ['op_id' => $op['op_id'], 'status' => $op['type'] === 'order.open' ? 'conflict' : 'applied', 'conflict' => 'table_busy'];
+        (new Sync($this->cloud, $this->store, new Logger(null)))->push();
+        $this->assertSame(0, $this->store->pendingCount());
+        $this->assertSame(1, $this->store->failedCount());
+        $this->assertTrue($this->store->saveSnapshot($this->snapshot()), 'now the cloud copy replaces the venue copy');
+        $this->assertNull($this->store->order($key));
+    }
+
+    public function test_the_whole_queue_backs_off_when_the_cloud_is_unreachable_and_the_heartbeat_reports_it(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $pos = $this->pos();
+        $pos->openOrder($this->user(1), 5, 10, $pos->uuid());
+        $this->cloud->offline = true;
+        $sync = new Sync($this->cloud, $this->store, new Logger(null));
+        $sync->push();
+        $sync->push(); // backing off: not even tried
+        $this->assertSame([], $this->cloud->pushed);
+        $this->assertSame(1, (int) $this->store->recentOperations()[0]['retries']);
+        $this->assertSame(['offline_pending' => 1, 'offline_failed' => 0, 'offline_oldest_date' => '2026-12-01'], $sync->report());
+    }
+
+    public function test_after_a_crash_while_printing_the_ticket_is_printed_again_with_a_duplicate_warning(): void
+    {
+        $kitchen = $this->printer();
+        $this->store->saveSnapshot($this->snapshot($kitchen->port, $kitchen->port));
+        $this->sentOrder();
+        $job = $this->store->recentJobs()[0];
+        $this->store->setJob((int) $job['id'], ['state' => 'printing', 'attempts' => 1]); // the agent died here
+
+        $this->cloud->offline = true;
+        $agent = $this->agent();
+        $agent->start();
+        $agent->tick();
+        $text = $kitchen->received()[0];
+        $this->assertStringContainsString('CHECK FOR A DUPLICATE', $text);
+        $this->assertSame('printed', $this->store->recentJobs()[0]['state']);
+    }
+
+    public function test_a_failing_printer_hands_its_tickets_to_the_backup_printer(): void
+    {
+        $till = $this->printer();
+        $this->store->saveSnapshot($this->snapshot(9, $till->port)); // kitchen unreachable, backup = till
+        $this->sentOrder();
+        $this->cloud->offline = true;
+        $printing = new LocalPrinting($this->store, new ParallelSender(connectTimeout: 0.5), new Logger(null));
+        for ($i = 0; $i < 4; $i++) {
+            $printing->tick();
+            $id = (int) $this->store->recentJobs()[0]['id'];
+            if ($this->store->recentJobs()[0]['state'] !== 'printed') {
+                $this->store->setJob($id, ['next_try_at' => 0]);
+            }
+        }
+        $text = $till->received()[0];
+        $this->assertStringContainsString('PRINTED HERE INSTEAD OF Kitchen', $text);
+        $this->assertSame('printed', $this->store->recentJobs()[0]['state']);
+    }
+
+    public function test_networks_are_matched_by_cidr(): void
+    {
+        $this->assertTrue(Network::allowed('192.168.1.40', Network::DEFAULT_ALLOWED));
+        $this->assertTrue(Network::allowed('::ffff:10.1.2.3', Network::DEFAULT_ALLOWED));
+        $this->assertTrue(Network::allowed('172.31.255.1', Network::DEFAULT_ALLOWED));
+        $this->assertFalse(Network::allowed('172.32.0.1', Network::DEFAULT_ALLOWED));
+        $this->assertFalse(Network::allowed('41.186.1.1', Network::DEFAULT_ALLOWED));
+        $this->assertFalse(Network::allowed('not-an-ip', Network::DEFAULT_ALLOWED));
+        $this->assertTrue(Network::allowed('192.168.5.9', ['192.168.5.0/24']));
+        $this->assertFalse(Network::allowed('192.168.6.9', ['192.168.5.0/24']));
+    }
+}

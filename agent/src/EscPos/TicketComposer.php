@@ -51,6 +51,9 @@ final class TicketComposer
             if (! empty($delivery['rerouted_from'])) {
                 $layout->text($t('rerouted').' '.$delivery['rerouted_from'], Layout::NORMAL, true, 'center');
             }
+            if (! empty($p['offline'])) {
+                $layout->text($t('offline'), Layout::NORMAL, true, 'center', true);
+            }
             $layout->rule('=');
 
             $table = trim($t('table').' '.$p['table']['name']);
@@ -121,6 +124,9 @@ final class TicketComposer
         }
         if ($receipt && ! empty($p['amended'])) {
             $layout->text($t('amended'), Layout::NORMAL, true, 'center', true);
+        }
+        if (! empty($p['offline'])) {
+            $layout->text($t('offline'), Layout::NORMAL, true, 'center', true);
         }
         $layout->rule('=');
         $layout->columns($t('bill_no').' '.$p['bill']['label'], self::time((string) ($receipt ? ($p['paid_at'] ?? $p['printed_at']) : $p['printed_at'])));

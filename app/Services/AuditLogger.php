@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\ReplayContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -28,7 +29,11 @@ final class AuditLogger
     ): AuditLog {
         // Only staff are actors. Requests from the print service (an Agent) are recorded with no user.
         $requester = $this->request->user();
-        $actor ??= $requester instanceof User ? $requester : null;
+        // Replaying an offline operation: the actor is the person who did it at the venue, not the agent.
+        $actor ??= ReplayContext::actor() ?? ($requester instanceof User ? $requester : null);
+        if (ReplayContext::opId() !== null) {
+            $context = [...($context ?? []), 'offline_op' => ReplayContext::opId()];
+        }
         if ($requester instanceof Agent) {
             $context = [...($context ?? []), 'agent_id' => $requester->getKey()];
         }

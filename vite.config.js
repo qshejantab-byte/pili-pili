@@ -45,11 +45,25 @@ export default defineConfig({
                 ],
             },
             workbox: {
-                // Phase 0: precache the built app shell only. API responses are never cached;
-                // offline ordering is designed separately in Phase 7.
+                // The built app (all screens, including the offline service) is precached. API responses are never
+                // cached: during an outage the venue agent answers instead (Phase 7, docs/OFFLINE_OPERATION.md).
                 globDirectory: 'public',
                 globPatterns: ['build/assets/**/*.{js,css,woff2}', 'icons/*.png'],
+                // The HTML page is the same for every screen. It is fetched again at each install (new revision per
+                // build), so it always matches the precached scripts.
+                additionalManifestEntries: [{ url: '/offline', revision: String(Date.now()) }],
                 navigateFallback: null,
+                runtimeCaching: [{
+                    // Opening the app: the network first; with no internet, the last copy, else the precached page.
+                    urlPattern: ({ request, url }) => request.mode === 'navigate' && !/^\/(api|sanctum|payments|up)(\/|$)/.test(url.pathname),
+                    handler: 'NetworkFirst',
+                    options: {
+                        cacheName: 'pili-pages',
+                        networkTimeoutSeconds: 4,
+                        expiration: { maxEntries: 20 },
+                        precacheFallback: { fallbackURL: '/offline' },
+                    },
+                }],
                 cleanupOutdatedCaches: true,
             },
         }),

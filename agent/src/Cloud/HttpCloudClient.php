@@ -32,11 +32,21 @@ final class HttpCloudClient implements CloudClient
         return $this->request('POST', "/api/agent/jobs/{$jobId}/ack", $body);
     }
 
+    public function snapshot(): array
+    {
+        return $this->request('GET', '/api/agent/sync/snapshot', null);
+    }
+
+    public function pushOperations(array $operations, array $stats): array
+    {
+        return $this->request('POST', '/api/agent/sync/operations', ['operations' => $operations, ...$stats])['results'] ?? [];
+    }
+
     /**
-     * @param  array<string, mixed>  $body
+     * @param  array<string, mixed>|null  $body
      * @return array<string, mixed>
      */
-    private function request(string $method, string $path, array $body): array
+    private function request(string $method, string $path, ?array $body): array
     {
         $curl = curl_init(rtrim($this->baseUrl, '/').$path);
         $options = [
@@ -52,8 +62,10 @@ final class HttpCloudClient implements CloudClient
                 'Authorization: Bearer '.$this->token,
                 'User-Agent: PiliAgent/'.Version::VERSION,
             ],
-            CURLOPT_POSTFIELDS => json_encode($body, JSON_THROW_ON_ERROR),
         ];
+        if ($body !== null) {
+            $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_THROW_ON_ERROR);
+        }
         if ($this->caFile) {
             $options[CURLOPT_CAINFO] = $this->caFile;
         } elseif (defined('CURLSSLOPT_NATIVE_CA')) {

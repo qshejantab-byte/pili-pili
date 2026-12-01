@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Single-row venue settings (POS_REBUILD_PLAN.md §1, §4). Currency is fixed to RWF. */
 #[Fillable([
     'venue_name', 'phone', 'receipt_footer', 'idle_timeout_minutes', 'day_starts_hour', 'default_locale', 'ticket_locale',
-    'service_charge_enabled', 'service_charge_percent', 'service_charge_optional', 'tips_enabled',
+    'service_charge_enabled', 'service_charge_percent', 'service_charge_optional', 'tips_enabled', 'agent_lan_url',
 ])]
 class Setting extends Model
 {
@@ -62,7 +62,7 @@ class Setting extends Model
         return [
             ...$this->only([
                 'venue_name', 'phone', 'receipt_footer', 'currency', 'idle_timeout_minutes', 'day_starts_hour', 'default_locale', 'ticket_locale',
-                'service_charge_enabled', 'service_charge_percent', 'service_charge_optional', 'tips_enabled',
+                'service_charge_enabled', 'service_charge_percent', 'service_charge_optional', 'tips_enabled', 'agent_lan_url',
             ]),
             'logo_url' => $this->logoUrl(),
         ];

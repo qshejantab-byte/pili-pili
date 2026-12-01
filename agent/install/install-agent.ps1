@@ -2,14 +2,19 @@
   Installs the PILI POS print agent as a background task that starts with Windows (before anyone logs in)
   and restarts itself if it stops. Run from an Administrator PowerShell, in the agent folder:
 
-    powershell -ExecutionPolicy Bypass -File install\install-agent.ps1 [-Php C:\php\8.5\php.exe]
+    powershell -ExecutionPolicy Bypass -File install\install-agent.ps1 [-Php C:\php\8.5\php.exe] [-Lan]
 
   Before running: put config.json (shown once in Printers > Print services) in the agent folder.
-  It only creates the task "PILI-PrintAgent" and restricts access to config.json and data\.
+  It creates the task "PILI-PrintAgent" (printing + offline sync) and restricts access to config.json and data\.
+  With -Lan it also creates "PILI-VenueService": the offline service devices use when the internet is down
+  (config.json needs a "lan" section with listen, tls_cert and tls_key; see docs/OFFLINE_OPERATION.md), and allows
+  its port through Windows Firewall on Private networks only.
 #>
 param(
     [string]$Php = 'C:\php\8.5\php.exe',
-    [string]$TaskName = 'PILI-PrintAgent'
+    [string]$TaskName = 'PILI-PrintAgent',
+    [switch]$Lan,
+    [string]$LanTaskName = 'PILI-VenueService'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -43,7 +48,7 @@ foreach ($path in @($DataDir)) {
 & icacls $Config /inheritance:r /grant:r '*S-1-5-18:R' '*S-1-5-32-544:F' /Q | Out-Null
 
 # 3. Task: at start-up, as SYSTEM, no time limit, restart on failure. The runner restarts PHP if it exits.
-$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$Runner`"" -WorkingDirectory $AgentDir
+$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$Runner`" run" -WorkingDirectory $AgentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
@@ -57,6 +62,25 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $taskPrincipal `
     -Description 'PILI POS print agent: prints kitchen, bar and cashier tickets.' | Out-Null
 Start-ScheduledTask -TaskName $TaskName
+
+# 4. Optional: the venue network service for offline operation (same supervisor, command "lan").
+if ($Lan) {
+    $listen = (Get-Content $Config -Raw | ConvertFrom-Json).lan.listen
+    if (-not $listen) { throw 'config.json has no lan.listen (for example "0.0.0.0:8443"). See docs/OFFLINE_OPERATION.md.' }
+    $port = [int]($listen -replace '^.*:', '')
+    $lanAction = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$Runner`" lan" -WorkingDirectory $AgentDir
+    if (Get-ScheduledTask -TaskName $LanTaskName -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $LanTaskName -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $LanTaskName -Confirm:$false
+    }
+    Register-ScheduledTask -TaskName $LanTaskName -Action $lanAction -Trigger $trigger -Settings $settings -Principal $taskPrincipal `
+        -Description 'PILI POS venue service: lets tablets keep serving when the internet is down.' | Out-Null
+    # Venue devices only: the Private network profile, never Public or Domain.
+    Get-NetFirewallRule -DisplayName 'PILI POS venue service' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -DisplayName 'PILI POS venue service' -Direction Inbound -Protocol TCP -LocalPort $port -Profile Private -Action Allow | Out-Null
+    Start-ScheduledTask -TaskName $LanTaskName
+    Write-Host "Installed and started '$LanTaskName' on port $port (Private networks only)."
+}
 
 Start-Sleep -Seconds 5
 Write-Host "Installed and started '$TaskName'."

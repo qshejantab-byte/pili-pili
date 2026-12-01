@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { confirmAction } from '../composables/feedback';
+import DevicesPanel from '../components/DevicesPanel.vue';
 import VoidReasonsPanel from '../components/VoidReasonsPanel.vue';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -14,7 +15,7 @@ const logoForm = useForm();
 
 const form = reactive({
     venue_name: '', phone: '', receipt_footer: '', idle_timeout_minutes: 15, day_starts_hour: 5, default_locale: 'en', ticket_locale: 'en',
-    service_charge_enabled: false, service_charge_percent: 0, service_charge_optional: false, tips_enabled: true,
+    service_charge_enabled: false, service_charge_percent: 0, service_charge_optional: false, tips_enabled: true, agent_lan_url: '',
 });
 const logoUrl = ref(null);
 const currency = ref('RWF');
@@ -35,6 +36,7 @@ async function save() {
         ...form,
         phone: form.phone || null,
         receipt_footer: form.receipt_footer || null,
+        agent_lan_url: form.agent_lan_url || null,
         idle_timeout_minutes: Number(form.idle_timeout_minutes),
         day_starts_hour: Number(form.day_starts_hour),
         service_charge_percent: Number(form.service_charge_percent),
@@ -168,6 +170,12 @@ async function removeLogo() {
                         <p v-if="errors.idle_timeout_minutes" class="error-text">{{ errors.idle_timeout_minutes }}</p>
                     </div>
                 </div>
+                <div>
+                    <label for="sagent" class="label">{{ t('settings.agentUrl') }}</label>
+                    <input id="sagent" v-model.trim="form.agent_lan_url" type="url" maxlength="200" class="field" placeholder="https://pos-agent.venue.lan:8443" autocapitalize="none" spellcheck="false">
+                    <p class="mt-1 text-xs text-stone-500">{{ t('settings.agentUrlHint') }}</p>
+                    <p v-if="errors.agent_lan_url" class="error-text">{{ errors.agent_lan_url }}</p>
+                </div>
             </div>
 
             <p v-if="message" class="error-text" role="alert">{{ message }}</p>
@@ -178,5 +186,6 @@ async function removeLogo() {
         </form>
 
         <VoidReasonsPanel />
+        <DevicesPanel />
     </section>
 </template>

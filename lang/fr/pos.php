@@ -19,6 +19,8 @@ return [
         'reorder_mismatch' => 'La liste a changé pendant la modification. Rechargez et réessayez.',
     ],
     'conflict' => [
+        'offline_sync_pending' => 'L\'agent du lieu doit encore envoyer au cloud le travail fait hors ligne. Attendez la synchronisation avant de fermer une caisse.',
+        'sync_not_conflict' => 'Cette opération n\'attend pas de décision.',
         'provider_managed' => 'Ce paiement est géré par le prestataire de paiement. Seule sa réponse vérifiée le confirme ou le fait échouer.',
         'provider_unavailable' => 'Les paiements automatiques ne sont pas disponibles pour ce moyen. Encaissez autrement.',
         'provider_unreachable_cannot_cancel' => 'Le prestataire de paiement est injoignable : impossible de s\'assurer que le client n\'a pas payé. Réessayez dans un instant.',

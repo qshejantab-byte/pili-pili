@@ -3,8 +3,16 @@
     "token": "PASTE-THE-TOKEN-SHOWN-ONCE-IN-PRINTERS-PRINT-SERVICE",
     "poll_seconds": 1.5,
     "heartbeat_seconds": 15,
+    "snapshot_seconds": 30,
     "connect_timeout": 3,
     "write_timeout": 10,
     "ca_file": null,
-    "allow_insecure_http": false
+    "allow_insecure_http": false,
+    "lan": {
+        "listen": "0.0.0.0:8443",
+        "tls_cert": "C:\\PILI\\agent\\tls\\pos-agent.crt",
+        "tls_key": "C:\\PILI\\agent\\tls\\pos-agent.key",
+        "allowed_origins": ["https://pos.example.com"],
+        "allowed_networks": ["192.168.1.0/24"]
+    }
 }

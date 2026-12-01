@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Exceptions\PosConflict;
+use App\Models\Agent;
 use App\Models\Bill;
 use App\Models\BillLine;
 use App\Models\CarryOver;
@@ -14,6 +15,7 @@ use App\Models\OrderItemVoid;
 use App\Models\Payment;
 use App\Models\PaymentReversal;
 use App\Models\Shift;
+use App\Models\SyncOperation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Pricing\PromotionReport;
@@ -123,6 +125,13 @@ final class DayCloseService
         }
         if ($earlierOpenDay !== null) {
             $blockers[] = 'earlier_day_open';
+        }
+        // Phase 7: what was done during an internet outage must be in the figures before they are frozen.
+        if (Agent::query()->whereNull('revoked_at')->where('offline_pending', '>', 0)->exists()) {
+            $blockers[] = 'offline_unsynced';
+        }
+        if (SyncOperation::query()->where('status', 'conflict')->where('business_date', '<=', $date)->exists()) {
+            $blockers[] = 'sync_conflicts';
         }
         if (! $checks['ok']) {
             $blockers[] = 'reconciliation';

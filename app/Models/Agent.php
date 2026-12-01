@@ -23,7 +23,8 @@ class Agent extends Model
 
     protected function casts(): array
     {
-        return ['last_seen_at' => 'datetime', 'revoked_at' => 'datetime', 'outbox_pending' => 'integer'];
+        return ['last_seen_at' => 'datetime', 'revoked_at' => 'datetime', 'outbox_pending' => 'integer', 'offline_pending' => 'integer', 'offline_failed' => 'integer',
+            'offline_oldest_date' => 'date:Y-m-d', 'last_sync_at' => 'datetime'];
     }
 
     public function isOnline(): bool

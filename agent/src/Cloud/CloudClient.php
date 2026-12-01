@@ -19,4 +19,16 @@ interface CloudClient
      * @return array<string, mixed>
      */
     public function ack(int $jobId, array $body): array;
+
+    /** @return array<string, mixed> the offline snapshot (users, devices, tables, menu prices, printers, open orders) */
+    public function snapshot(): array;
+
+    /**
+     * Sends offline operations, oldest first. Returns one result per operation the cloud processed.
+     *
+     * @param  list<array<string, mixed>>  $operations
+     * @param  array{pending: int, failed: int, oldest_date: ?string}  $stats
+     * @return list<array{op_id: string, status: string, conflict?: ?string, message?: ?string}>
+     */
+    public function pushOperations(array $operations, array $stats): array;
 }

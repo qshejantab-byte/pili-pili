@@ -2,12 +2,14 @@
 
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AgentApiController;
+use App\Http\Controllers\Api\AgentSyncController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CorrectionController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DayCloseController;
 use App\Http\Controllers\Api\DepartmentController;
+use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\DiningTableController;
 use App\Http\Controllers\Api\ElectronicPaymentController;
 use App\Http\Controllers\Api\ItemController;
@@ -23,6 +25,7 @@ use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
 use App\Http\Controllers\Api\ShiftController;
+use App\Http\Controllers\Api\SyncIssueController;
 use App\Http\Controllers\Api\TableAssignmentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VoidReasonController;
@@ -51,6 +54,9 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'agent', 'throttle:agent'])-
     Route::post('/heartbeat', [AgentApiController::class, 'heartbeat']);
     Route::post('/jobs/lease', [AgentApiController::class, 'lease']);
     Route::post('/jobs/{job}/ack', [AgentApiController::class, 'ack']);
+    // Phase 7: offline snapshot and replay of operations recorded during an internet outage.
+    Route::get('/sync/snapshot', [AgentSyncController::class, 'snapshot']);
+    Route::post('/sync/operations', [AgentSyncController::class, 'operations']);
 });
 
 Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
@@ -78,6 +84,15 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     });
 
     Route::get('/audit', [AdminController::class, 'audit'])->middleware('permission:audit.view');
+
+    // ── Offline operation (phase 7): devices allowed at the venue agent, and sync issues ──
+    Route::post('/devices', [DeviceController::class, 'register'])->middleware('throttle:10,1');
+    Route::get('/devices', [DeviceController::class, 'index'])->middleware('permission:settings.manage');
+    Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->middleware('permission:settings.manage');
+    Route::get('/sync/summary', [SyncIssueController::class, 'summary'])->middleware('permission:dayclose.approve|audit.view');
+    Route::get('/sync/operations', [SyncIssueController::class, 'index'])->middleware('permission:dayclose.approve|audit.view');
+    Route::post('/sync/operations/{operation}/resolve', [SyncIssueController::class, 'resolve'])->middleware('permission:dayclose.approve');
+    Route::post('/sync/operations/{operation}/dismiss', [SyncIssueController::class, 'dismiss'])->middleware('permission:dayclose.approve');
 
     // ── Venue settings and void reasons ──
     Route::middleware('permission:settings.manage')->group(function () {

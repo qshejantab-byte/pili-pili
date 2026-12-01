@@ -246,6 +246,17 @@ final class InProcessCloud implements CloudClient
         return $this->call("/api/agent/jobs/{$jobId}/ack", $body);
     }
 
+    /** Offline sync (phase 7) is covered by OfflineSyncTest and the agent's OfflineTest; not used here. */
+    public function snapshot(): array
+    {
+        throw new CloudException('not used in this test', 501);
+    }
+
+    public function pushOperations(array $operations, array $stats): array
+    {
+        throw new CloudException('not used in this test', 501);
+    }
+
     private function call(string $uri, array $body): array
     {
         $response = ($this->post)($uri, $body);

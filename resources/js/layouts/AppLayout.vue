@@ -1,17 +1,19 @@
 <script setup>
 import {
     BadgeCheck, BookOpen, CalendarCheck2, CircleUserRound, Grid2x2, Handshake, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
-    Printer, PrinterCheck, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
+    Printer, PrinterCheck, RefreshCw, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import ConnectionStatus from '../components/ConnectionStatus.vue';
 import LocaleSwitch from '../components/LocaleSwitch.vue';
 import ConfirmHost from '../components/ui/ConfirmHost.vue';
 import ToastHost from '../components/ui/ToastHost.vue';
 import { api } from '../api';
 import { online } from '../composables/connection';
 import { toast } from '../composables/feedback';
+import { agent } from '../offline/agent';
 import { useAuthStore } from '../stores/auth';
 
 const { t } = useI18n();
@@ -37,6 +39,7 @@ const groups = computed(() => [
             { name: 'pricing', label: t('nav.pricing'), icon: Tag, perm: ['prices.manage', 'events.manage', 'sponsors.manage'] },
             { name: 'sponsor-report', label: t('nav.sponsorReport'), icon: Handshake, perm: ['reports.sponsors'] },
             { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },
+            { name: 'sync-issues', label: t('nav.syncIssues'), icon: RefreshCw, perm: ['dayclose.approve', 'audit.view'] },
         ],
     },
     {
@@ -82,10 +85,21 @@ const printingProblem = computed(() => {
     return null;
 });
 
+// Phase 7: offline work that needs a manager's decision, or is still on its way from the venue.
+const sync = ref(null);
+const canSeeSync = computed(() => auth.can('dayclose.approve', 'audit.view'));
+const syncProblem = computed(() => {
+    if (!sync.value) return null;
+    if (sync.value.conflicts) return t('sync.alert', { n: sync.value.conflicts });
+    if (sync.value.pending) return t('sync.pendingAlert', { n: sync.value.pending });
+    return null;
+});
+
 async function loadAlerts() {
-    if (!canSeePrinting.value || document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return;
     try {
-        alerts.value = await api.get('/alerts');
+        if (canSeePrinting.value) alerts.value = await api.get('/alerts');
+        if (canSeeSync.value) sync.value = await api.get('/sync/summary');
     } catch {
         /* keep the last known state; the next poll tries again */
     }
@@ -108,7 +122,7 @@ async function logout() {
         <header class="sticky top-0 z-30 flex h-14 items-center gap-3 bg-night-900 px-4 pt-[env(safe-area-inset-top)] text-white md:hidden">
             <span class="grid size-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold" aria-hidden="true">P</span>
             <span class="min-w-0 flex-1 truncate font-semibold">{{ auth.settings.venue_name }}</span>
-            <span v-if="!online" class="badge bg-amber-400/15 text-amber-300 ring-amber-400/30"><WifiOff class="size-3.5" aria-hidden="true" />{{ t('shell.offlineShort') }}</span>
+            <ConnectionStatus dark />
             <RouterLink :to="{ name: 'account' }" class="grid size-9 place-items-center rounded-full bg-night-700 text-xs font-semibold" :aria-label="t('nav.account')">{{ initials }}</RouterLink>
         </header>
 
@@ -162,9 +176,11 @@ async function logout() {
         <div class="min-w-0 flex-1">
             <div v-if="!online" class="sticky top-14 z-20 flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 md:top-0 md:px-8" role="alert">
                 <WifiOff class="size-4 shrink-0" aria-hidden="true" />
-                <span>{{ t('shell.offline') }}</span>
+                <span class="flex-1">{{ t('shell.offline') }}</span>
+                <RouterLink v-if="agent.reachable" :to="{ name: 'offline' }" class="btn-brand btn-sm shrink-0" data-test="work-offline">{{ t('offline.work') }}</RouterLink>
             </div>
             <main class="mx-auto w-full max-w-[90rem] px-4 pt-5 pb-28 sm:px-6 md:px-8 md:pt-8 md:pb-10" :class="inService && 'pb-36'">
+                <div class="-mt-3 mb-2 hidden justify-end md:flex"><ConnectionStatus /></div>
                 <RouterLink
                     v-if="printingProblem && route.name !== 'print-status'"
                     :to="{ name: 'print-status' }"
@@ -173,6 +189,17 @@ async function logout() {
                 >
                     <TriangleAlert class="size-5 shrink-0 text-red-700" aria-hidden="true" />
                     <span class="flex-1">{{ printingProblem }}</span>
+                    <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
+                </RouterLink>
+                <RouterLink
+                    v-if="syncProblem && route.name !== 'sync-issues'"
+                    :to="{ name: 'sync-issues' }"
+                    class="mb-5 items-center font-medium"
+                    :class="sync.conflicts ? 'alert-bad' : 'alert-info'"
+                    role="status"
+                >
+                    <RefreshCw class="size-5 shrink-0" aria-hidden="true" />
+                    <span class="flex-1">{{ syncProblem }}</span>
                     <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
                 </RouterLink>
                 <RouterView />

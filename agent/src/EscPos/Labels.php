@@ -20,6 +20,7 @@ final class Labels
             'tip' => 'Tip', 'cashier' => 'Cashier', 'thanks' => 'Thank you!',
             'void_title' => 'CANCEL - DO NOT MAKE', 'reason' => 'Reason', 'by' => 'By',
             'amended' => 'AMENDED - replaces the earlier receipt', 'refund' => 'Refund', 'refund_due' => 'to refund',
+            'offline' => 'OFFLINE - internet was down',
         ],
         'fr' => [
             'table' => 'TABLE', 'order' => 'Commande', 'waiter' => 'Serveur', 'sent' => 'Envoyé', 'send_no' => 'envoi',
@@ -35,6 +36,7 @@ final class Labels
             'tip' => 'Pourboire', 'cashier' => 'Caissier', 'thanks' => 'Merci !',
             'void_title' => 'ANNULÉ - NE PAS PRÉPARER', 'reason' => 'Motif', 'by' => 'Par',
             'amended' => 'MODIFIÉ - remplace le reçu précédent', 'refund' => 'Remboursement', 'refund_due' => 'à rembourser',
+            'offline' => 'HORS LIGNE - internet coupé',
         ],
     ];
 

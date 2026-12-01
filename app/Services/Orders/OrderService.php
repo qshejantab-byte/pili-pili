@@ -147,6 +147,34 @@ final class OrderService
         return $order;
     }
 
+    /**
+     * Phase 7: a line taken offline by the venue agent. It keeps the price the agent showed and charged (its
+     * snapshot from the cloud's price timeline); it is never re-priced. OfflineReplay compares it with today's
+     * resolver and notes any difference. Same locks and idempotency as addLine.
+     *
+     * @param  array{line_uuid: string, item_id: int, department_id: int, item_name: string, qty: int, note?: ?string, base_price: int, unit_price: int, price_rule_id?: ?int, sponsor_id?: ?int, pricing?: ?array}  $data
+     */
+    public function addOfflineLine(User $actor, Order $order, array $data): OrderItem
+    {
+        if ($existing = OrderItem::where('client_uuid', $data['line_uuid'])->first()) {
+            return $existing;
+        }
+
+        return DB::transaction(function () use ($actor, $order, $data) {
+            $order = $this->lockForNewItems($order);
+            $line = OrderItem::create([
+                'order_id' => $order->id, 'item_id' => $data['item_id'], 'department_id' => $data['department_id'], 'item_name' => $data['item_name'],
+                'qty' => $data['qty'], 'note' => $this->cleanNote($data['note'] ?? null),
+                'base_price' => $data['base_price'], 'unit_price' => $data['unit_price'], 'price_rule_id' => $data['price_rule_id'] ?? null,
+                'sponsor_id' => $data['sponsor_id'] ?? null, 'sponsor_share' => 0, 'pricing' => $data['pricing'] ?? null,
+                'status' => 'draft', 'added_by' => $actor->id, 'client_uuid' => $data['line_uuid'],
+            ]);
+            $this->audit->record('order_item.added', $line, after: $this->lineAudit($line), context: ['order_id' => $order->id, 'offline' => true], actor: $actor);
+
+            return $line;
+        });
+    }
+
     /** @param array{qty?: int, note?: ?string, unit_price?: int} $data */
     public function updateLine(User $actor, Order $order, OrderItem $line, array $data): Order
     {

@@ -61,6 +61,23 @@ php85 agent/bin/pili-agent run --verbose                                        
 
 Agent tests: `php85 vendor/bin/phpunit --testsuite Agent`. `tests/Feature/PrintingEndToEndTest.php` runs the real agent against the API and the simulator.
 
+## Offline operation (local development)
+
+Design, protocol, security and venue set-up: [OFFLINE_OPERATION.md](OFFLINE_OPERATION.md).
+
+```sh
+# agent/config.json: add  "snapshot_seconds": 5, "lan": { "listen": "127.0.0.1:8790" }   (plain HTTP is allowed on 127.0.0.1 only)
+php85 agent/bin/pili-agent run --verbose      # prints, pulls the snapshot, sends the outbox
+php85 agent/bin/pili-agent lan --verbose      # the offline service for devices
+php85 agent/bin/pili-agent status             # "offline": pending / failed / venue jobs / last sync
+# In the app: Settings → venue agent address = http://127.0.0.1:8790, sign in once (registers the device).
+# Stop "php artisan serve" to simulate the outage; the app (production build) offers "Work offline".
+```
+
+The service worker only runs in a production build (`npm run build`), so test the outage against the built app, not `npm run dev`.
+
+Tests: `tests/Feature/OfflineSyncTest.php` (cloud replay, conflicts, guards), `tests/Agent/OfflineTest.php` (offline rules, LAN security, local printing, sync), `tests/js/offline.test.js` (device registration, offline screen, Sync issues).
+
 ## Billing, payments and financial controls
 
 Rules for bills, splits, payments, receipts, shifts, voids, reversals, amendments and day close: [BILLING.md](BILLING.md). Price rules, events and sponsors: [PRICING.md](PRICING.md). MTN MoMo and Pesapal: [PAYMENT_PROVIDERS.md](PAYMENT_PROVIDERS.md).

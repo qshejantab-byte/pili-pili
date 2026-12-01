@@ -4,6 +4,8 @@ import { useAuthStore } from './stores/auth';
 const routes = [
     { path: '/setup', name: 'setup', component: () => import('./views/SetupView.vue'), meta: { public: true } },
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    // Phase 7: served by the venue agent while the internet is down; no cloud session involved.
+    { path: '/offline', name: 'offline', component: () => import('./views/OfflineView.vue'), meta: { offline: true } },
     {
         path: '/',
         component: () => import('./layouts/AppLayout.vue'),
@@ -24,6 +26,7 @@ const routes = [
             { path: 'printers', name: 'printers', component: () => import('./views/PrintersView.vue'), meta: { permission: ['printers.manage'] } },
             { path: 'users', name: 'users', component: () => import('./views/UsersView.vue'), meta: { permission: ['users.manage'] } },
             { path: 'roles', name: 'roles', component: () => import('./views/RolesView.vue'), meta: { permission: ['roles.manage'] } },
+            { path: 'sync-issues', name: 'sync-issues', component: () => import('./views/SyncIssuesView.vue'), meta: { permission: ['dayclose.approve', 'audit.view'] } },
             { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { permission: ['audit.view'] } },
             { path: 'settings', name: 'settings', component: () => import('./views/SettingsView.vue'), meta: { permission: ['settings.manage'] } },
             { path: 'account', name: 'account', component: () => import('./views/AccountView.vue') },
@@ -37,6 +40,7 @@ export const router = createRouter({ history: createWebHistory(), routes });
 router.beforeEach((to) => {
     const auth = useAuthStore();
 
+    if (to.meta.offline) return true;
     if (auth.needsSetup) return to.name === 'setup' ? true : { name: 'setup' };
     if (to.name === 'setup') return { name: auth.isAuthenticated ? 'home' : 'login' };
     if (to.meta.public) return auth.isAuthenticated ? { name: 'home' } : true;
