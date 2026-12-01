@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 /**
@@ -61,6 +63,21 @@ class Payment extends Model
             }
         });
         static::deleting(fn () => throw new LogicException('Payments are never deleted.'));
+    }
+
+    /**
+     * Pending payments that still hold their amount: within their 15 minutes, or provider-managed (those stay
+     * pending until the provider's verified answer, however long that takes).
+     */
+    public function scopeReserving(Builder $query): void
+    {
+        $query->where('status', 'pending')->where(fn ($q) => $q->where('expires_at', '>', now())
+            ->orWhereIn('id', ProviderTransaction::query()->select('payment_id')));
+    }
+
+    public function providerTransaction(): HasOne
+    {
+        return $this->hasOne(ProviderTransaction::class);
     }
 
     public function bill(): BelongsTo

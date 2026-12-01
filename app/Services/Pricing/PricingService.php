@@ -139,7 +139,8 @@ final class PricingService
 
                 return [
                     'id' => $i->id, 'name' => $i->name, 'active' => $i->active, 'base_price' => $i->base_price, 'price' => $price,
-                    'sponsor_share' => $rule->sponsor_id ? max(0, $i->base_price - $price) : 0,
+                    // What the venue gives away per unit (the venue absorbs promotions; sponsors only lend their name).
+                    'absorbed' => max(0, $i->base_price - $price),
                     'warning' => match (true) {
                         $price === $i->base_price => 'no_change',
                         $price > $i->base_price => 'higher',

@@ -19,7 +19,7 @@ const responses = {
     '/printers': { data: [] },
     '/dashboard': {
         business_date: '2026-12-04', window: {}, previous_day_open: null,
-        sales: { net: 13200, orders: 1, paid: 13200, outstanding: 0, voided: 1500, discounts: 0, by_method: { cash: 9200, momo: 4000, card: 0 }, money_net: 13200, refunds_due: 0, sponsors_owed: 500, reconciled: true, closed: false },
+        sales: { net: 13200, orders: 1, paid: 13200, outstanding: 0, voided: 1500, discounts: 0, by_method: { cash: 9200, momo: 4000, card: 0 }, money_net: 13200, refunds_due: 0, promotions_absorbed: 500, reconciled: true, closed: false },
         by_hour: { 18: 9200, 19: 4000 }, tables: { free: 3, occupied: 2, billed: 1 }, open_orders: 3,
         shifts: [{ id: 1, user: 'Bob', opened_at: '2026-12-04T16:00:00+02:00', expected_cash: 29200 }],
         pending_payments: 2, printing: { printers: 3, down: 0, failed: 0, stuck: 0, agent_online: true }, active_rules: [{ id: 1, name: 'Happy hour' }],
@@ -52,7 +52,8 @@ describe('HomeView', () => {
         await flush();
         expect(wrapper.text()).toContain('13,200 RWF');
         expect(wrapper.text()).toContain('2 card/MoMo payments wait for confirmation');
-        expect(wrapper.text()).toContain('Sponsors owe 500 RWF');
+        expect(wrapper.text()).toContain('Promotions cost the venue 500 RWF today');
+        expect(wrapper.text()).toContain('nothing is owed by sponsors');
         expect(wrapper.text()).toContain('Happy hour');
         expect(wrapper.text()).toContain('Bob');
         expect(wrapper.text()).toContain('Confirm payments');

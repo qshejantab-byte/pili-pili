@@ -327,7 +327,7 @@ final class BillingService
 
     public function hasPendingPayments(Bill $bill): bool
     {
-        return $bill->payments()->where('status', 'pending')->where('expires_at', '>', now())->exists();
+        return $bill->payments()->reserving()->exists();
     }
 
     /**

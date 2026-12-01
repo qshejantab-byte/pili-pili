@@ -6,10 +6,10 @@ How PILI POS decides the price of an item, and the rules the code enforces. Plan
 
 | Table | What it holds |
 |---|---|
-| `sponsors` | A company that pays the difference on sponsored prices (name, contact, on/off). |
+| `sponsors` | A brand that *presents* an offer (name, contact, on/off). **Attribution only** — see *Accounting treatment*. |
 | `events` | A named period, for example a match night: `starts_at` ≤ t < `ends_at`, in venue wall-clock time (Africa/Kigali), plus an on/off switch. |
 | `price_rules` | One rule (see below), with `version` (raised on every edit), `created_by`, `updated_by`. |
-| `order_items` (new columns) | `price_rule_id`, `sponsor_id`, `sponsor_share` (what the sponsor owes per unit) and `pricing`, a frozen JSON copy of the rule as it was when the line was priced. |
+| `order_items` (new columns) | `price_rule_id`, `sponsor_id` (attribution), `sponsor_share` (always 0 since phase 4b; legacy values are documented, never used) and `pricing`, a frozen JSON copy of the rule as it was when the line was priced. |
 
 A **price rule** has these parts:
 
@@ -34,7 +34,7 @@ Database CHECK constraints enforce the shape: one target only; an event **or** a
 1. **Candidates.** Take the rules that are switched on, target the item or its category, and whose schedule covers *t*:
    - **event rule:** its event is switched on and `starts_at ≤ t < ends_at`;
    - **weekly rule:** a window that *opened* on a ticked weekday, within `valid_from … valid_until`, contains *t*. A window that runs past midnight belongs to the day it opened: Friday 22:00–02:00 still applies at Saturday 01:30, and still applies after a `valid_until` of that Friday;
-   - a rule whose sponsor is switched off does not apply, because nobody would pay the difference.
+   - a rule whose sponsor is switched off (the sponsorship ended) does not apply.
 2. **Most specific wins:**
    1. an event rule beats a weekly rule;
    2. then an item rule beats a category rule;
@@ -52,13 +52,13 @@ Database CHECK constraints enforce the shape: one target only; an event **or** a
 | `fixed` | `max(0, base − value)`, so never negative. |
 | `price` | `value` |
 
-The **sponsor share** per unit is `max(0, base − unit price)` when the rule has a sponsor, and 0 otherwise. The bill is then calculated from the line prices exactly as before: items − discount + service charge (calculated after the discount); tips go on top at payment.
+The bill is then calculated from the line prices exactly as before: items − discount + service charge (calculated after the discount); tips go on top at payment.
 
 **Worked example** (checked in the browser run and in `PricingTest`). A sponsored event rule sets Primus at 1 000 (menu 1 500); a weekly 20 % rule covers all beers.
 
 | Line | Price |
 |---|---|
-| 3 × Primus | event rule wins (event beats weekly): 3 × 1 000 = 3 000; the sponsor owes 3 × 500 = 1 500 |
+| 3 × Primus | event rule wins (event beats weekly): 3 × 1 000 = 3 000; the venue absorbs 3 × 500 = 1 500 |
 | 1 × Mützig | 1 800 − 20 % = 1 440 |
 | 1 × Goat brochette | no rule: 3 500 |
 
@@ -68,7 +68,7 @@ Subtotal 7 940 + service charge 10 % (794) = **8 734 RWF**.
 
 - **When a line is added:** the price is resolved and frozen on the line (`base_price`, `unit_price`, `price_rule_id`, `sponsor_id`, `sponsor_share`, `pricing`).
 - **Drafts keep that price**, the one shown on the waiter's screen when they tapped the item, even if the window closes before Send. Send never reprices. A retried add (same `client_uuid`) never creates a second line or a second price.
-- **Hand-set price** (`pricing.override`): it replaces the rule's price and the sponsor share becomes 0. The snapshot still records what the system offered, and setting the line back to that price restores the rule.
+- **Hand-set price** (`pricing.override`): it replaces the rule's price. The snapshot still records what the system offered, and setting the line back to that price restores the rule.
 - **Amendments:** an item added during an amendment is priced by the same resolver at the moment it is added.
 - **Editing, switching off or deleting a rule** never changes an existing line, bill or receipt. Bills copy prices from the lines, and receipts are frozen payloads.
 - **Deleting rules:** a rule that has priced an order line cannot be deleted (409 `rule_in_use`); switch it off instead.
@@ -77,13 +77,28 @@ Subtotal 7 940 + service charge 10 % (794) = **8 734 RWF**.
   - A line added at the same instant gets either the old or the new version, never a mix. Its `pricing.rule_version`, type and value prove which one.
   - The browser run fired 6 adds and 1 edit at the same moment from separate processes: each line matched one version exactly.
 
+## Accounting treatment (corrected in phase 4b)
+
+**The venue absorbs every promotional discount.** A sponsor never reimburses it.
+
+- The promotional price is the real selling price: sales, bills, payments and the day close count what the customer was charged.
+- The difference from the menu price is a **promotion cost** borne by the venue. It is shown, never counted as income, and never a receivable.
+- A sponsor is **attribution** ("presented with Bralirwa"). The name stays on the rule, the order line's snapshot and the reports.
+
+Example: menu 1 500, promotional price 1 000. The customer pays 1 000; the sponsor contributes 0; the venue absorbs 500.
+
+**History (phase 6 wrongly treated the discount as owed by the sponsor):**
+
+- Order lines and closed day snapshots are **never rewritten**.
+- The migration records one **documented correction** per affected business day in `accounting_corrections` (kind `sponsor_not_receivable`): the legacy amount, the number of lines, and whether the day was already closed.
+- The correction is shown next to the day close and in the promotions report.
+- The day-close reconciliation ignores legacy `sponsor_share` values, because they are not money.
+- The development database had no such data when the correction ran.
+
 ## Day close and reports
 
-- **Day close:**
-  - the report has a **sponsors** section, with what sponsors owe for the day's orders;
-  - a sixth reconciliation check confirms that every sent line still matches its price snapshot: unit price = snapshot price, and sponsor share = base − price (or 0 for a hand-set price);
-  - net sales are unchanged by sponsorship, because sales are what customers were charged.
-- **Sponsor report** (`GET /api/reports/sponsors?from=&to=`, screen *Sponsors*): sponsored units sold and not voided, grouped by sponsor, rule and item, counted on each order's business day.
+- **Day close:** a **promotions** section, with what price rules cost the venue that day, per rule (sponsor as attribution). A sixth reconciliation check confirms that every sent line still matches its frozen price.
+- **Promotions report** (`GET /api/reports/sponsors?from=&to=`, screen *Promotions*): units sold at a promotional price, sales, and the cost absorbed per rule and item, plus any documented corrections for the period. Counted on each order's business day; voided units excluded.
 
 ## Permissions and audit
 
@@ -92,7 +107,7 @@ Subtotal 7 940 + service charge 10 % (794) = **8 734 RWF**.
 | See, create, edit, switch on/off, delete price rules; preview | `prices.manage` |
 | Create, edit, delete events | `events.manage` (listing also with `prices.manage`) |
 | Create, edit, delete sponsors | `sponsors.manage` (listing also with `prices.manage`) |
-| Sponsor report | `reports.sponsors` |
+| Promotions report | `reports.sponsors` |
 | Type a price by hand on an order line | `pricing.override` (unchanged) |
 
 Every change is audited with its before and after values:
@@ -108,7 +123,7 @@ The rule screen shows the rule's own history. Denied requests are logged as `acc
 
 - **Rule list:** each rule's status (applying now, scheduled, upcoming, expired, off), target, schedule, effect, sponsor, how many lines it priced, and the next time it applies. A rule can be switched off from the list, after a confirmation that says existing orders keep their price.
 - **Rule editor:** guided steps (what, when, price), with a live **preview computed by the server** from the same code that prices orders. The preview shows:
-  - every affected item with its old and new price and the sponsor share;
+  - every affected item with its old and new price and what the venue absorbs per unit;
   - warnings for no change, a higher price or a free item;
   - the next periods the rule applies;
   - each overlapping rule, which rule wins and why.

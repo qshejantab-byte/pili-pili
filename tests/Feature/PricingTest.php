@@ -181,7 +181,8 @@ class PricingTest extends TestCase
 
         $orderId = $this->sentOrder(); // 2 Brochette, 3 Primus, 1 Cake at 17:30
         $line = OrderItem::where('order_id', $orderId)->where('item_name', 'Primus')->sole();
-        $this->assertSame([1_500, 1_000, $rule->id, $sponsor->id, 500], [$line->base_price, $line->unit_price, $line->price_rule_id, $line->sponsor_id, $line->sponsor_share]);
+        // The sponsor is attribution only: the venue absorbs the 500 discount, nothing is owed (phase 4b correction).
+        $this->assertSame([1_500, 1_000, $rule->id, $sponsor->id, 0], [$line->base_price, $line->unit_price, $line->price_rule_id, $line->sponsor_id, $line->sponsor_share]);
         $this->assertEquals(['rule_id' => $rule->id, 'rule_name' => 'Happy hour', 'rule_version' => 1, 'type' => 'price', 'value' => 1_000,
             'base_price' => 1_500, 'unit_price' => 1_000, 'event' => null, 'sponsor' => 'Brewery'], $line->pricing);
 
@@ -199,7 +200,7 @@ class PricingTest extends TestCase
         $this->primus->update(['base_price' => 1_800]);
 
         $line->refresh();
-        $this->assertSame([1_500, 1_000, 500, 'Happy hour', 1], [$line->base_price, $line->unit_price, $line->sponsor_share, $line->pricing['rule_name'], $line->pricing['rule_version']]);
+        $this->assertSame([1_500, 1_000, 0, 'Happy hour', 1], [$line->base_price, $line->unit_price, $line->sponsor_share, $line->pricing['rule_name'], $line->pricing['rule_version']]);
         $this->assertSame([12_000, 13_200, 'paid'], [Bill::find($bill['id'])->subtotal, Bill::find($bill['id'])->total, Bill::find($bill['id'])->status]);
         $this->assertEquals($receipt, Receipt::where('bill_id', $bill['id'])->sole()->payload, 'the receipt never changes');
         $this->assertSame('Happy hour', collect($receipt['lines'])->firstWhere('name', 'Primus')['price_label']);
@@ -225,7 +226,7 @@ class PricingTest extends TestCase
         $this->assertSame(3_500, $this->getJson("/api/orders/{$orderId}")->json('total'));
     }
 
-    public function test_a_hand_set_price_replaces_the_rule_and_the_sponsor_pays_nothing(): void
+    public function test_a_hand_set_price_replaces_the_rule_and_setting_it_back_restores_it(): void
     {
         $sponsor = Sponsor::create(['name' => 'Brewery']);
         $this->rule(['name' => 'Happy hour', 'item_id' => $this->primus->id, 'type' => 'price', 'value' => 1_000, 'sponsor_id' => $sponsor->id]);
@@ -241,7 +242,8 @@ class PricingTest extends TestCase
 
         $this->patchJson("/api/orders/{$orderId}/items/{$line->id}", ['unit_price' => 1_000])->assertOk();
         $line->refresh();
-        $this->assertSame([1_000, 500, null], [$line->unit_price, $line->sponsor_share, $line->price_overridden_by], 'back to the rule price restores the rule');
+        $this->assertSame([1_000, 0, null], [$line->unit_price, $line->sponsor_share, $line->price_overridden_by], 'back to the rule price restores the rule');
+        $this->assertSame('Happy hour', $line->priceLabel());
 
         // Without pricing.override, a client cannot choose a price.
         $this->actingAs($this->waiterUser)->addLine($this->openOrder($this->waiterUser, $this->t1), $this->primus, 1, ['unit_price' => 1])->assertForbidden();
@@ -252,7 +254,7 @@ class PricingTest extends TestCase
         $sponsor = Sponsor::create(['name' => 'Brewery']);
         $event = $this->event('2026-12-04 17:00', '2026-12-04 23:00');
         $this->rule(['name' => 'Match beer', 'category_id' => $this->beer()->id, 'event_id' => $event->id, 'days' => null, 'start_time' => null, 'end_time' => null,
-            'type' => 'percent', 'value' => 3_000, 'sponsor_id' => $sponsor->id]); // Primus 1 050, sponsor 450 each
+            'type' => 'percent', 'value' => 3_000, 'sponsor_id' => $sponsor->id]); // Primus 1 050; the venue absorbs 450 each
 
         $orderId = $this->sentOrder(); // 7 000 + 3 150 + 2 000 = 12 150
         $this->actingAs($this->supervisor)->voidLine($orderId, OrderItem::where('order_id', $orderId)->where('item_name', 'Primus')->sole()->id, 1)->assertCreated();
@@ -269,15 +271,18 @@ class PricingTest extends TestCase
         $report = $this->actingAs($this->supervisor)->getJson('/api/day-close')->assertOk()->json('report');
         $this->assertTrue($report['reconciliation']['ok'], json_encode($report['reconciliation']));
         $this->assertSame([12_150, 1_050, 1_110, 999, 10_989], [$report['sales']['gross'], $report['sales']['voided'], $report['sales']['discounts'], $report['sales']['service_charge'], $report['sales']['net']]);
-        $this->assertSame(900, $report['sponsors']['total'], '2 Primus left × 450');
-        $this->assertSame([2, 900], [$report['sponsors']['sponsors'][0]['units'], $report['sponsors']['sponsors'][0]['owed']]);
+        // Promotions cost the venue 2 Primus left × 450 = 900. Nothing is owed by the sponsor; sales are unchanged.
+        $this->assertArrayNotHasKey('sponsors', $report);
+        $this->assertSame([900, 2], [$report['promotions']['total_absorbed'], $report['promotions']['units']]);
+        $this->assertSame(['Match beer', 'Brewery', 2_100, 900], [$report['promotions']['rules'][0]['rule'], $report['promotions']['rules'][0]['sponsor'],
+            $report['promotions']['rules'][0]['sales'], $report['promotions']['rules'][0]['absorbed']]);
 
         $this->actingAs($this->pricer)->getJson('/api/reports/sponsors?from=2026-12-04&to=2026-12-04')->assertOk()
-            ->assertJsonPath('total', 900)->assertJsonPath('sponsors.0.name', 'Brewery')
-            ->assertJsonPath('sponsors.0.lines.0.rule', 'Match beer')->assertJsonPath('sponsors.0.lines.0.event', 'Match night');
+            ->assertJsonPath('total_absorbed', 900)->assertJsonPath('rules.0.sponsor', 'Brewery')
+            ->assertJsonPath('rules.0.rule', 'Match beer')->assertJsonPath('rules.0.event', 'Match night')->assertJsonMissingPath('total');
 
-        // A tampered price is caught by the day-close check.
-        DB::table('order_items')->where('item_name', 'Cake')->update(['sponsor_share' => 1, 'sponsor_id' => $sponsor->id]);
+        // A tampered price on a rule-priced line is caught by the day-close snapshot check.
+        DB::table('order_items')->where('item_name', 'Primus')->update(['unit_price' => 1]);
         $this->actingAs($this->supervisor)->getJson('/api/day-close')->assertJsonPath('report.reconciliation.ok', false);
     }
 
@@ -391,7 +396,7 @@ class PricingTest extends TestCase
         $this->assertSame('upcoming', $rule['status']);
         $this->deleteJson("/api/events/{$eventId}")->assertStatus(409);
 
-        // A switched-off sponsor stops its rules: nobody would pay the difference.
+        // A switched-off sponsor (the sponsorship ended) stops the offers presented with it.
         $this->patchJson("/api/sponsors/{$sponsorId}", ['active' => false])->assertOk();
         $this->assertSame(1_500, $this->priceOf($this->primus, '2026-12-05 21:00'));
 

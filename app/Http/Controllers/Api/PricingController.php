@@ -12,7 +12,7 @@ use App\Models\PriceRule;
 use App\Models\Sponsor;
 use App\Models\VenueEvent;
 use App\Services\Pricing\PricingService;
-use App\Services\Pricing\SponsorReport;
+use App\Services\Pricing\PromotionReport;
 use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -154,7 +154,8 @@ class PricingController extends Controller
 
     // ── Report ──
 
-    public function sponsorReport(Request $request, SponsorReport $report): JsonResponse
+    /** Promotions and what they cost the venue (sponsors as attribution only). Kept under reports.sponsors. */
+    public function sponsorReport(Request $request, PromotionReport $report): JsonResponse
     {
         $today = BusinessDay::today();
         $data = $request->validate([

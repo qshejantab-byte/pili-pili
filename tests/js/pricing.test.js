@@ -18,8 +18,10 @@ const { api } = vi.hoisted(() => {
         '/events': { data: [] },
         '/sponsors': { data: [{ id: 7, name: 'Brewery', contact: null, active: true }] },
         '/reports/sponsors': {
-            from: '2026-12-04', to: '2026-12-04', total: 900,
-            sponsors: [{ id: 7, name: 'Brewery', units: 2, owed: 900, lines: [{ rule_id: 1, rule: 'Match beer', event: 'Match night', item: 'Primus', units: 2, orders: 1, base_price: 1500, unit_price: 1050, share: 450, owed: 900 }] }],
+            from: '2026-12-04', to: '2026-12-04', total_absorbed: 900, units: 2,
+            rules: [{ rule_id: 1, rule: 'Match beer', event: 'Match night', sponsor: 'Brewery', units: 2, sales: 2100, absorbed: 900,
+                lines: [{ rule_id: 1, rule: 'Match beer', event: 'Match night', sponsor: 'Brewery', item: 'Primus', units: 2, orders: 1, base_price: 1500, unit_price: 1050, sales: 2100, absorbed: 900 }] }],
+            corrections: [{ kind: 'sponsor_not_receivable', business_date: '2026-12-04', summary: 'x', details: { legacy_sponsor_total: 1500, lines: 1 } }],
         },
     };
     const api = {
@@ -112,15 +114,18 @@ describe('PricingView', () => {
     });
 });
 
-describe('SponsorReportView', () => {
-    it('shows what each sponsor owes, line by line', async () => {
+describe('SponsorReportView (promotions)', () => {
+    it('shows what promotions cost the venue, sponsors as attribution, and documented corrections', async () => {
         const wrapper = mountAs(SponsorReportView, ['reports.sponsors'], { locale: 'fr' });
         await settle();
         expect(wrapper.text()).toContain('Brewery');
         expect(wrapper.text()).toMatch(/900\s?RWF/);
         expect(wrapper.text()).toContain('Match beer');
         expect(wrapper.text()).toContain('Match night');
-        expect(wrapper.text()).toContain('Total dû');
+        expect(wrapper.text()).toContain("Absorbé par l'établissement");
+        expect(wrapper.text()).toContain('Présenté avec Brewery');
+        expect(wrapper.text()).toContain("n'a jamais été due");
+        expect(wrapper.text()).not.toContain('Total dû');
         wrapper.unmount();
     });
 });

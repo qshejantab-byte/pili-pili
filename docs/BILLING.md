@@ -1,4 +1,4 @@
-# Billing, payments, receipts, shifts and financial controls (phases 4 and 5)
+# Billing, payments, receipts, shifts and financial controls (phases 4, 4b and 5)
 
 How money flows through PILI POS, and the rules the code enforces. Plan references: `POS_REBUILD_PLAN.md` §5 steps 5, 6 and 8, and §5.2.
 
@@ -201,7 +201,7 @@ An open amendment blocks the day close.
   - `net = received − reversed`;
   - `refunds_due` = MoMo/card reversals not yet marked refunded.
 - **Cash drawers:** every shift that took or gave back cash that day, with expected, counted and difference.
-- **Sponsors** (phase 6): what each sponsor owes for the day's sponsored units (base price − price charged, voided units excluded).
+- **Promotions** (phase 6, corrected in 4b): what price rules cost the venue (menu price − price charged). Not income, not owed by sponsors.
 - **Voids:** count, value back to stock, value wasted. Plus *corrections today*: voids, payments and reversals made today on earlier days' orders, so they are visible without being counted twice in sales.
 
 **Reconciliation** — independent checks; any failure blocks the close:
@@ -234,3 +234,39 @@ An open amendment blocks the day close.
 A closed day's figures never change: the screen shows the snapshot. Later corrections (a void or reversal on an old order) land on **today's** report under *corrections today*.
 
 **Correction after close:** add a note (`day_close_addenda`, `dayclose.approve`). It is shown with the closed day, while the snapshot itself is never edited.
+
+---
+
+# Phase 4b: automatic MoMo and card payments
+
+MTN MoMo and Pesapal plug into the existing flow: `PaymentService` stays the only code that changes a payment or a bill. Full detail is in [PAYMENT_PROVIDERS.md](PAYMENT_PROVIDERS.md).
+
+- **When a provider is configured:**
+  - a MoMo or card payment is **provider-managed**. It stays pending until a **verified** status query matches the reference, the exact amount and the currency; then it is confirmed with `confirmation_source = provider` and no person in `confirmed_by`;
+  - it does not expire on the 15-minute timer;
+  - nobody can confirm or fail it by hand.
+- **When it is not configured:** the phase 4 manual confirmation stays.
+- **Callbacks, IPNs, the customer's return and the cashier's *Check now*** only trigger a status query. A scheduled job (`payments:reconcile`) polls whatever is unsettled.
+- **Applying an answer:** it happens under row locks; duplicates are no-ops; settled states never flip. Anything that does not fit opens a **reconciliation incident** with its evidence.
+
+**Reversal vs refund:**
+
+- A reversal is the internal accounting fact, and is never undone.
+- A refund is the money reaching the customer:
+  - `refund_due` → `refund_requested` (accepted by the provider, **not refunded**) → `refunded` (provider status or staff record), or `refund_failed`;
+  - cash is `cash_returned` at once;
+  - Pesapal refunds follow Pesapal's rules (one request per payment; mobile money in full only); MTN refunds stay manual;
+  - the day close counts every refund not yet `refunded` as still owed.
+
+**Permissions** (no new keys):
+
+| Action | Permission |
+|---|---|
+| Start a provider payment | `payments.take` |
+| *Check now* | `payments.take` or `payments.confirm` |
+| Cancel | the cashier who started it, or `payments.confirm` (the provider is asked first) |
+| See *Electronic payments* | `payments.confirm` or `payments.reverse` |
+| Provider refund, manual refund record | `payments.reverse` |
+| Resolve an incident | `payments.confirm` |
+
+**Audit actions:** `payment.provider_requested`, `payment.provider_refused`, `payment.provider_unreachable`, `payment.provider_verified`, `payment.confirmed` (source provider), `payment.failed`, `payment.refund_requested`, `payment.refund_failed`, `payment.refunded`, `payment.incident_opened`, `payment.incident_resolved`.

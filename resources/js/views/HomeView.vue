@@ -153,8 +153,8 @@ const quick = computed(() => [
                                     <dd class="num mt-1 font-semibold">{{ money(m.value) }}</dd>
                                 </div>
                             </dl>
-                            <p v-if="data.sales.sponsors_owed" class="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-600">
-                                {{ t('dashboard.sponsorsOwe', { amount: money(data.sales.sponsors_owed) }) }}
+                            <p v-if="data.sales.promotions_absorbed" class="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-600">
+                                {{ t('dashboard.sponsorsOwe', { amount: money(data.sales.promotions_absorbed) }) }}
                             </p>
                         </div>
                     </div>

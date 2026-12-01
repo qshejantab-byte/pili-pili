@@ -21,6 +21,7 @@ const report = ref(null);
 const close = ref(null);
 const history = ref([]);
 const corrections = ref(null);
+const accountingCorrections = ref([]);
 const showCorrections = ref(false);
 const closing = ref(null); // { note }
 const carrying = ref(null); // { ids: Set, reason }
@@ -38,6 +39,7 @@ async function load(d = null) {
     const res = await api.get(`/day-close${d ? `?date=${d}` : ''}`);
     report.value = res.report;
     close.value = res.close;
+    accountingCorrections.value = res.corrections ?? [];
     today.value = res.today;
     date.value = res.report.business_date;
     if (auth.can('reports.dayclose', 'dayclose.approve')) history.value = (await api.get('/day-closes')).data;
@@ -123,6 +125,15 @@ async function addNote() {
                         <input id="dcnote" v-model.trim="noteText" class="field" maxlength="500" :placeholder="t('dayClose.notePlaceholder')">
                         <button type="submit" class="btn-secondary shrink-0" :disabled="busy || !noteText">{{ t('dayClose.addNote') }}</button>
                     </form>
+                </div>
+            </div>
+
+            <!-- Documented corrections (figures are kept as recorded; this explains them) -->
+            <div v-if="accountingCorrections.length" class="alert-info" role="note">
+                <StickyNote class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                <div>
+                    <p class="font-semibold">{{ t('dayClose.corrections') }}</p>
+                    <p v-for="c in accountingCorrections" :key="c.kind" class="mt-1 text-sm">{{ t('promotions.correctionLegacy', { date: c.business_date, amount: money(c.details.legacy_sponsor_total) }) }}</p>
                 </div>
             </div>
 
@@ -229,13 +240,14 @@ async function addNote() {
                     </div>
                 </div>
 
-                <!-- Sponsors -->
+                <!-- Promotions: what price rules cost the venue (never income, never owed by sponsors) -->
                 <div class="panel">
-                    <div class="panel-head"><h2 class="section-title flex items-center gap-2"><Handshake class="size-4 text-stone-500" aria-hidden="true" />{{ t('dayClose.sponsors') }}</h2><span class="num font-semibold">{{ money(report.sponsors?.total ?? 0) }}</span></div>
-                    <p v-if="!report.sponsors?.sponsors.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dayClose.noSponsors') }}</p>
+                    <div class="panel-head"><h2 class="section-title flex items-center gap-2"><Handshake class="size-4 text-stone-500" aria-hidden="true" />{{ t('dayClose.sponsors') }}</h2><span class="num font-semibold">{{ money(report.promotions?.total_absorbed ?? 0) }}</span></div>
+                    <p v-if="!report.promotions?.rules.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dayClose.noSponsors') }}</p>
                     <ul v-else class="divide-y divide-stone-100">
-                        <li v-for="s in report.sponsors.sponsors" :key="s.id" class="flex justify-between gap-3 px-4 py-3 text-sm sm:px-5">
-                            <span><span class="font-medium">{{ s.name }}</span> <span class="text-stone-500">· {{ t('sponsorReport.units', s.units) }}</span></span><span class="num font-semibold">{{ money(s.owed) }}</span>
+                        <li v-for="r in report.promotions.rules" :key="r.rule_id" class="flex justify-between gap-3 px-4 py-3 text-sm sm:px-5">
+                            <span><span class="font-medium">{{ r.rule }}</span><span v-if="r.sponsor" class="text-stone-500"> · {{ t('dayClose.presentedWith', { sponsor: r.sponsor }) }}</span> <span class="text-stone-500">· {{ t('promotions.unitsN', r.units) }}</span></span>
+                            <span class="num font-semibold">{{ money(r.absorbed) }}</span>
                         </li>
                     </ul>
                 </div>

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DayCloseController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DiningTableController;
+use App\Http\Controllers\Api\ElectronicPaymentController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\TableAssignmentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VoidReasonController;
+use App\Http\Controllers\ProviderWebhookController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -38,6 +40,11 @@ Route::post('/setup', [SetupController::class, 'store'])->middleware('throttle:s
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:pin-login');
 
 Route::get('/venue/logo', [SettingsController::class, 'logo']);
+
+// ── Payment providers (phase 4b): public, unauthenticated, verified by querying the provider ──
+Route::match(['put', 'post'], '/providers/mtn-momo/callback/{reference}/{signature}', [ProviderWebhookController::class, 'mtnCallback'])
+    ->where(['reference' => '[0-9a-fA-F-]{36}', 'signature' => '[0-9a-f]{32}'])->middleware('throttle:120,1');
+Route::match(['get', 'post'], '/providers/pesapal/ipn', [ProviderWebhookController::class, 'pesapalIpn'])->middleware('throttle:120,1');
 
 // ── Local Agent (phase 3): bearer token of a print service, never a staff session ──
 Route::prefix('agent')->middleware(['auth:sanctum', 'agent', 'throttle:agent'])->group(function () {
@@ -207,6 +214,10 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::post('/payments/{payment}/confirm', [PaymentController::class, 'confirm'])->middleware('permission:payments.confirm');
     Route::post('/payments/{payment}/fail', [PaymentController::class, 'fail'])->middleware('permission:payments.confirm');
     Route::post('/payments/{payment}/cancel', [PaymentController::class, 'cancel'])->middleware('permission:payments.take|payments.confirm');
+    Route::post('/payments/{payment}/check', [ElectronicPaymentController::class, 'check'])->middleware('permission:payments.take|payments.confirm');
+    Route::get('/payments/electronic', [ElectronicPaymentController::class, 'index'])->middleware('permission:payments.confirm|payments.reverse');
+    Route::post('/reversals/{reversal}/provider-refund', [ElectronicPaymentController::class, 'refund'])->middleware('permission:payments.reverse');
+    Route::post('/incidents/{incident}/resolve', [ElectronicPaymentController::class, 'resolve'])->middleware('permission:payments.confirm');
 
     // ── Financial controls (phase 5): voids, reversals, amendments, day close ──
     Route::post('/orders/{order}/items/{line}/void', [CorrectionController::class, 'voidSent'])->middleware('permission:orders.void_sent');

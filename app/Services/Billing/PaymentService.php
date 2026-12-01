@@ -8,12 +8,15 @@ use App\Models\Order;
 use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Models\PaymentReversal;
+use App\Models\ProviderRefund;
+use App\Models\ProviderTransaction;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\AccessGuard;
 use App\Services\AuditLogger;
 use App\Support\BusinessDay;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,6 +32,9 @@ use Illuminate\Validation\ValidationException;
  * - A bill can never be paid more than its total: amount ≤ total − confirmed − pending.
  * - The person recording a payment needs an open shift (plan §5 step 6).
  * - Locks: order, then bill, then payment. Every create carries a client UUID (a retried request records once).
+ * - Phase 4b: a MoMo/card payment sent to MTN MoMo or Pesapal is "provider-managed". Only a verified provider
+ *   answer confirms or fails it (confirm(..., source: 'provider') from ProviderVerifier); nobody can confirm it
+ *   by hand, and it does not expire on a timer while the provider may still collect the money.
  */
 final class PaymentService
 {
@@ -42,7 +48,7 @@ final class PaymentService
      * @param  array{method: string, amount: int, tip?: int, tendered?: ?int, payer_phone?: ?string, provider_reference?: ?string, client_uuid: string, printer_id?: ?int}  $data
      * @return array{0: Payment, 1: bool} the payment and whether it was recorded now (false = replayed request)
      */
-    public function record(User $actor, Bill $bill, array $data): array
+    public function record(User $actor, Bill $bill, array $data, ?Closure $onCreated = null): array
     {
         if ($existing = $this->replayed($bill, $data['client_uuid'])) {
             return [$existing, false];
@@ -58,7 +64,7 @@ final class PaymentService
         }
 
         try {
-            $payment = DB::transaction(function () use ($actor, $bill, $data, $shift, $tip) {
+            $payment = DB::transaction(function () use ($actor, $bill, $data, $shift, $tip, $onCreated) {
                 [$order, $bill] = $this->lockOpenBill($bill);
                 $available = $this->available($bill);
                 $amount = $data['amount'];
@@ -97,6 +103,8 @@ final class PaymentService
 
                 if ($cash) {
                     $this->applyConfirmed($actor, $order, $bill, $payment, $data['printer_id'] ?? null);
+                } elseif ($onCreated) {
+                    $onCreated($payment); // e.g. the provider transaction, in the same database transaction
                 }
 
                 return $payment;
@@ -115,11 +123,18 @@ final class PaymentService
     }
 
     /**
-     * Marks a MoMo/card payment as received. Manual today (payments.confirm, after checking the merchant
-     * account or card terminal); phase 4b calls this with source "provider" from the verified webhook.
+     * Marks a MoMo/card payment as received.
+     * - source "manual": someone with payments.confirm checked the merchant account or card terminal. Not allowed
+     *   for provider-managed payments.
+     * - source "provider": ProviderVerifier, after the provider's status API confirmed the transaction with a
+     *   matching reference, amount and currency. No person confirms it ($actor null); the receipt is queued in the
+     *   name of the cashier who started the payment.
      */
-    public function confirm(User $actor, Payment $payment, string $reference, string $source = 'manual'): Payment
+    public function confirm(?User $actor, Payment $payment, string $reference, string $source = 'manual'): Payment
     {
+        if ($source !== 'provider' && ($actor === null || $this->isProviderManaged($payment))) {
+            throw PosConflict::because('provider_managed');
+        }
         $reference = $this->cleanReference($reference) ?? throw ValidationException::withMessages(['provider_reference' => __('validation.required', ['attribute' => 'reference'])]);
 
         try {
@@ -142,11 +157,11 @@ final class PaymentService
                 $before = $payment->only(['status', 'provider_reference']);
                 $payment->forceFill([
                     'status' => 'confirmed', 'provider_reference' => $reference, 'confirmation_source' => $source,
-                    'confirmed_by' => $actor->id, 'confirmed_at' => now(), 'business_date' => BusinessDay::today(),
+                    'confirmed_by' => $actor?->id, 'confirmed_at' => now(), 'business_date' => BusinessDay::today(),
                 ])->save();
-                $this->audit->record('payment.confirmed', $payment, $before, $payment->only(['status', 'provider_reference', 'confirmation_source']), ['bill' => $bill->label()]);
+                $this->audit->record('payment.confirmed', $payment, $before, $payment->only(['status', 'provider_reference', 'confirmation_source']), ['bill' => $bill->label()], $actor);
 
-                $this->applyConfirmed($actor, $order, $bill, $payment, null);
+                $this->applyConfirmed($actor ?? $payment->recorder()->firstOrFail(), $order, $bill, $payment, null);
 
                 return $payment;
             });
@@ -155,13 +170,23 @@ final class PaymentService
         }
     }
 
-    /** The money did not arrive (declined, wrong number…). Frees the reserved amount. */
-    public function fail(User $actor, Payment $payment, string $reason): Payment
+    /**
+     * The money did not arrive (declined, wrong number…). Frees the reserved amount. By hand only for payments
+     * that are not provider-managed; ProviderVerifier fails provider-managed ones from the provider's answer.
+     */
+    public function fail(?User $actor, Payment $payment, string $reason, string $source = 'manual'): Payment
     {
+        if ($source !== 'provider' && ($actor === null || $this->isProviderManaged($payment))) {
+            throw PosConflict::because('provider_managed');
+        }
+
         return $this->finish($actor, $payment, 'failed', $reason);
     }
 
-    /** Called off by the cashier who started it, or by someone with payments.confirm. */
+    /**
+     * Called off by the cashier who started it, or by someone with payments.confirm. For provider-managed
+     * payments, ElectronicPayments checks the provider first: a payment that already went through is never cancelled.
+     */
     public function cancel(User $actor, Payment $payment): Payment
     {
         if ($payment->recorded_by !== $actor->id) {
@@ -171,10 +196,14 @@ final class PaymentService
         return $this->finish($actor, $payment, 'cancelled', null);
     }
 
-    /** Expires pending payments older than PENDING_MINUTES on a locked bill. */
+    /**
+     * Expires pending payments older than PENDING_MINUTES on a locked bill. Provider-managed payments are left
+     * pending: the provider may still collect the money, so only its verified answer closes them.
+     */
     public function expireStale(Bill $bill): void
     {
-        $stale = $bill->payments()->where('status', 'pending')->where('expires_at', '<', now())->lockForUpdate()->get();
+        $stale = $bill->payments()->where('status', 'pending')->where('expires_at', '<', now())
+            ->whereNotIn('id', ProviderTransaction::query()->select('payment_id'))->lockForUpdate()->get();
         foreach ($stale as $payment) {
             $payment->forceFill(['status' => 'expired'])->save();
             $this->audit->record('payment.expired', $payment, ['status' => 'pending'], ['status' => 'expired']);
@@ -272,34 +301,49 @@ final class PaymentService
         }
     }
 
-    /** Records that a MoMo/card refund was actually made through the provider (by hand now; phase 4b: 'provider'). */
-    public function markRefunded(User $actor, PaymentReversal $reversal, string $reference, string $source = 'manual'): PaymentReversal
+    /**
+     * Records that a MoMo/card refund really reached the customer.
+     * - source "manual": staff made or checked it in the provider's portal and enter its reference. Allowed while
+     *   the refund is due, requested from the provider, or failed there.
+     * - source "provider": ProviderRefunds, once the provider's own status shows the money went back.
+     */
+    public function markRefunded(?User $actor, PaymentReversal $reversal, string $reference, string $source = 'manual'): PaymentReversal
     {
         return DB::transaction(function () use ($actor, $reversal, $reference, $source) {
             $reversal = PaymentReversal::query()->lockForUpdate()->findOrFail($reversal->id);
-            if ($reversal->refund_status !== 'refund_due') {
+            if (! in_array($reversal->refund_status, PaymentReversal::REFUND_OPEN, true)) {
                 throw PosConflict::because('refund_not_due');
             }
+            $before = $reversal->refund_status;
             $reversal->forceFill([
                 'refund_status' => 'refunded', 'refund_reference' => mb_strtoupper(trim($reference)), 'refund_source' => $source,
-                'refunded_by' => $actor->id, 'refunded_at' => now(),
+                'refunded_by' => $actor?->id, 'refunded_at' => now(),
             ])->save();
-            $this->audit->record('payment.refunded', $reversal, ['refund_status' => 'refund_due'], $reversal->only(['refund_status', 'refund_reference', 'refund_source']));
+            $request = ProviderRefund::query()->where('payment_reversal_id', $reversal->id)->lockForUpdate()->first();
+            if ($request?->state === 'requested') {
+                $request->forceFill(['state' => 'completed', 'completed_at' => now(), 'provider_message' => $source === 'manual' ? 'Recorded by staff' : $request->provider_message])->save();
+            }
+            $this->audit->record('payment.refunded', $reversal, ['refund_status' => $before], $reversal->only(['refund_status', 'refund_reference', 'refund_source']), null, $actor);
 
             return $reversal;
         });
     }
 
-    private function finish(User $actor, Payment $payment, string $status, ?string $reason): Payment
+    public function isProviderManaged(Payment $payment): bool
     {
-        return DB::transaction(function () use ($payment, $status, $reason) {
+        return ProviderTransaction::where('payment_id', $payment->id)->exists();
+    }
+
+    private function finish(?User $actor, Payment $payment, string $status, ?string $reason): Payment
+    {
+        return DB::transaction(function () use ($actor, $payment, $status, $reason) {
             [, $bill, $payment] = $this->lockPayment($payment);
             if (! in_array($payment->status, ['pending', 'expired'], true)) {
                 throw PosConflict::because('payment_not_pending');
             }
             $before = $payment->status;
             $payment->forceFill(['status' => $status, 'failure_reason' => $reason])->save();
-            $this->audit->record("payment.{$status}", $payment, ['status' => $before], ['status' => $status, 'reason' => $reason], ['bill' => $bill->label()]);
+            $this->audit->record("payment.{$status}", $payment, ['status' => $before], ['status' => $status, 'reason' => $reason], ['bill' => $bill->label()], $actor);
 
             return $payment;
         });

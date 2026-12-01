@@ -27,7 +27,7 @@ const groups = computed(() => [
             { name: 'home', label: t('nav.home'), icon: House },
             { name: 'service', label: t('nav.service'), icon: LayoutGrid, perm: ['tables.view_all', 'tables.view_assigned'], also: ['order', 'bill'] },
             { name: 'shift', label: t('nav.shift'), icon: Wallet, perm: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] },
-            { name: 'pending-payments', label: t('nav.pendingPayments'), icon: BadgeCheck, perm: ['payments.confirm'] },
+            { name: 'pending-payments', label: t('nav.electronic'), icon: BadgeCheck, perm: ['payments.confirm', 'payments.reverse'] },
         ],
     },
     {

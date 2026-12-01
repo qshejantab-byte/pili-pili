@@ -16,7 +16,7 @@ use App\Models\PaymentReversal;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\AuditLogger;
-use App\Services\Pricing\SponsorReport;
+use App\Services\Pricing\PromotionReport;
 use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -43,7 +43,7 @@ final class DayCloseService
         private readonly BillingService $billing,
         private readonly ShiftService $shifts,
         private readonly AuditLogger $audit,
-        private readonly SponsorReport $sponsors,
+        private readonly PromotionReport $promotions,
     ) {}
 
     /** The day to close: the oldest business day with activity that is not closed yet. */
@@ -105,7 +105,7 @@ final class DayCloseService
         $unresolved = Order::query()->where('business_date', '<=', $date)->whereIn('status', Order::UNRESOLVED_STATUSES)
             ->with(['table:id,name', 'waiter:id,name'])->orderBy('business_date')->orderBy('number')->get()
             ->map(fn (Order $o) => $this->presentUnresolved($o, in_array($o->id, $carried, true)));
-        $pending = Payment::query()->where('status', 'pending')->where('expires_at', '>', now())
+        $pending = Payment::query()->reserving()
             ->whereHas('order', fn ($q) => $q->where('business_date', '<=', $date))->count();
         $earlierOpenDay = $this->earlierUnclosedDay($date);
 
@@ -143,7 +143,10 @@ final class DayCloseService
             'money' => [
                 'by_method' => $byMethod, 'received' => $received, 'tips' => (int) $payments->sum('tip'),
                 'reversed' => $reversed, 'net' => $received - $reversed,
-                'refunds_due' => (int) $reversals->where('refund_status', 'refund_due')->sum('amount'),
+                // Still owed to customers: not sent yet, requested from the provider (not refunded until it
+                // confirms), or refused by it. Only "refunded" and cash handed back are settled.
+                'refunds_due' => (int) $reversals->whereIn('refund_status', PaymentReversal::REFUND_OPEN)->sum('amount'),
+                'refunds_requested' => (int) $reversals->where('refund_status', 'refund_requested')->sum('amount'),
             ],
             'cash' => [
                 'shifts' => $shifts->values(),
@@ -162,7 +165,8 @@ final class DayCloseService
                 'reversals_on_earlier_orders' => (int) $reversals->whereNotIn('order_id', $orderIds)->sum('amount'),
                 'payments_on_earlier_orders' => (int) $payments->whereNotIn('order_id', $orderIds)->sum('amount'),
             ],
-            'sponsors' => $this->sponsors->between($date, $date),
+            // Cost of promotions to the venue (absorbed discounts). Not income, not a receivable.
+            'promotions' => $this->promotions->between($date, $date),
             'unresolved' => $unresolved->values(),
             'pending_payments' => $pending,
             'earlier_open_day' => $earlierOpenDay,
@@ -226,22 +230,21 @@ final class DayCloseService
     }
 
     /** @param list<int> $orderIds */
-    /** A rule-priced line charges what its snapshot says; the sponsor share is base − price, or 0 for a hand-set price. */
+    /**
+     * A rule-priced line charges what its frozen snapshot says (unless the price was set by hand). sponsor_share
+     * is not money: lines priced before phase 4b may carry a legacy value, which the documented correction lists.
+     */
     private function pricingConsistent(OrderItem $line): bool
     {
         if ($line->price_rule_id === null) {
-            return $line->sponsor_share === 0 && $line->sponsor_id === null;
+            return $line->sponsor_id === null;
         }
         $snap = $line->pricing ?? [];
         if (($snap['rule_id'] ?? null) !== $line->price_rule_id || ($snap['base_price'] ?? null) !== $line->base_price) {
             return false;
         }
-        if ($line->price_overridden_by !== null) {
-            return $line->sponsor_share === 0;
-        }
-        $expectedShare = $line->sponsor_id !== null ? max(0, $line->base_price - $line->unit_price) : 0;
 
-        return ($snap['unit_price'] ?? null) === $line->unit_price && $line->sponsor_share === $expectedShare;
+        return $line->price_overridden_by !== null || ($snap['unit_price'] ?? null) === $line->unit_price;
     }
 
     public function carryOver(User $actor, string $date, array $orderIds, string $reason): Collection

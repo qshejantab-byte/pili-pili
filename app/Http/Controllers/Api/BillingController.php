@@ -20,6 +20,9 @@ use App\Services\Billing\BillTicketBuilder;
 use App\Services\Billing\PaymentService;
 use App\Services\Billing\ShiftService;
 use App\Services\Orders\TableAccess;
+use App\Services\Payments\PaymentView;
+use App\Services\Payments\ProviderRefunds;
+use App\Services\Payments\Providers\ProviderRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -167,7 +170,8 @@ class BillingController extends Controller
     {
         $user = $request->user();
         $order->load(['table:id,name,area', 'waiter:id,name']);
-        $bills = Bill::query()->where('order_id', $order->id)->with(['lines.orderItem:id,pricing,price_overridden_by', 'receipt:id,bill_id', 'payments.recorder:id,name'])->orderBy('id')->get();
+        $bills = Bill::query()->where('order_id', $order->id)->with(['lines.orderItem:id,pricing,price_overridden_by', 'receipt:id,bill_id', 'payments.recorder:id,name', 'payments.providerTransaction'])->orderBy('id')->get();
+        $refunds = app(ProviderRefunds::class);
         $sent = $order->lines()->where('status', 'sent')->orderBy('id')->get();
         $active = $bills->whereIn('status', ['open', 'paid']);
         $settings = Setting::current();
@@ -188,8 +192,8 @@ class BillingController extends Controller
                 'id' => $l->id, 'item_name' => $l->item_name, 'qty' => $l->qty, 'voided_qty' => $l->voided_qty,
                 'active_qty' => $l->activeQty(), 'unit_price' => $l->unit_price,
             ])->values(),
-            'bills' => $bills->map(function (Bill $b) use ($printCounts, $bills, $reversals) {
-                $pending = (int) $b->payments->where('status', 'pending')->where('expires_at', '>', now())->sum('amount');
+            'bills' => $bills->map(function (Bill $b) use ($printCounts, $bills, $reversals, $refunds) {
+                $pending = (int) $b->payments->filter(fn (Payment $p) => PaymentView::reserves($p))->sum('amount');
                 $netPaid = $b->netPaid();
                 $lineage = $bills->where('number', $b->number)->where('version', '<=', $b->version);
 
@@ -215,13 +219,13 @@ class BillingController extends Controller
                     'reversals' => $reversals->whereIn('bill_id', $lineage->modelKeys())->map(fn (PaymentReversal $r) => [
                         'id' => $r->id, 'payment_id' => $r->payment_id, 'method' => $r->method, 'amount' => $r->amount, 'reason' => $r->reason,
                         'refund_status' => $r->refund_status, 'refund_reference' => $r->refund_reference, 'by' => $r->reverser->name,
-                        'created_at' => $r->created_at->toIso8601String(),
+                        'created_at' => $r->created_at->toIso8601String(), ...PaymentView::refund($r, $refunds),
                     ])->values(),
                     'bill_prints' => (int) ($printCounts->first(fn ($c) => $c->bill_id === $b->id && $c->kind === 'bill')->n ?? 0),
                     'receipt_prints' => (int) ($printCounts->first(fn ($c) => $c->bill_id === $b->id && $c->kind === 'receipt')->n ?? 0),
                     'payments' => $b->payments->sortBy('id')->map(fn (Payment $p) => [
                         'id' => $p->id, 'method' => $p->method,
-                        'status' => $p->status === 'pending' && $p->expires_at?->isPast() ? 'expired' : $p->status,
+                        'status' => PaymentView::status($p), 'provider' => PaymentView::provider($p),
                         'amount' => $p->amount, 'tip' => $p->tip, 'tendered' => $p->tendered, 'change' => $p->change_given,
                         'payer_phone' => $p->payer_phone, 'provider_reference' => $p->provider_reference, 'reversed_total' => $p->reversed_total,
                         'recorded_by' => $p->recorder->only(['id', 'name']), 'created_at' => $p->created_at->toIso8601String(),
@@ -243,6 +247,8 @@ class BillingController extends Controller
             'void_reasons' => VoidReason::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'cashier_printers' => Printer::query()->where('is_cashier', true)->where('active', true)->orderBy('name')->get(['id', 'name']),
             'shift' => $shift ? ['id' => $shift->id, 'opened_at' => $shift->opened_at->toIso8601String()] : null,
+            // Which electronic methods go through a provider right now (otherwise: confirmed by hand, as before).
+            'automatic' => app(ProviderRegistry::class)->automatic(),
         ];
     }
 }

@@ -63,10 +63,14 @@ Agent tests: `php85 vendor/bin/phpunit --testsuite Agent`. `tests/Feature/Printi
 
 ## Billing, payments and financial controls
 
-Rules for bills, splits, payments, receipts, shifts, voids, reversals, amendments and day close: [BILLING.md](BILLING.md). Price rules, events and sponsors: [PRICING.md](PRICING.md).
+Rules for bills, splits, payments, receipts, shifts, voids, reversals, amendments and day close: [BILLING.md](BILLING.md). Price rules, events and sponsors: [PRICING.md](PRICING.md). MTN MoMo and Pesapal: [PAYMENT_PROVIDERS.md](PAYMENT_PROVIDERS.md).
 
 The app runs on `APP_TIMEZONE=Africa/Kigali` (set in `.env.example` and `phpunit.xml`). Use `App\Support\BusinessDay` for anything date-based, never `today()`. A business day starts at `settings.day_starts_hour` (default 05:00) and moves to the next day once closed.
 
 ## Interface
 
 Design tokens, components and layout conventions: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). Use the shared utilities (`btn-*`, `panel`, `badge-*`, `alert-*`, `field`) and components (`BaseModal`, `PageHeader`, `confirmAction()`, `toast()`), not one-off styles. Never call `window.confirm`. Check new screens for horizontal overflow at 1440, 1024, 768, 430 and 390 px, in English and French.
+
+## Scheduler
+
+Electronic payments are reconciled by `php artisan payments:reconcile` every minute. In production, run the Laravel scheduler (`* * * * * php artisan schedule:run`). Tests never call a provider: they use `Http::fake()` with `Http::preventStrayRequests()`, and a production endpoint is refused unless `APP_ENV=production` and `PAYMENTS_ALLOW_LIVE=true`.

@@ -535,7 +535,7 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
                                             <span :class="!i.active && 'text-stone-400'">{{ i.name }}</span>
                                             <span class="num whitespace-nowrap"><span class="text-stone-400 line-through">{{ money(i.base_price) }}</span> <span class="font-semibold">{{ money(i.price) }}</span></span>
                                         </div>
-                                        <p v-if="i.sponsor_share" class="num text-xs text-brand-700">{{ t('pricing.sponsorPays', { amount: money(i.sponsor_share) }) }}</p>
+                                        <p v-if="i.absorbed" class="num text-xs text-stone-500">{{ t('pricing.sponsorPays', { amount: money(i.absorbed) }) }}</p>
                                         <p v-if="i.warning" class="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-800"><TriangleAlert class="size-3" aria-hidden="true" />{{ t(warningText[i.warning]) }}</p>
                                     </li>
                                 </ul>

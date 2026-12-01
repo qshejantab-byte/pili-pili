@@ -175,7 +175,7 @@ class PriceRule extends Model
         return 'scheduled';
     }
 
-    /** A rule whose sponsor was switched off stops applying: nobody would pay the difference. */
+    /** A rule whose sponsor was switched off (the sponsorship ended) stops applying. Sponsors are attribution only. */
     public function sponsorInactive(): bool
     {
         return $this->sponsor_id !== null && $this->sponsor !== null && ! $this->sponsor->active;

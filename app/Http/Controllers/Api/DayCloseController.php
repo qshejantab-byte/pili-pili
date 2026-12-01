@@ -7,6 +7,7 @@ use App\Models\DayClose;
 use App\Models\OrderItemVoid;
 use App\Models\PaymentReversal;
 use App\Services\Billing\DayCloseService;
+use App\Services\Pricing\PromotionReport;
 use App\Support\BusinessDay;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,8 @@ class DayCloseController extends Controller
             'today' => BusinessDay::today(),
             'report' => $closed ? $closed->snapshot : $this->days->report($date),
             'close' => $closed ? $this->presentClose($closed) : null,
+            // Documented corrections shown next to the (never rewritten) figures, e.g. the phase 4b sponsor correction.
+            'corrections' => app(PromotionReport::class)->corrections($date, $date),
         ]);
     }
 

@@ -48,7 +48,7 @@ final class OrderPresenter
                 'unit_price' => $l->unit_price,
                 'price_overridden' => $l->price_overridden_by !== null,
                 'price_rule' => $l->priceLabel(),
-                'sponsor' => $l->sponsor_share > 0 ? ($l->pricing['sponsor'] ?? null) : null,
+                'sponsor' => $l->price_overridden_by === null ? ($l->pricing['sponsor'] ?? null) : null, // attribution only
                 'status' => $l->status,
                 'send_batch_id' => $l->send_batch_id,
                 'client_uuid' => $l->client_uuid,

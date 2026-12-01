@@ -8,6 +8,7 @@ import { useRoute } from 'vue-router';
 import BaseModal from '../components/BaseModal.vue';
 import DiscountDialog from '../components/billing/DiscountDialog.vue';
 import PaymentPanel from '../components/billing/PaymentPanel.vue';
+import ProviderPayment from '../components/billing/ProviderPayment.vue';
 import SplitDialog from '../components/billing/SplitDialog.vue';
 import AmendmentPanel from '../components/corrections/AmendmentPanel.vue';
 import ReverseDialog from '../components/corrections/ReverseDialog.vue';
@@ -158,8 +159,28 @@ async function showPreview(bill, type) {
 }
 
 async function cancelPayment(payment) {
-    if (!await confirmAction({ title: t('billing.cancelPayment'), body: t('billing.cancelPaymentConfirm'), confirm: t('billing.cancelPayment'), tone: 'danger' })) return;
-    if (await run(() => api.post(`/payments/${payment.id}/cancel`))) await run(load);
+    const body = payment.provider ? t('epay.cancelBody') : t('billing.cancelPaymentConfirm');
+    if (!await confirmAction({ title: payment.provider ? t('epay.cancelTitle') : t('billing.cancelPayment'), body, confirm: t('billing.cancelPayment'), tone: 'danger' })) return;
+    await run(() => api.post(`/payments/${payment.id}/cancel`));
+    await run(load);
+}
+
+/** Asks the provider now (the server verifies; nothing is concluded here). */
+async function checkPayment(payment) {
+    const result = await run(() => api.post(`/payments/${payment.id}/check`));
+    if (result?.status === 'confirmed') show(t('billing.paymentConfirmed'));
+    await run(load);
+}
+
+const refundTone = { cash_returned: 'badge-neutral', refund_due: 'badge-warn', refund_requested: 'badge-pending', refund_failed: 'badge-bad', refunded: 'badge-ok' };
+const providerOf = (r) => t(`epay.providers.${r.method === 'card' ? 'pesapal' : 'mtn_momo'}`);
+
+async function providerRefund(r) {
+    const provider = providerOf(r);
+    if (!await confirmAction({ title: t('epay.requestRefundTitle', { provider }), body: t('epay.requestRefundBody', { amount: money(r.amount), provider }), confirm: t('epay.requestRefund', { provider }) })) return;
+    const result = await run(() => api.post(`/reversals/${r.id}/provider-refund`));
+    if (result) show(result.refund_status === 'refund_requested' ? t('epay.refundRequested') : t(`epay.refundStatus.${result.refund_status}`));
+    await run(load);
 }
 
 async function confirmPayment() {
@@ -369,7 +390,18 @@ async function failPayment() {
                                     <template v-if="p.payer_phone"> · {{ p.payer_phone }}</template>
                                     <template v-if="p.failure_reason"> · {{ p.failure_reason }}</template>
                                 </div>
-                                <div v-if="['pending', 'expired'].includes(p.status) && bill.status === 'open'" class="mt-3 flex flex-wrap gap-2">
+                                <p v-if="p.provider && p.status === 'confirmed'" class="mt-1 text-xs font-medium text-emerald-800">{{ t('epay.verifiedBy', { provider: t(`epay.providers.${p.provider.name}`), reference: p.provider.financial_reference }) }}</p>
+                                <p v-if="p.provider && ['failed', 'cancelled'].includes(p.status)" class="mt-1 text-xs text-stone-500">{{ t('epay.failedRetry') }}</p>
+                                <ProviderPayment
+                                    v-if="p.provider && p.status === 'pending'"
+                                    class="mt-3"
+                                    :payment="p"
+                                    :busy="busy"
+                                    :can-cancel="p.recorded_by.id === auth.user.id || can('payments.confirm')"
+                                    @check="checkPayment(p)"
+                                    @cancel="cancelPayment(p)"
+                                />
+                                <div v-else-if="!p.provider && ['pending', 'expired'].includes(p.status) && bill.status === 'open'" class="mt-3 flex flex-wrap gap-2">
                                     <button v-if="can('payments.confirm')" type="button" class="btn-primary btn-sm" :disabled="busy" @click="confirming = { payment: p, reference: p.provider_reference || '' }"><CircleCheck class="size-4" aria-hidden="true" />{{ t('billing.confirmReceived') }}</button>
                                     <button v-if="can('payments.confirm')" type="button" class="btn-secondary btn-sm" :disabled="busy" @click="failing = { payment: p, reason: '' }">{{ t('billing.markFailed') }}</button>
                                     <button v-if="p.status === 'pending' && (p.recorded_by.id === auth.user.id || can('payments.confirm'))" type="button" class="btn-danger-soft btn-sm" :disabled="busy" @click="cancelPayment(p)">{{ t('billing.cancelPayment') }}</button>
@@ -392,10 +424,15 @@ async function failPayment() {
                         <ul v-if="bill.reversals.length" class="space-y-2 text-sm">
                             <li v-for="r in bill.reversals" :key="r.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-100 bg-red-50/70 px-3 py-2.5">
                                 <span>{{ t('reversals.line', { method: t(`billing.methods.${r.method}`), amount: money(r.amount) }) }} · {{ r.reason }} · {{ r.by }}</span>
-                                <span class="flex items-center gap-2">
-                                    <span :class="r.refund_status === 'refund_due' ? 'badge-warn' : 'badge-neutral'">{{ t(`reversals.status.${r.refund_status}`) }}</span>
-                                    <button v-if="r.refund_status === 'refund_due' && can('payments.reverse')" type="button" class="btn-secondary btn-sm" @click="refunding = { reversal: r, reference: '' }">{{ t('reversals.markRefunded') }}</button>
+                                <span class="flex flex-wrap items-center gap-2">
+                                    <span :class="refundTone[r.refund_status]">{{ t(`epay.refundStatus.${r.refund_status}`) }}</span>
+                                    <button v-if="r.refund_status === 'refund_due' && r.auto_refund_blocker === null && can('payments.reverse')" type="button" class="btn-primary btn-sm" :disabled="busy" @click="providerRefund(r)">
+                                        {{ t('epay.requestRefund', { provider: providerOf(r) }) }}
+                                    </button>
+                                    <button v-if="['refund_due', 'refund_requested', 'refund_failed'].includes(r.refund_status) && can('payments.reverse')" type="button" class="btn-secondary btn-sm" @click="refunding = { reversal: r, reference: '' }">{{ t('reversals.markRefunded') }}</button>
                                 </span>
+                                <span v-if="r.auto_refund_blocker && r.method !== 'cash'" class="w-full text-xs text-stone-500">{{ t('epay.blocker', { reason: t(`epay.blockers.${r.auto_refund_blocker}`) }) }}</span>
+                                <span v-if="r.provider_refund?.message && r.refund_status !== 'refunded'" class="w-full text-xs text-stone-500">{{ r.provider_refund.message }}</span>
                             </li>
                         </ul>
 
@@ -403,6 +440,7 @@ async function failPayment() {
                             v-if="bill.status === 'open' && bill.available > 0 && can('payments.take') && data.shift"
                             :bill="bill"
                             :tips-enabled="data.settings.tips_enabled"
+                            :automatic="data.automatic"
                             :currency="data.settings.currency"
                             :busy="busy"
                             :errors="errors"

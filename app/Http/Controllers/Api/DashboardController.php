@@ -50,7 +50,7 @@ class DashboardController extends Controller
                 'outstanding' => $report['sales']['outstanding'], 'voided' => $report['sales']['voided'], 'discounts' => $report['sales']['discounts'],
                 'by_method' => collect($report['money']['by_method'])->map(fn ($m) => $m['net'])->all(),
                 'money_net' => $report['money']['net'], 'refunds_due' => $report['money']['refunds_due'],
-                'sponsors_owed' => $report['sponsors']['total'],
+                'promotions_absorbed' => $report['promotions']['total_absorbed'],
                 'reconciled' => $report['reconciliation']['ok'],
                 'closed' => DayClose::where('business_date', $today)->exists(),
             ];
@@ -72,7 +72,7 @@ class DashboardController extends Controller
         }
 
         if ($user->hasPermission('payments.confirm')) {
-            $out['pending_payments'] = Payment::query()->where('status', 'pending')->where('expires_at', '>', now())->count();
+            $out['pending_payments'] = Payment::query()->reserving()->count();
         }
 
         if ($user->hasPermission('printers.view_health') || $user->hasPermission('printers.manage')) {
