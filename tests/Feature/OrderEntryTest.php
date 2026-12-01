@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\DiningTable;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Setting;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -239,12 +241,29 @@ class OrderEntryTest extends TestCase
 
     public function test_order_numbers_restart_each_business_day(): void
     {
+        // Phase 5: a business day starts at 05:00 Kigali (settings.day_starts_hour), not at midnight.
+        Setting::current()->update(['idle_timeout_minutes' => 480]);
         $owner = $this->owner();
         $this->travelTo(now()->setTime(23, 58));
         $this->actingAs($owner)->postJson("/api/tables/{$this->t1->id}/order")->assertJsonPath('number', 1);
-        $this->travel(5)->minutes(); // within the idle timeout
-        $this->postJson("/api/tables/{$this->t2->id}/order")->assertJsonPath('number', 1);
+        $this->travel(5)->minutes(); // 00:03: still the same business day
+        $this->postJson("/api/tables/{$this->t2->id}/order")->assertJsonPath('number', 2);
+
+        $this->travelTo(now()->setTime(4, 58));
+        $this->actingAs($owner)->postJson("/api/tables/{$this->t3()->id}/order")->assertJsonPath('number', 3);
+        $this->travel(5)->minutes(); // 05:03: a new business day
+        $this->postJson("/api/tables/{$this->t4()->id}/order")->assertJsonPath('number', 1);
         $this->assertSame(2, Order::distinct()->count('business_date'));
+    }
+
+    private function t3(): DiningTable
+    {
+        return DiningTable::create(['name' => 'T3', 'area' => 'Terrace']);
+    }
+
+    private function t4(): DiningTable
+    {
+        return DiningTable::create(['name' => 'T4', 'area' => 'Terrace']);
     }
 
     public function test_pos_menu_lists_only_what_can_be_sold(): void

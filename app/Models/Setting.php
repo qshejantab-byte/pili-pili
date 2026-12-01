@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /** Single-row venue settings (POS_REBUILD_PLAN.md §1, §4). Currency is fixed to RWF. */
 #[Fillable([
-    'venue_name', 'phone', 'receipt_footer', 'idle_timeout_minutes', 'default_locale', 'ticket_locale',
+    'venue_name', 'phone', 'receipt_footer', 'idle_timeout_minutes', 'day_starts_hour', 'default_locale', 'ticket_locale',
     'service_charge_enabled', 'service_charge_percent', 'service_charge_optional', 'tips_enabled',
 ])]
 class Setting extends Model
@@ -28,6 +28,7 @@ class Setting extends Model
         'service_charge_optional' => false,
         'tips_enabled' => true,
         'idle_timeout_minutes' => 15,
+        'day_starts_hour' => 5,
         'default_locale' => 'en',
         'ticket_locale' => 'en',
     ];
@@ -36,6 +37,7 @@ class Setting extends Model
     {
         return [
             'idle_timeout_minutes' => 'integer',
+            'day_starts_hour' => 'integer',
             'service_charge_enabled' => 'boolean',
             'service_charge_percent' => 'float',
             'service_charge_optional' => 'boolean',
@@ -59,7 +61,7 @@ class Setting extends Model
     {
         return [
             ...$this->only([
-                'venue_name', 'phone', 'receipt_footer', 'currency', 'idle_timeout_minutes', 'default_locale', 'ticket_locale',
+                'venue_name', 'phone', 'receipt_footer', 'currency', 'idle_timeout_minutes', 'day_starts_hour', 'default_locale', 'ticket_locale',
                 'service_charge_enabled', 'service_charge_percent', 'service_charge_optional', 'tips_enabled',
             ]),
             'logo_url' => $this->logoUrl(),

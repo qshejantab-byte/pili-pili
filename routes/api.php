@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AgentApiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\CorrectionController;
+use App\Http\Controllers\Api\DayCloseController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DiningTableController;
 use App\Http\Controllers\Api\ItemController;
@@ -133,7 +135,8 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::post('/table-assignments/release', [TableAssignmentController::class, 'release'])->middleware('permission:tables.assign');
 
     Route::get('/pos/tables', [PosController::class, 'tables'])->middleware('permission:tables.view_all|tables.view_assigned');
-    Route::get('/pos/menu', [PosController::class, 'menu'])->middleware('permission:orders.create');
+    Route::get('/pos/menu', [PosController::class, 'menu'])->middleware('permission:orders.create|orders.amend_paid');
+    Route::get('/pos/void-reasons', [PosController::class, 'voidReasons'])->middleware('permission:orders.void_sent|orders.amend_paid');
 
     // Table access (assigned waiter or tables.view_all) is checked in OrderController.
     Route::post('/tables/{table}/order', [OrderController::class, 'open'])->middleware('permission:orders.create');
@@ -175,6 +178,27 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::post('/payments/{payment}/confirm', [PaymentController::class, 'confirm'])->middleware('permission:payments.confirm');
     Route::post('/payments/{payment}/fail', [PaymentController::class, 'fail'])->middleware('permission:payments.confirm');
     Route::post('/payments/{payment}/cancel', [PaymentController::class, 'cancel'])->middleware('permission:payments.take|payments.confirm');
+
+    // ── Financial controls (phase 5): voids, reversals, amendments, day close ──
+    Route::post('/orders/{order}/items/{line}/void', [CorrectionController::class, 'voidSent'])->middleware('permission:orders.void_sent');
+    Route::post('/payments/{payment}/reverse', [CorrectionController::class, 'reverse'])->middleware('permission:payments.reverse');
+    Route::post('/reversals/{reversal}/refunded', [CorrectionController::class, 'refunded'])->middleware('permission:payments.reverse');
+    Route::middleware('permission:orders.amend_paid')->group(function () {
+        Route::post('/bills/{bill}/amend', [CorrectionController::class, 'startAmendment']);
+        Route::get('/amendments/{amendment}', [CorrectionController::class, 'showAmendment']);
+        Route::post('/amendments/{amendment}/items', [CorrectionController::class, 'addItem']);
+        Route::post('/amendments/{amendment}/items/{line}/remove', [CorrectionController::class, 'removeUnits']);
+        Route::post('/amendments/{amendment}/finish', [CorrectionController::class, 'finishAmendment']);
+    });
+
+    Route::get('/day-close', [DayCloseController::class, 'show'])->middleware('permission:reports.dayclose|dayclose.approve');
+    Route::get('/day-closes', [DayCloseController::class, 'index'])->middleware('permission:reports.dayclose|dayclose.approve');
+    Route::get('/corrections', [DayCloseController::class, 'corrections'])->middleware('permission:reports.voids|reports.dayclose|dayclose.approve');
+    Route::middleware('permission:dayclose.approve')->group(function () {
+        Route::post('/day-close', [DayCloseController::class, 'close']);
+        Route::post('/day-close/carry-over', [DayCloseController::class, 'carryOver']);
+        Route::post('/day-closes/{close}/notes', [DayCloseController::class, 'addNote']);
+    });
 
     Route::get('/shifts/current', [ShiftController::class, 'current'])->middleware('permission:shifts.open_own|shifts.close_own|payments.take');
     Route::get('/shifts', [ShiftController::class, 'index'])->middleware('permission:shifts.open_own|shifts.close_own|shifts.view_all');

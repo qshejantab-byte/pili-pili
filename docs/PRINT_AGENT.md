@@ -55,6 +55,7 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 - **Backup at Send.** If the agent reports a printer offline or out of paper, new tickets go straight to its backup.
 - **No double printing from network problems.** The agent writes every ticket to its local database (`data\agent.sqlite`) before printing. If the answer "printed" cannot reach the server, the agent keeps it in its outbox and resends it until the server accepts it. If the server hands the same ticket out again, the agent recognises it and confirms instead of printing it twice.
 - **Copies.** Reprints print the original ticket with **COPY n** at the top.
+- **Voids (agent 1.2.0).** When sent items are voided, the kitchen or bar gets a **CANCEL - DO NOT MAKE** ticket listing the units, the reason and who voided them. If the original ticket was still waiting in the queue and all its units were voided, it is cancelled instead. Receipts for a corrected bill print **AMENDED** with refund lines. An agent older than 1.2.0 refuses the cancel ticket (it shows as failed on *Print status*) and prints amended receipts without the AMENDED banner, so update the agent together with the server.
 
 **Limitations (honest):**
 

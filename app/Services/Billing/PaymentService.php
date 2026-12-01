@@ -5,12 +5,15 @@ namespace App\Services\Billing;
 use App\Exceptions\PosConflict;
 use App\Models\Bill;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
+use App\Models\PaymentReversal;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\AccessGuard;
 use App\Services\AuditLogger;
+use App\Support\BusinessDay;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -86,6 +89,7 @@ final class PaymentService
                     'recorded_by' => $actor->id,
                     'confirmed_by' => $cash ? $actor->id : null,
                     'confirmed_at' => $cash ? now() : null,
+                    'business_date' => $cash ? BusinessDay::today() : null,
                     'expires_at' => $cash ? null : now()->addMinutes(Payment::PENDING_MINUTES),
                     'client_uuid' => $data['client_uuid'],
                 ]);
@@ -138,7 +142,7 @@ final class PaymentService
                 $before = $payment->only(['status', 'provider_reference']);
                 $payment->forceFill([
                     'status' => 'confirmed', 'provider_reference' => $reference, 'confirmation_source' => $source,
-                    'confirmed_by' => $actor->id, 'confirmed_at' => now(),
+                    'confirmed_by' => $actor->id, 'confirmed_at' => now(), 'business_date' => BusinessDay::today(),
                 ])->save();
                 $this->audit->record('payment.confirmed', $payment, $before, $payment->only(['status', 'provider_reference', 'confirmation_source']), ['bill' => $bill->label()]);
 
@@ -183,7 +187,107 @@ final class PaymentService
         $this->expireStale($bill);
         $pending = (int) $bill->payments()->where('status', 'pending')->sum('amount');
 
-        return max(0, $bill->total - $bill->paid_total - $pending);
+        return max(0, $bill->total - $bill->netPaid() - $pending);
+    }
+
+    /**
+     * Takes money back off a confirmed payment (payments.reverse). The payment itself never changes apart
+     * from its reversed_total counter; the reversal is a new record.
+     * - Cash: handed back from the drawer of the person reversing, who needs an open shift.
+     * - MoMo/card: the POS records it and marks the refund as due; the money goes back through the provider
+     *   (by hand today, automatically in phase 4b via markRefunded(..., 'provider')). Nothing here claims
+     *   that a provider refund happened.
+     * Allowed while the bill is not settled: on an open bill, or during an amendment of a paid bill.
+     * A settled bill is corrected through an amendment (orders.amend_paid) first.
+     *
+     * @return array{0: PaymentReversal, 1: bool} the reversal and whether it was recorded now (false = replayed request)
+     */
+    public function reverse(User $actor, Payment $payment, int $amount, string $reason, string $uuid): array
+    {
+        if ($existing = PaymentReversal::where('client_uuid', $uuid)->first()) {
+            if ($existing->payment_id !== $payment->id) {
+                throw PosConflict::because('duplicate_request');
+            }
+
+            return [$existing, false];
+        }
+
+        try {
+            return DB::transaction(function () use ($actor, $payment, $amount, $reason, $uuid) {
+                [$order, $paidBill, $payment] = $this->lockPayment($payment);
+                $current = Bill::query()->where('number', $paidBill->number)->orderByDesc('version')->lockForUpdate()->firstOrFail();
+
+                $amendment = null;
+                if ($order->status === 'amending') {
+                    $amendment = OrderAmendment::where('order_id', $order->id)->where('status', 'open')->first();
+                } elseif ($current->status !== 'open' || ! in_array($order->status, ['open', 'billed'], true)) {
+                    throw PosConflict::because('reverse_needs_amendment');
+                }
+                if ($current->status !== 'open') {
+                    throw PosConflict::because('reverse_needs_amendment');
+                }
+                if ($amount < 1 || $amount > $payment->reversible()) {
+                    throw ValidationException::withMessages(['amount' => __('pos.billing.reverse_too_much', ['max' => $payment->reversible()])]);
+                }
+
+                $shift = Shift::query()->where('user_id', $actor->id)->where('status', 'open')->first();
+                if ($payment->method === 'cash' && $shift === null) {
+                    throw PosConflict::because('no_open_shift'); // the cash leaves a drawer: it must be someone's
+                }
+
+                $reversal = PaymentReversal::create([
+                    'payment_id' => $payment->id,
+                    'bill_id' => $paidBill->id,
+                    'order_id' => $order->id,
+                    'shift_id' => $shift?->id,
+                    'amendment_id' => $amendment?->id,
+                    'method' => $payment->method,
+                    'amount' => $amount,
+                    'reason' => $reason,
+                    'refund_status' => $payment->method === 'cash' ? 'cash_returned' : 'refund_due',
+                    'reversed_by' => $actor->id,
+                    'business_date' => BusinessDay::today(),
+                    'client_uuid' => $uuid,
+                ]);
+                $before = ['payment_reversed' => $payment->reversed_total, 'bill_net_paid' => $current->netPaid()];
+                $payment->forceFill(['reversed_total' => $payment->reversed_total + $amount])->save();
+                $paidBill->forceFill(['reversed_total' => $paidBill->reversed_total + $amount])->save();
+
+                $this->audit->record('payment.reversed', $reversal, $before, [
+                    'payment_reversed' => $payment->reversed_total, 'bill_net_paid' => $current->netPaid(), 'amount' => $amount,
+                    'method' => $payment->method, 'refund_status' => $reversal->refund_status,
+                ], ['payment_id' => $payment->id, 'bill' => $current->label(), 'reason' => $reason]);
+
+                // A reversal that brings an over-paid bill back to its total settles it (outside amendments).
+                $this->billing->settle($actor, $order, $current, null);
+
+                return [$reversal, true];
+            });
+        } catch (UniqueConstraintViolationException) {
+            $existing = PaymentReversal::where('client_uuid', $uuid)->first();
+            if ($existing && $existing->payment_id === $payment->id) {
+                return [$existing, false];
+            }
+            throw PosConflict::because('try_again');
+        }
+    }
+
+    /** Records that a MoMo/card refund was actually made through the provider (by hand now; phase 4b: 'provider'). */
+    public function markRefunded(User $actor, PaymentReversal $reversal, string $reference, string $source = 'manual'): PaymentReversal
+    {
+        return DB::transaction(function () use ($actor, $reversal, $reference, $source) {
+            $reversal = PaymentReversal::query()->lockForUpdate()->findOrFail($reversal->id);
+            if ($reversal->refund_status !== 'refund_due') {
+                throw PosConflict::because('refund_not_due');
+            }
+            $reversal->forceFill([
+                'refund_status' => 'refunded', 'refund_reference' => mb_strtoupper(trim($reference)), 'refund_source' => $source,
+                'refunded_by' => $actor->id, 'refunded_at' => now(),
+            ])->save();
+            $this->audit->record('payment.refunded', $reversal, ['refund_status' => 'refund_due'], $reversal->only(['refund_status', 'refund_reference', 'refund_source']));
+
+            return $reversal;
+        });
     }
 
     private function finish(User $actor, Payment $payment, string $status, ?string $reason): Payment

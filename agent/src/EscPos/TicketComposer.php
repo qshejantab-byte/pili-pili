@@ -22,6 +22,7 @@ final class TicketComposer
             'test' => $this->test($payload),
             'bill' => $this->money($payload, false),
             'receipt' => $this->money($payload, true),
+            'void' => $this->voidTicket($payload),
             default => throw new UnsupportedJob('Unsupported ticket type: '.($payload['type'] ?? 'none')),
         };
     }
@@ -118,6 +119,9 @@ final class TicketComposer
         if (! empty($p['bill']['split'])) {
             $layout->text($t('split'), Layout::NORMAL, false, 'center');
         }
+        if ($receipt && ! empty($p['amended'])) {
+            $layout->text($t('amended'), Layout::NORMAL, true, 'center', true);
+        }
         $layout->rule('=');
         $layout->columns($t('bill_no').' '.$p['bill']['label'], self::time((string) ($receipt ? ($p['paid_at'] ?? $p['printed_at']) : $p['printed_at'])));
         $layout->columns(trim($t('table').' '.$p['table']), $t('order').' #'.$p['order']['number']);
@@ -159,6 +163,10 @@ final class TicketComposer
                     $layout->columns('  '.$t('received'), $m((int) $payment['tendered']));
                 }
             }
+            foreach ($p['reversals'] ?? [] as $reversal) {
+                $label = $t('refund').' '.$t($reversal['method']).(($reversal['status'] ?? '') === 'refund_due' ? ' ('.$t('refund_due').')' : '');
+                $layout->columns($label, '-'.$m((int) $reversal['amount']));
+            }
             if (($p['change'] ?? 0) > 0) {
                 $layout->columns($t('change'), $m((int) $p['change']), Layout::TALL, true);
             }
@@ -178,6 +186,43 @@ final class TicketComposer
             $layout->text((string) $p['venue']['footer'], Layout::NORMAL, false, 'center');
         }
         $layout->text($t('thanks'), Layout::NORMAL, true, 'center');
+        $layout->feed(2)->cut();
+
+        return $layout;
+    }
+
+    /**
+     * Kitchen/bar CANCEL ticket for sent units that were voided (phase 5).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function voidTicket(array $p): Layout
+    {
+        foreach (['department', 'order', 'table', 'lines', 'voided_at'] as $key) {
+            if (! isset($p[$key])) {
+                throw new UnsupportedJob("Incomplete cancel ticket: {$key} missing.");
+            }
+        }
+        $width = (int) ($p['chars_per_line'] ?? 48);
+        $locale = (string) ($p['locale'] ?? 'en');
+        $t = fn (string $key) => Labels::get($locale, $key);
+        $layout = new Layout($width);
+
+        $layout->text(mb_strtoupper((string) $p['department']), Layout::DOUBLE, true, 'center');
+        $layout->text($t('void_title'), Layout::TALL, true, 'center', true);
+        $layout->rule('=');
+        $layout->columns(trim($t('table').' '.$p['table']['name']), '#'.$p['order']['number'], Layout::DOUBLE, true);
+        $layout->text($t('waiter').': '.($p['waiter'] ?? ''));
+        $layout->rule('-');
+        foreach ($p['lines'] as $line) {
+            $prefix = '- '.$line['qty'].' x ';
+            $layout->text($prefix.$line['name'], Layout::TALL, true, 'left', false, mb_strlen($prefix));
+        }
+        $layout->rule('-');
+        if (! empty($p['reason'])) {
+            $layout->text($t('reason').': '.$p['reason']);
+        }
+        $layout->columns($t('by').': '.($p['voided_by'] ?? ''), self::time((string) $p['voided_at']));
         $layout->feed(2)->cut();
 
         return $layout;

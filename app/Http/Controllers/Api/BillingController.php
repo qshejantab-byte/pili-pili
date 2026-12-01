@@ -6,10 +6,13 @@ use App\Exceptions\PosConflict;
 use App\Http\Controllers\Controller;
 use App\Models\Bill;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
+use App\Models\PaymentReversal;
 use App\Models\Printer;
 use App\Models\PrintJob;
 use App\Models\Setting;
+use App\Models\VoidReason;
 use App\Services\AccessGuard;
 use App\Services\Billing\BillCalculator;
 use App\Services\Billing\BillingService;
@@ -169,6 +172,8 @@ class BillingController extends Controller
         $active = $bills->whereIn('status', ['open', 'paid']);
         $settings = Setting::current();
         $shift = app(ShiftService::class)->current($user);
+        $amendment = OrderAmendment::query()->where('order_id', $order->id)->where('status', 'open')->first();
+        $reversals = PaymentReversal::query()->whereIn('bill_id', $bills->modelKeys())->with('reverser:id,name')->orderBy('id')->get();
         $printCounts = PrintJob::query()->whereIn('bill_id', $bills->modelKeys())->selectRaw('bill_id, kind, COUNT(*) AS n')->groupBy('bill_id', 'kind')->get();
 
         return [
@@ -179,8 +184,14 @@ class BillingController extends Controller
                 'sent_total' => (int) $sent->sum(fn ($l) => $l->qty * $l->unit_price),
             ],
             'unbilled' => $this->billing->unbilled($sent, $active),
-            'bills' => $bills->map(function (Bill $b) use ($printCounts) {
+            'sent_lines' => $sent->map(fn ($l) => [
+                'id' => $l->id, 'item_name' => $l->item_name, 'qty' => $l->qty, 'voided_qty' => $l->voided_qty,
+                'active_qty' => $l->activeQty(), 'unit_price' => $l->unit_price,
+            ])->values(),
+            'bills' => $bills->map(function (Bill $b) use ($printCounts, $bills, $reversals) {
                 $pending = (int) $b->payments->where('status', 'pending')->where('expires_at', '>', now())->sum('amount');
+                $netPaid = $b->netPaid();
+                $lineage = $bills->where('number', $b->number)->where('version', '<=', $b->version);
 
                 return [
                     'id' => $b->id, 'number' => $b->number, 'version' => $b->version, 'label' => $b->label(),
@@ -190,15 +201,29 @@ class BillingController extends Controller
                     'discount_value' => $b->discount_value, 'discount_reason' => $b->discount_reason,
                     'service_charge' => $b->service_charge, 'service_charge_percent' => BillCalculator::percentLabel($b->service_charge_bp),
                     'service_charge_waived' => $b->service_charge_waived, 'total' => $b->total, 'paid_total' => $b->paid_total,
-                    'pending_total' => $pending, 'available' => $b->status === 'open' ? max(0, $b->total - $b->paid_total - $pending) : 0,
+                    'reversed_total' => $b->reversed_total, 'net_paid' => $netPaid,
+                    'credit' => $netPaid - ($b->paid_total - $b->reversed_total), // paid on earlier versions of this bill
+                    'refund_due' => max(0, $netPaid - $b->total),
+                    'pending_total' => $pending, 'available' => $b->status === 'open' ? max(0, $b->total - $netPaid - $pending) : 0,
                     'balance' => $b->balance(), 'has_receipt' => $b->receipt !== null,
+                    // Confirmed payments of this bill and its earlier versions: what a reversal can take from.
+                    'reversible_payments' => $lineage->flatMap(fn (Bill $v) => $v->payments)->where('status', 'confirmed')->sortBy('id')
+                        ->map(fn (Payment $p) => [
+                            'id' => $p->id, 'method' => $p->method, 'amount' => $p->amount, 'reversed_total' => $p->reversed_total,
+                            'reversible' => $p->reversible(), 'provider_reference' => $p->provider_reference, 'created_at' => $p->created_at->toIso8601String(),
+                        ])->values(),
+                    'reversals' => $reversals->whereIn('bill_id', $lineage->modelKeys())->map(fn (PaymentReversal $r) => [
+                        'id' => $r->id, 'payment_id' => $r->payment_id, 'method' => $r->method, 'amount' => $r->amount, 'reason' => $r->reason,
+                        'refund_status' => $r->refund_status, 'refund_reference' => $r->refund_reference, 'by' => $r->reverser->name,
+                        'created_at' => $r->created_at->toIso8601String(),
+                    ])->values(),
                     'bill_prints' => (int) ($printCounts->first(fn ($c) => $c->bill_id === $b->id && $c->kind === 'bill')->n ?? 0),
                     'receipt_prints' => (int) ($printCounts->first(fn ($c) => $c->bill_id === $b->id && $c->kind === 'receipt')->n ?? 0),
                     'payments' => $b->payments->sortBy('id')->map(fn (Payment $p) => [
                         'id' => $p->id, 'method' => $p->method,
                         'status' => $p->status === 'pending' && $p->expires_at?->isPast() ? 'expired' : $p->status,
                         'amount' => $p->amount, 'tip' => $p->tip, 'tendered' => $p->tendered, 'change' => $p->change_given,
-                        'payer_phone' => $p->payer_phone, 'provider_reference' => $p->provider_reference,
+                        'payer_phone' => $p->payer_phone, 'provider_reference' => $p->provider_reference, 'reversed_total' => $p->reversed_total,
                         'recorded_by' => $p->recorder->only(['id', 'name']), 'created_at' => $p->created_at->toIso8601String(),
                         'expires_at' => $p->expires_at?->toIso8601String(), 'failure_reason' => $p->failure_reason,
                     ])->values(),
@@ -211,6 +236,11 @@ class BillingController extends Controller
                 'service_charge_optional' => (bool) $settings?->service_charge_optional,
                 'default_locale' => $settings?->default_locale ?? 'en',
             ],
+            'amendment' => $amendment ? [
+                'id' => $amendment->id, 'reason' => $amendment->reason, 'original_total' => $amendment->original_total,
+                'original_bill_id' => $amendment->original_bill_id,
+            ] : null,
+            'void_reasons' => VoidReason::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'cashier_printers' => Printer::query()->where('is_cashier', true)->where('active', true)->orderBy('name')->get(['id', 'name']),
             'shift' => $shift ? ['id' => $shift->id, 'opened_at' => $shift->opened_at->toIso8601String()] : null,
         ];

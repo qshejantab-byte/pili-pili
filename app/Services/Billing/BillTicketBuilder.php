@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\Bill;
 use App\Models\Payment;
+use App\Models\PaymentReversal;
 use App\Models\Printer;
 use App\Models\Setting;
 use App\Services\Printing\LogoRaster;
@@ -53,15 +54,23 @@ class BillTicketBuilder
         ];
 
         if (! $receipt) {
-            return [...$content, 'paid' => $bill->paid_total, 'balance' => $bill->balance(), 'cashier' => $bill->creator->name];
+            return [...$content, 'paid' => $bill->netPaid(), 'balance' => $bill->balance(), 'cashier' => $bill->creator->name];
         }
 
-        $payments = $bill->payments()->where('status', 'confirmed')->with('recorder:id,name')->orderBy('id')->get();
+        // Every version of this bill number: an amended bill keeps the payments taken on earlier versions.
+        $lineage = Bill::query()->where('number', $bill->number)->where('version', '<=', $bill->version)->pluck('id');
+        $payments = Payment::query()->whereIn('bill_id', $lineage)->where('status', 'confirmed')->with('recorder:id,name')->orderBy('id')->get();
+        $reversals = PaymentReversal::query()->whereIn('bill_id', $lineage)->orderBy('id')->get();
+        $previous = $bill->origin === 'amendment' || Bill::query()->where('number', $bill->number)->where('version', '<', $bill->version)->where('status', 'superseded')->whereNotNull('paid_at')->exists();
 
         return [
             ...$content,
-            'paid' => $bill->paid_total,
+            'paid' => $bill->netPaid(),
             'paid_at' => $bill->paid_at?->toIso8601String(),
+            'amended' => $previous,
+            'reversals' => $reversals->map(fn (PaymentReversal $r) => [
+                'method' => $r->method, 'amount' => $r->amount, 'status' => $r->refund_status,
+            ])->all(),
             'cashier' => $payments->last()?->recorder->name,
             'payments' => $payments->map(fn (Payment $p) => [
                 'method' => $p->method,

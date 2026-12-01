@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import BaseModal from '../components/BaseModal.vue';
+import VoidDialog from '../components/corrections/VoidDialog.vue';
 import { api, ApiError } from '../api';
 import { createSerialQueue } from '../composables/serialQueue';
 import { formatMoney } from '../money';
@@ -25,6 +26,12 @@ const notice = ref(null);
 const pending = ref(0);
 const flashed = ref(null);
 const editing = ref(null); // { line, qty, note, unit_price }
+const voiding = ref(null); // a sent line being voided
+const voidReasons = ref([]);
+const voidBusy = ref(false);
+const voidMessage = ref(null);
+const voidErrors = ref({});
+let voidUuid = null;
 let sendUuid = null; // kept until the server answers, so a retried Send can never send twice
 let noticeTimer = null;
 
@@ -162,6 +169,43 @@ function send() {
     });
 }
 
+async function openVoid(line) {
+    voidMessage.value = null;
+    voidErrors.value = {};
+    if (!voidReasons.value.length) {
+        try {
+            voidReasons.value = (await api.get('/pos/void-reasons')).data;
+        } catch (error) {
+            message.value = errorText(error);
+            return;
+        }
+    }
+    voiding.value = { ...line, active_qty: line.active_qty ?? line.qty };
+}
+
+/** Voids sent units. The id is kept until the server answers, so a retry after a lost answer never voids twice. */
+async function confirmVoid(body) {
+    voidUuid ??= uuid();
+    voidBusy.value = true;
+    voidMessage.value = null;
+    voidErrors.value = {};
+    try {
+        await api.post(`/orders/${orderId.value}/items/${voiding.value.id}/void`, { ...body, client_uuid: voidUuid });
+        voidUuid = null;
+        voiding.value = null;
+        showNotice(t('voids.done'));
+        await reload();
+    } catch (error) {
+        if (error instanceof ApiError) {
+            voidUuid = null;
+            voidErrors.value = Object.fromEntries(Object.entries(error.errors).map(([k, v]) => [k, v[0]]));
+        }
+        voidMessage.value = Object.keys(voidErrors.value).length ? null : errorText(error);
+    } finally {
+        voidBusy.value = false;
+    }
+}
+
 function reprint(batch) {
     if (!window.confirm(t('order.reprintConfirm'))) return;
     act(async () => {
@@ -273,9 +317,15 @@ function cancelOrder() {
                             <button v-if="can('orders.reprint')" type="button" class="btn-secondary min-h-10 px-3 text-sm" :disabled="pending > 0" @click="reprint(batch)">{{ t('order.reprint') }}</button>
                         </div>
                         <ul>
-                            <li v-for="line in batch.lines" :key="line.id" class="flex justify-between gap-2 py-0.5">
-                                <span class="min-w-0 break-words"><span class="font-semibold tabular-nums">{{ line.qty }}×</span> {{ line.item_name }}<span v-if="line.note" class="text-sm text-amber-800 italic"> “{{ line.note }}”</span></span>
-                                <span class="shrink-0 tabular-nums">{{ money(line.qty * line.unit_price) }}</span>
+                            <li v-for="line in batch.lines" :key="line.id" class="flex items-center justify-between gap-2 py-0.5">
+                                <span class="min-w-0 break-words" :class="line.active_qty === 0 && 'text-slate-400 line-through'">
+                                    <span class="font-semibold tabular-nums">{{ line.active_qty ?? line.qty }}×</span> {{ line.item_name }}<span v-if="line.note" class="text-sm text-amber-800 italic"> “{{ line.note }}”</span>
+                                    <span v-if="line.voided_qty" class="ml-1 text-xs font-semibold text-red-700 no-underline">{{ t('voids.voidedN', { n: line.voided_qty }) }}</span>
+                                </span>
+                                <span class="flex shrink-0 items-center gap-2">
+                                    <span class="tabular-nums">{{ money((line.active_qty ?? line.qty) * line.unit_price) }}</span>
+                                    <button v-if="can('orders.void_sent') && isOpen && (line.active_qty ?? line.qty) > 0" type="button" class="btn-secondary min-h-10 px-2 text-xs text-red-700" :aria-label="t('voids.voidItem', { name: line.item_name })" @click="openVoid(line)">{{ t('voids.void') }}</button>
+                                </span>
                             </li>
                         </ul>
                         <p class="mt-1 text-xs text-slate-500">
@@ -329,5 +379,17 @@ function cancelOrder() {
                 </div>
             </form>
         </BaseModal>
+
+        <VoidDialog
+            v-if="voiding"
+            :line="voiding"
+            :reasons="voidReasons"
+            :currency="auth.settings.currency || 'RWF'"
+            :busy="voidBusy"
+            :errors="voidErrors"
+            :message="voidMessage"
+            @close="voiding = null"
+            @confirm="confirmVoid"
+        />
     </section>
 </template>

@@ -61,6 +61,8 @@ php85 agent/bin/pili-agent run --verbose                                        
 
 Agent tests: `php85 vendor/bin/phpunit --testsuite Agent`. `tests/Feature/PrintingEndToEndTest.php` runs the real agent against the API and the simulator.
 
-## Billing and payments
+## Billing, payments and financial controls
 
-Rules for bills, splits, payments, receipts and shifts: [BILLING.md](BILLING.md).
+Rules for bills, splits, payments, receipts, shifts, voids, reversals, amendments and day close: [BILLING.md](BILLING.md).
+
+The app runs on `APP_TIMEZONE=Africa/Kigali` (set in `.env.example` and `phpunit.xml`). Use `App\Support\BusinessDay` for anything date-based, never `today()`. A business day starts at `settings.day_starts_hour` (default 05:00) and moves to the next day once closed.

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 /**
@@ -15,9 +16,9 @@ use LogicException;
  * Amounts never change; a payment only moves from pending to a final state. Reversals (phase 5) are new rows.
  */
 #[Fillable([
-    'bill_id', 'order_id', 'shift_id', 'method', 'status', 'amount', 'tip', 'tendered', 'change_given', 'payer_phone',
+    'bill_id', 'order_id', 'shift_id', 'method', 'status', 'amount', 'tip', 'tendered', 'change_given', 'reversed_total', 'payer_phone',
     'provider_reference', 'confirmation_source', 'recorded_by', 'confirmed_by', 'confirmed_at', 'failure_reason',
-    'expires_at', 'client_uuid',
+    'expires_at', 'business_date', 'client_uuid',
 ])]
 class Payment extends Model
 {
@@ -28,12 +29,13 @@ class Payment extends Model
     /** A pending electronic payment not confirmed within this time expires and frees the amount. */
     public const PENDING_MINUTES = 15;
 
-    private const MUTABLE = ['status', 'provider_reference', 'confirmation_source', 'confirmed_by', 'confirmed_at', 'failure_reason', 'updated_at'];
+    private const MUTABLE = ['status', 'provider_reference', 'confirmation_source', 'confirmed_by', 'confirmed_at', 'business_date', 'failure_reason', 'reversed_total', 'updated_at'];
 
     protected function casts(): array
     {
         return [
-            'amount' => 'integer', 'tip' => 'integer', 'tendered' => 'integer', 'change_given' => 'integer',
+            'amount' => 'integer', 'tip' => 'integer', 'tendered' => 'integer', 'change_given' => 'integer', 'reversed_total' => 'integer',
+            'business_date' => 'date:Y-m-d',
             'confirmed_at' => 'datetime', 'expires_at' => 'datetime',
         ];
     }
@@ -46,6 +48,11 @@ class Payment extends Model
                 throw new LogicException('Payment amounts never change. Tried: '.implode(', ', $changed));
             }
             $from = $payment->getOriginal('status');
+            if ($payment->isDirty('reversed_total')) {
+                if ($from !== 'confirmed' || $payment->reversed_total < $payment->getOriginal('reversed_total') || $payment->reversed_total > $payment->amount) {
+                    throw new LogicException('Only a confirmed payment can be reversed, never beyond its amount, and never undone.');
+                }
+            }
             if ($payment->isDirty('status') && ! in_array($from, ['pending', 'expired'], true)) {
                 throw new LogicException("A {$from} payment is final.");
             }
@@ -61,6 +68,11 @@ class Payment extends Model
         return $this->belongsTo(Bill::class);
     }
 
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
     public function shift(): BelongsTo
     {
         return $this->belongsTo(Shift::class);
@@ -69,6 +81,16 @@ class Payment extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function reversible(): int
+    {
+        return $this->status === 'confirmed' ? $this->amount - $this->reversed_total : 0;
+    }
+
+    public function reversals(): HasMany
+    {
+        return $this->hasMany(PaymentReversal::class);
     }
 
     public function isElectronic(): bool

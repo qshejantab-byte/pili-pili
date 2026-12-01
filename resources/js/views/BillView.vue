@@ -6,6 +6,8 @@ import BaseModal from '../components/BaseModal.vue';
 import DiscountDialog from '../components/billing/DiscountDialog.vue';
 import PaymentPanel from '../components/billing/PaymentPanel.vue';
 import SplitDialog from '../components/billing/SplitDialog.vue';
+import AmendmentPanel from '../components/corrections/AmendmentPanel.vue';
+import ReverseDialog from '../components/corrections/ReverseDialog.vue';
 import { api, ApiError } from '../api';
 import { useForm } from '../composables/useForm';
 import { formatMoney } from '../money';
@@ -29,6 +31,9 @@ const discounting = ref(null);
 const preview = ref(null);
 const confirming = ref(null); // { payment, reference }
 const failing = ref(null); // { payment, reason }
+const reversing = ref(null); // { payment, suggested }
+const refunding = ref(null); // { reversal, reference }
+const amending = ref(null); // { bill, reason }
 // Kept until the server gives a definite answer, so a retried request never records twice.
 const pendingUuids = {};
 let timer = null;
@@ -42,6 +47,13 @@ const unbilledTotal = computed(() => (data.value?.unbilled ?? []).reduce((s, l) 
 const orderPaid = computed(() => data.value?.order.status === 'paid');
 const hasPending = computed(() => activeBills.value.some((b) => b.payments.some((p) => p.status === 'pending')));
 const hasPayments = (bill) => bill.payments.some((p) => ['pending', 'confirmed'].includes(p.status));
+// The open version being amended (same number as the original paid bill).
+const amendedBill = computed(() => {
+    if (!data.value?.amendment) return null;
+    const original = data.value.bills.find((b) => b.id === data.value.amendment.original_bill_id);
+    return activeBills.value.find((b) => b.status === 'open' && b.number === original?.number) ?? null;
+});
+const modalOpen = computed(() => Boolean(splitting.value || discounting.value || confirming.value || failing.value || reversing.value || refunding.value || amending.value));
 
 async function load() {
     data.value = await api.get(`/orders/${orderId.value}/billing`);
@@ -51,7 +63,7 @@ async function load() {
 onMounted(() => {
     run(load);
     timer = setInterval(() => {
-        if (document.visibilityState === 'visible' && !busy.value && !splitting.value && !discounting.value && !confirming.value) {
+        if (document.visibilityState === 'visible' && !busy.value && !modalOpen.value) {
             load().catch(() => {});
         }
     }, REFRESH_MS);
@@ -151,6 +163,60 @@ async function confirmPayment() {
     }
 }
 
+async function reverse(body) {
+    const p = reversing.value.payment;
+    const result = await once(`reverse-${p.id}`, (id) => api.post(`/payments/${p.id}/reverse`, { ...body, client_uuid: id }));
+    if (result) {
+        reversing.value = null;
+        show(result.refund_status === 'cash_returned' ? t('reversals.cashDone') : t('reversals.refundDue'));
+        await run(load);
+    }
+}
+
+async function markRefunded() {
+    const r = refunding.value;
+    if (await run(() => api.post(`/reversals/${r.reversal.id}/refunded`, { refund_reference: r.reference }))) {
+        refunding.value = null;
+        await run(load);
+    }
+}
+
+async function startAmendment() {
+    const a = amending.value;
+    const result = await once(`amend-${a.bill.id}`, (id) => api.post(`/bills/${a.bill.id}/amend`, { client_uuid: id, reason: a.reason }));
+    if (result) {
+        amending.value = null;
+        show(t('amendments.started'));
+        await run(load);
+    }
+}
+
+async function amendRemove(lineId, body, done) {
+    const amendment = data.value.amendment;
+    const result = await once(`amend-remove-${lineId}`, (id) => api.post(`/amendments/${amendment.id}/items/${lineId}/remove`, { ...body, client_uuid: id }));
+    if (result) {
+        done();
+        await run(load);
+    }
+}
+
+async function amendAdd(body, done) {
+    const amendment = data.value.amendment;
+    const result = await once(`amend-add-${body.item_id}`, (id) => api.post(`/amendments/${amendment.id}/items`, { ...body, client_uuid: id }));
+    if (result) {
+        done();
+        await run(load);
+    }
+}
+
+async function finishAmendment() {
+    if (!window.confirm(t('amendments.finishConfirm'))) return;
+    if (await run(() => api.post(`/amendments/${data.value.amendment.id}/finish`))) {
+        show(t('amendments.finished'));
+        await run(load);
+    }
+}
+
 async function failPayment() {
     const f = failing.value;
     if (await run(() => api.post(`/payments/${f.payment.id}/fail`, { reason: f.reason }))) {
@@ -178,7 +244,7 @@ const statusClass = {
             </div>
         </div>
 
-        <p v-if="message && !splitting && !discounting && !confirming && !failing" class="rounded-lg bg-red-50 p-3 text-red-800 ring-1 ring-red-200" role="alert">{{ message }}</p>
+        <p v-if="message && !modalOpen && !data?.amendment" class="rounded-lg bg-red-50 p-3 text-red-800 ring-1 ring-red-200" role="alert">{{ message }}</p>
         <p v-if="notice" class="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800 ring-1 ring-emerald-200" role="status">{{ notice }}</p>
         <p v-if="!data && !message" class="text-slate-600">{{ t('app.loading') }}</p>
 
@@ -209,6 +275,20 @@ const statusClass = {
                     <button type="button" class="btn-primary flex-1 text-lg" :disabled="busy || data.order.draft_count > 0" @click="printBill">🧾 {{ t('billing.printBill') }}</button>
                 </div>
             </div>
+
+            <AmendmentPanel
+                v-if="data.amendment && amendedBill"
+                :amendment="data.amendment"
+                :bill="amendedBill"
+                :reasons="data.void_reasons"
+                :currency="data.settings.currency"
+                :busy="busy"
+                :errors="errors"
+                :message="message"
+                @remove="amendRemove"
+                @add="amendAdd"
+                @finish="finishAmendment"
+            />
 
             <!-- Bills -->
             <article v-for="bill in activeBills" :key="bill.id" class="card space-y-3">
@@ -253,7 +333,8 @@ const statusClass = {
                         <dd class="tabular-nums" :class="bill.service_charge_waived && 'line-through text-slate-400'">{{ money(bill.service_charge) }}</dd>
                     </div>
                     <div class="flex justify-between text-lg font-bold"><dt>{{ t('billing.total') }}</dt><dd class="tabular-nums">{{ money(bill.total) }}</dd></div>
-                    <div v-if="bill.paid_total" class="flex justify-between text-emerald-800"><dt>{{ t('billing.paid') }}</dt><dd class="tabular-nums">{{ money(bill.paid_total) }}</dd></div>
+                    <div v-if="bill.credit" class="flex justify-between text-emerald-800"><dt>{{ t('reversals.credit') }}</dt><dd class="tabular-nums">{{ money(bill.credit) }}</dd></div>
+                    <div v-if="bill.net_paid" class="flex justify-between text-emerald-800"><dt>{{ t('billing.paid') }}</dt><dd class="tabular-nums">{{ money(bill.net_paid) }}</dd></div>
                     <div v-if="bill.pending_total" class="flex justify-between text-amber-800"><dt>{{ t('billing.pending') }}</dt><dd class="tabular-nums">{{ money(bill.pending_total) }}</dd></div>
                     <div v-if="bill.status === 'open'" class="flex justify-between rounded-lg bg-slate-900 px-3 py-2 text-xl font-bold text-white">
                         <dt>{{ t('billing.balance') }}</dt><dd class="tabular-nums">{{ money(bill.balance) }}</dd>
@@ -285,6 +366,29 @@ const statusClass = {
                     </li>
                 </ul>
 
+                <div v-if="bill.refund_due > 0" class="rounded-lg bg-amber-100 p-3 font-semibold text-amber-950 ring-1 ring-amber-300" role="alert">
+                    {{ t('reversals.refundDueBanner', { amount: money(bill.refund_due) }) }}
+                </div>
+                <div v-if="bill.status === 'open' && can('payments.reverse') && bill.reversible_payments.some((p) => p.reversible > 0) && (bill.refund_due > 0 || data.order.status !== 'amending')" class="space-y-1">
+                    <h3 class="text-sm font-semibold text-slate-700">{{ t('reversals.reverseFrom') }}</h3>
+                    <ul class="flex flex-wrap gap-2">
+                        <li v-for="p in bill.reversible_payments.filter((x) => x.reversible > 0)" :key="p.id">
+                            <button type="button" class="btn-secondary min-h-10 px-3 text-sm" :disabled="busy" @click="reversing = { payment: p, suggested: bill.refund_due || p.reversible }">
+                                {{ t('reversals.reverseButton', { method: t(`billing.methods.${p.method}`), amount: money(p.reversible) }) }}
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+                <ul v-if="bill.reversals.length" class="space-y-1 text-sm">
+                    <li v-for="r in bill.reversals" :key="r.id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 ring-1 ring-red-100">
+                        <span>{{ t('reversals.line', { method: t(`billing.methods.${r.method}`), amount: money(r.amount) }) }} · {{ r.reason }} · {{ r.by }}</span>
+                        <span class="flex items-center gap-2">
+                            <span class="rounded-full px-2 py-0.5 text-xs font-bold" :class="r.refund_status === 'refund_due' ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700'">{{ t(`reversals.status.${r.refund_status}`) }}</span>
+                            <button v-if="r.refund_status === 'refund_due' && can('payments.reverse')" type="button" class="btn-secondary min-h-10 px-2 text-xs" @click="refunding = { reversal: r, reference: '' }">{{ t('reversals.markRefunded') }}</button>
+                        </span>
+                    </li>
+                </ul>
+
                 <PaymentPanel
                     v-if="bill.status === 'open' && bill.available > 0 && can('payments.take') && data.shift"
                     :bill="bill"
@@ -309,6 +413,7 @@ const statusClass = {
                             {{ bill.receipt_prints === 0 ? t('billing.printReceipt') : t('billing.reprintReceipt') }}
                         </button>
                         <button type="button" class="btn-secondary min-h-11 px-3 text-sm" :disabled="busy" @click="showPreview(bill, 'receipt')">{{ t('billing.previewReceipt') }}</button>
+                        <button v-if="can('orders.amend_paid') && !data.amendment && data.order.status === 'paid'" type="button" class="btn-secondary min-h-11 px-3 text-sm text-violet-800" :disabled="busy" @click="amending = { bill, reason: '' }">{{ t('amendments.start') }}</button>
                     </template>
                     <span v-if="!data.cashier_printers.length" class="self-center text-xs text-slate-500">{{ t('billing.noPrinter') }}</span>
                 </div>
@@ -350,6 +455,44 @@ const statusClass = {
                 <div class="flex justify-end gap-2">
                     <button type="button" class="btn-secondary" @click="failing = null">{{ t('common.cancel') }}</button>
                     <button type="submit" class="btn-danger" :disabled="busy || !failing.reason">{{ t('billing.markFailed') }}</button>
+                </div>
+            </form>
+        </BaseModal>
+
+        <ReverseDialog
+            v-if="reversing"
+            :payment="reversing.payment"
+            :suggested="reversing.suggested"
+            :currency="data.settings.currency"
+            :busy="busy"
+            :errors="errors"
+            :message="message"
+            @close="reversing = null"
+            @confirm="reverse"
+        />
+
+        <BaseModal v-if="refunding" :title="t('reversals.markRefundedTitle')" @close="refunding = null">
+            <form class="space-y-3" novalidate @submit.prevent="markRefunded">
+                <p class="text-sm text-slate-600">{{ t('reversals.markRefundedHint', { amount: money(refunding.reversal.amount) }) }}</p>
+                <label for="rref" class="label">{{ t('billing.reference') }}</label>
+                <input id="rref" v-model.trim="refunding.reference" class="field font-mono" maxlength="100" autocomplete="off">
+                <p v-if="message" class="error-text" role="alert">{{ message }}</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="btn-secondary" @click="refunding = null">{{ t('common.cancel') }}</button>
+                    <button type="submit" class="btn-primary" :disabled="busy || !refunding.reference">{{ t('reversals.markRefunded') }}</button>
+                </div>
+            </form>
+        </BaseModal>
+
+        <BaseModal v-if="amending" :title="t('amendments.startTitle', { label: amending.bill.label })" @close="amending = null">
+            <form class="space-y-3" novalidate @submit.prevent="startAmendment">
+                <p class="rounded-lg bg-violet-50 p-3 text-sm text-violet-950">{{ t('amendments.startHint') }}</p>
+                <label for="areason" class="label">{{ t('amendments.reason') }}</label>
+                <input id="areason" v-model.trim="amending.reason" class="field" maxlength="255" :placeholder="t('amendments.reasonPlaceholder')">
+                <p v-if="errors.reason || message" class="error-text" role="alert">{{ errors.reason || message }}</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="btn-secondary" @click="amending = null">{{ t('common.cancel') }}</button>
+                    <button type="submit" class="btn-primary" :disabled="busy || !amending.reason">{{ t('amendments.start') }}</button>
                 </div>
             </form>
         </BaseModal>

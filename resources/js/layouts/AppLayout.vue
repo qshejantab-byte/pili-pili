@@ -17,6 +17,7 @@ const links = computed(() => [
     { name: 'service', label: t('nav.service'), perm: ['tables.view_all', 'tables.view_assigned'] },
     { name: 'shift', label: t('nav.shift'), perm: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] },
     { name: 'pending-payments', label: t('nav.pendingPayments'), perm: ['payments.confirm'] },
+    { name: 'day-close', label: t('nav.dayClose'), perm: ['reports.dayclose', 'dayclose.approve'] },
     { name: 'assign', label: t('nav.assign'), perm: ['tables.assign', 'tables.transfer'] },
     { name: 'tables', label: t('nav.tables'), perm: ['tables.manage'] },
     { name: 'menu', label: t('nav.menu'), perm: ['menu.manage', 'prices.manage'] },

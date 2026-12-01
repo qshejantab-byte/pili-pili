@@ -28,6 +28,7 @@ class SettingsController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()\-]{6,30}$/'],
             'receipt_footer' => ['sometimes', 'nullable', 'string', 'max:255'],
             'idle_timeout_minutes' => ['sometimes', 'integer', 'min:'.Setting::MIN_IDLE_MINUTES, 'max:'.Setting::MAX_IDLE_MINUTES],
+            'day_starts_hour' => ['sometimes', 'integer', 'between:0,12'],
             'default_locale' => ['sometimes', Rule::in(['en', 'fr'])],
             'ticket_locale' => ['sometimes', Rule::in(['en', 'fr'])],
             'service_charge_enabled' => ['sometimes', 'boolean'],

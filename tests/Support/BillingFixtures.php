@@ -6,6 +6,7 @@ use App\Models\Bill;
 use App\Models\Printer;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\VoidReason;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -37,6 +38,35 @@ trait BillingFixtures
         $this->waiterUser = $this->waiter(['bills.print'], $this->t1);
         $this->cashier = $this->userWith(self::CASHIER, 'Cashier');
         $this->manager = $this->userWith(['orders.view_all', 'payments.confirm', 'pricing.apply_discount', 'bills.reprint', 'shifts.view_all'], 'Manager');
+    }
+
+    /** Phase 5: void reasons and a supervisor who can void, reverse, amend and close the day. */
+    protected function seedControls(): void
+    {
+        $this->changedMind = VoidReason::create(['name' => 'Customer changed mind']);
+        $this->spilled = VoidReason::create(['name' => 'Spilled']);
+        $this->supervisor = $this->userWith([
+            ...self::CASHIER, 'orders.void_sent', 'payments.reverse', 'orders.amend_paid', 'payments.confirm',
+            'dayclose.approve', 'reports.dayclose', 'reports.voids', 'shifts.view_all',
+        ], 'Supervisor');
+    }
+
+    protected VoidReason $changedMind;
+
+    protected VoidReason $spilled;
+
+    protected User $supervisor;
+
+    protected function voidLine(int $orderId, int $lineId, int $qty, array $extra = []): TestResponse
+    {
+        return $this->postJson("/api/orders/{$orderId}/items/{$lineId}/void", [
+            'client_uuid' => (string) Str::uuid(), 'qty' => $qty, 'void_reason_id' => $this->changedMind->id, 'disposition' => 'return_to_stock', ...$extra,
+        ]);
+    }
+
+    protected function reverse(int $paymentId, int $amount, array $extra = []): TestResponse
+    {
+        return $this->postJson("/api/payments/{$paymentId}/reverse", ['client_uuid' => (string) Str::uuid(), 'amount' => $amount, 'reason' => 'Wrong amount', ...$extra]);
     }
 
     /** Waiter sends the standard order on T1. Returns the order id. */

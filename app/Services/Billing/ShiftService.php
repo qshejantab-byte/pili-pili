@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Exceptions\PosConflict;
 use App\Models\Payment;
+use App\Models\PaymentReversal;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -66,7 +67,13 @@ final class ShiftService
     {
         $cash = $shift->payments()->where('method', 'cash')->where('status', 'confirmed')->selectRaw('COALESCE(SUM(amount + tip), 0) AS total')->value('total');
 
-        return $shift->opening_float + (int) $cash;
+        return $shift->opening_float + (int) $cash - $this->cashReversed($shift);
+    }
+
+    /** Cash handed back to customers from this drawer (phase 5 reversals). */
+    public function cashReversed(Shift $shift): int
+    {
+        return (int) PaymentReversal::query()->where('shift_id', $shift->id)->where('method', 'cash')->sum('amount');
     }
 
     /** @return array<string, mixed> */
@@ -93,6 +100,7 @@ final class ShiftService
                 'count' => (int) ($confirmed->firstWhere('method', $m)->n ?? 0),
             ]]),
             'pending' => (int) $byMethod->where('status', 'pending')->sum('n'),
+            'cash_reversed' => $this->cashReversed($shift),
         ];
     }
 }

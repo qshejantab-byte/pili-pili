@@ -36,13 +36,13 @@ const bill = (over = {}) => ({
     ],
     subtotal: 11500, discount: 0, discount_type: null, service_charge: 1150, service_charge_percent: '10', service_charge_waived: false,
     total: 12650, paid_total: 0, pending_total: 0, available: 12650, balance: 12650, has_receipt: false, bill_prints: 1, receipt_prints: 0,
-    payments: [], ...over,
+    payments: [], reversible_payments: [], reversals: [], net_paid: over.paid_total ?? 0, credit: 0, refund_due: 0, reversed_total: 0, ...over,
 });
 const billing = (over = {}) => ({
     order: { id: 7, number: 3, status: 'billed', table: { id: 1, name: 'T1' }, waiter: { id: 1, name: 'Alice' }, draft_count: 0, sent_total: 11500 },
     unbilled: [], bills: [bill()],
     settings: { currency: 'RWF', tips_enabled: true, service_charge_optional: true, default_locale: 'en' },
-    cashier_printers: [{ id: 1, name: 'Till' }], shift: { id: 5, opened_at: '2026-11-30T08:00:00+02:00' }, ...over,
+    cashier_printers: [{ id: 1, name: 'Till' }], shift: { id: 5, opened_at: '2026-11-30T08:00:00+02:00' }, amendment: null, void_reasons: [], sent_lines: [], ...over,
 });
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text().includes(text));
 

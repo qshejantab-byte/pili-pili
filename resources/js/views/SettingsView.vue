@@ -12,7 +12,7 @@ const { busy, errors, message, run } = useForm();
 const logoForm = useForm();
 
 const form = reactive({
-    venue_name: '', phone: '', receipt_footer: '', idle_timeout_minutes: 15, default_locale: 'en', ticket_locale: 'en',
+    venue_name: '', phone: '', receipt_footer: '', idle_timeout_minutes: 15, day_starts_hour: 5, default_locale: 'en', ticket_locale: 'en',
     service_charge_enabled: false, service_charge_percent: 0, service_charge_optional: false, tips_enabled: true,
 });
 const logoUrl = ref(null);
@@ -35,6 +35,7 @@ async function save() {
         phone: form.phone || null,
         receipt_footer: form.receipt_footer || null,
         idle_timeout_minutes: Number(form.idle_timeout_minutes),
+        day_starts_hour: Number(form.day_starts_hour),
         service_charge_percent: Number(form.service_charge_percent),
     };
     const data = await run(() => api.patch('/settings', body));
@@ -152,6 +153,13 @@ async function removeLogo() {
                             <option value="en">{{ t('lang.en') }}</option>
                             <option value="fr">{{ t('lang.fr') }}</option>
                         </select>
+                    </div>
+                    <div>
+                        <label for="sday" class="label">{{ t('settings.dayStarts') }}</label>
+                        <select id="sday" v-model="form.day_starts_hour" class="field">
+                            <option v-for="h in 13" :key="h - 1" :value="h - 1">{{ String(h - 1).padStart(2, '0') }}:00</option>
+                        </select>
+                        <p class="mt-1 text-xs text-slate-500">{{ t('settings.dayStartsHint') }}</p>
                     </div>
                     <div>
                         <label for="si" class="label">{{ t('settings.idle') }}</label>

@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\AccessGuard;
 use App\Services\AuditLogger;
 use App\Services\Printing\PrinterRouter;
+use App\Support\BusinessDay;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -66,8 +67,8 @@ final class OrderService
 
                 $now = now();
                 $order = Order::create([
-                    'business_date' => $now->toDateString(),
-                    'number' => $this->nextNumber($now->toDateString()),
+                    'business_date' => $businessDate = BusinessDay::today(),
+                    'number' => $this->nextNumber($businessDate),
                     'dining_table_id' => $table->id,
                     'waiter_id' => $actor->id,
                     'opened_by' => $actor->id,

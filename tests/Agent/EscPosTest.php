@@ -153,6 +153,43 @@ class EscPosTest extends TestCase
         $this->assertStringNotContainsString("\x1Dv0", (new EscPosEncoder)->encode((new TicketComposer)->compose($broken)), 'a broken logo is skipped; the receipt still prints');
     }
 
+    #[DataProvider('widths')]
+    public function test_a_cancel_ticket_tells_the_kitchen_what_not_to_make(int $chars): void
+    {
+        $payload = [
+            'type' => 'void', 'locale' => 'en', 'chars_per_line' => $chars, 'department' => 'Kitchen',
+            'order' => ['id' => 1, 'number' => 7], 'table' => ['name' => 'T4', 'area' => null], 'waiter' => 'Alice',
+            'voided_by' => 'Maya', 'voided_at' => '2026-12-01T20:15:00+02:00', 'reason' => 'Customer changed mind',
+            'lines' => [['qty' => 2, 'name' => 'Brochette de chèvre']],
+        ];
+        $layout = (new TicketComposer)->compose($payload);
+        foreach ($layout->items() as $item) {
+            if ($item['type'] === 'text') {
+                $this->assertLessThanOrEqual($layout->charsFor($item['size']), mb_strlen($item['text']));
+            }
+        }
+        $text = implode("\n", (new TextPreview)->render($layout));
+        $this->assertStringContainsString('CANCEL - DO NOT MAKE', $text);
+        $this->assertStringContainsString('- 2 x Brochette de chèvre', $text);
+        $this->assertStringContainsString('Reason: Customer changed mind', $text);
+
+        $this->expectException(UnsupportedJob::class);
+        (new TicketComposer)->compose(['type' => 'void', 'chars_per_line' => 48]);
+    }
+
+    public function test_an_amended_receipt_says_so_and_lists_the_refunds(): void
+    {
+        $payload = [...Payloads::receipt(), 'amended' => true, 'reversals' => [
+            ['method' => 'cash', 'amount' => 2_200, 'status' => 'cash_returned'],
+            ['method' => 'momo', 'amount' => 1_000, 'status' => 'refund_due'],
+        ]];
+        $text = implode("\n", (new TextPreview)->render((new TicketComposer)->compose($payload)));
+
+        $this->assertStringContainsString('AMENDED - replaces the earlier receipt', $text);
+        $this->assertMatchesRegularExpression('/^Refund Cash +-2,200 RWF$/m', $text);
+        $this->assertMatchesRegularExpression('/^Refund MTN MoMo \(to refund\) +-1,000 RWF$/m', $text);
+    }
+
     public function test_an_incomplete_bill_is_refused_rather_than_printed_with_gaps(): void
     {
         $this->expectException(UnsupportedJob::class);

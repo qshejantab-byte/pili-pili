@@ -14,7 +14,11 @@ use LogicException;
 ])]
 class Order extends Model
 {
+    /** Statuses that occupy the table (one per table, enforced by the database). */
     public const ACTIVE_STATUSES = ['open', 'billed'];
+
+    /** Statuses that block day close: not finished financially. */
+    public const UNRESOLVED_STATUSES = ['open', 'billed', 'amending'];
 
     protected $hidden = ['active_guard'];
 

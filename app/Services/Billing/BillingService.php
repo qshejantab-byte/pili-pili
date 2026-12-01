@@ -15,6 +15,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Printing\PrinterRouter;
+use App\Support\BusinessDay;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -303,25 +304,52 @@ final class BillingService
      */
     public function settle(User $actor, Order $order, Bill $bill, ?int $printerId = null): void
     {
-        if ($bill->status === 'open' && $bill->paid_total >= $bill->total) {
-            $bill->forceFill(['status' => 'paid', 'paid_at' => now()])->save();
-            $receipt = Receipt::create(['bill_id' => $bill->id, 'payload' => $this->tickets->content($bill->refresh(), true), 'created_at' => now()]);
-            $bill->setRelation('receipt', $receipt);
-            $this->audit->record('bill.paid', $bill, ['status' => 'open'], ['status' => 'paid', 'total' => $bill->total, 'paid_total' => $bill->paid_total]);
-            $this->queueReceiptPrint($actor, $bill, null, $printerId ? PrinterRouter::cashier($printerId) : null);
+        // During an amendment the manager finishes explicitly (AmendmentService::finish), even if the amounts already match.
+        if ($order->status === 'amending') {
+            return;
+        }
+        if ($bill->status === 'open' && $bill->netPaid() === $bill->total && ! $this->hasPendingPayments($bill)) {
+            $this->markPaid($actor, $bill, $printerId);
         }
 
         $this->closeOrderIfSettled($order);
     }
 
-    /** A billed order whose every sent quantity is on a paid bill is closed, and its table freed. */
-    private function closeOrderIfSettled(Order $order): void
+    /** Bill paid: its receipt (content fixed now) is created and printed. Caller holds the locks. */
+    public function markPaid(User $actor, Bill $bill, ?int $printerId = null, array $context = []): void
+    {
+        $bill->forceFill(['status' => 'paid', 'paid_at' => now()])->save();
+        $receipt = Receipt::create(['bill_id' => $bill->id, 'payload' => $this->tickets->content($bill->refresh(), true), 'created_at' => now()]);
+        $bill->setRelation('receipt', $receipt);
+        $this->audit->record('bill.paid', $bill, ['status' => 'open'], ['status' => 'paid', 'total' => $bill->total, 'net_paid' => $bill->netPaid()], $context ?: null);
+        $this->queueReceiptPrint($actor, $bill, null, $printerId ? PrinterRouter::cashier($printerId) : null);
+    }
+
+    public function hasPendingPayments(Bill $bill): bool
+    {
+        return $bill->payments()->where('status', 'pending')->where('expires_at', '>', now())->exists();
+    }
+
+    /**
+     * A billed order whose every remaining sent unit is on a paid bill is closed, and its table freed.
+     * An order whose every sent unit was voided, with nothing billed or paid, is cancelled.
+     */
+    public function closeOrderIfSettled(Order $order): void
     {
         $order->refresh();
         $openBills = Bill::where('order_id', $order->id)->where('status', 'open')->exists();
         $sent = $order->lines()->where('status', 'sent')->get();
         $active = Bill::where('order_id', $order->id)->whereIn('status', ['open', 'paid'])->get();
         $fullyBilled = $this->unbilled($sent, $active) === [] && ! $order->lines()->where('status', 'draft')->exists();
+
+        if (in_array($order->status, ['open', 'billed'], true) && $active->isEmpty() && ! $order->lines()->where('status', 'draft')->exists()
+            && $sent->isNotEmpty() && $sent->every(fn (OrderItem $l) => $l->activeQty() === 0)) {
+            $order->forceFill(['status' => 'void', 'closed_at' => now()])->save();
+            DiningTable::whereKey($order->dining_table_id)->update(['status' => 'free']);
+            $this->audit->record('order.cancelled', $order, ['status' => 'open'], ['status' => 'void'], ['reason' => 'every sent item was voided']);
+
+            return;
+        }
 
         if ($order->status === 'billed' && ! $openBills && $fullyBilled) {
             $order->forceFill(['status' => 'paid', 'closed_at' => now()])->save();
@@ -330,6 +358,34 @@ final class BillingService
                 'bills' => $active->map(fn (Bill $b) => ['id' => $b->id, 'label' => $b->label(), 'total' => $b->total])->all(),
             ]);
         }
+    }
+
+    /**
+     * Takes voided units off an open bill: a new version without them (credited with what was already paid,
+     * through the bill number lineage). Called with the order and bill locked, and no pending payment on the bill.
+     *
+     * @param  array<int, int>  $remove  order_item_id => qty
+     */
+    public function removeUnits(User $actor, Bill $bill, array $remove, array $context): Bill
+    {
+        $lines = [];
+        foreach ($this->linesOf($bill) as $line) {
+            $line['qty'] -= $remove[$line['order_item_id']] ?? 0;
+            if ($line['qty'] < 0) {
+                throw new \LogicException('Removing more units than the bill holds.');
+            }
+            if ($line['qty'] > 0) {
+                $lines[] = $line;
+            }
+        }
+        $changes = [];
+        if ($bill->discount_type === 'amount') {
+            $subtotal = array_sum(array_map(fn ($l) => $l['qty'] * $l['unit_price'], $lines));
+            $changes['discount_value'] = min((int) $bill->discount_value, $subtotal) ?: null;
+            $changes['discount_type'] = $changes['discount_value'] ? 'amount' : null;
+        }
+
+        return $this->reissue($actor, $bill, $lines, $changes, 'bill.versioned', [...$context, 'reason' => 'units voided']);
     }
 
     // ── Helpers ──
@@ -354,7 +410,7 @@ final class BillingService
 
         $out = [];
         foreach ($sent as $line) {
-            $left = $line->qty - (int) ($billed[$line->id] ?? 0);
+            $left = $line->activeQty() - (int) ($billed[$line->id] ?? 0);
             if ($left < 0) {
                 throw new \LogicException("Order line {$line->id} is billed more than ordered."); // guarded everywhere; never expected
             }
@@ -398,7 +454,7 @@ final class BillingService
     }
 
     /** @return list<array{order_item_id: int, item_name: string, note: ?string, qty: int, unit_price: int}> */
-    private function linesOf(Bill $bill): array
+    public function linesOf(Bill $bill): array
     {
         return $bill->lines()->orderBy('id')->get()->map(fn (BillLine $l) => [
             'order_item_id' => $l->order_item_id, 'item_name' => $l->item_name, 'note' => $l->note, 'qty' => $l->qty, 'unit_price' => $l->unit_price,
@@ -422,7 +478,7 @@ final class BillingService
      *
      * @param  array<string, mixed>  $changes
      */
-    private function reissue(User $actor, Bill $old, array $lines, array $changes, string $action, array $context = []): Bill
+    public function reissue(User $actor, Bill $old, array $lines, array $changes, string $action, array $context = []): Bill
     {
         $new = $this->createBill($actor, $old->order, $lines, [
             'number' => $old->number,
@@ -464,7 +520,7 @@ final class BillingService
             $totals['total'] = $totals['subtotal'] - $totals['discount'] + $totals['service_charge'];
         }
 
-        $businessDate = $options['business_date'] ?? now()->toDateString();
+        $businessDate = $options['business_date'] ?? BusinessDay::today();
         $bill = Bill::create([
             'order_id' => $order->id,
             'number' => $options['number'] ?? $this->nextNumber($businessDate),

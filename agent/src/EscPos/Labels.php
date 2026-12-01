@@ -18,6 +18,8 @@ final class Labels
             'paid' => 'Already paid', 'balance' => 'TO PAY', 'not_receipt' => 'This is not a receipt.',
             'cash' => 'Cash', 'momo' => 'MTN MoMo', 'card' => 'Card', 'received' => 'Received', 'change' => 'CHANGE',
             'tip' => 'Tip', 'cashier' => 'Cashier', 'thanks' => 'Thank you!',
+            'void_title' => 'CANCEL - DO NOT MAKE', 'reason' => 'Reason', 'by' => 'By',
+            'amended' => 'AMENDED - replaces the earlier receipt', 'refund' => 'Refund', 'refund_due' => 'to refund',
         ],
         'fr' => [
             'table' => 'TABLE', 'order' => 'Commande', 'waiter' => 'Serveur', 'sent' => 'Envoyé', 'send_no' => 'envoi',
@@ -31,6 +33,8 @@ final class Labels
             'paid' => 'Déjà payé', 'balance' => 'À PAYER', 'not_receipt' => "Ceci n'est pas un reçu.",
             'cash' => 'Espèces', 'momo' => 'MTN MoMo', 'card' => 'Carte', 'received' => 'Reçu', 'change' => 'MONNAIE',
             'tip' => 'Pourboire', 'cashier' => 'Caissier', 'thanks' => 'Merci !',
+            'void_title' => 'ANNULÉ - NE PAS PRÉPARER', 'reason' => 'Motif', 'by' => 'Par',
+            'amended' => 'MODIFIÉ - remplace le reçu précédent', 'refund' => 'Remboursement', 'refund_due' => 'à rembourser',
         ],
     ];
 

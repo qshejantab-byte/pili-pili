@@ -17,23 +17,24 @@ use LogicException;
 #[Fillable([
     'order_id', 'number', 'version', 'business_date', 'origin', 'origin_bill_id', 'status', 'locale',
     'subtotal', 'discount_type', 'discount_value', 'discount_reason', 'discount_by', 'discount',
-    'service_charge_bp', 'service_charge_waived', 'service_charge', 'total', 'paid_total', 'created_by',
+    'service_charge_bp', 'service_charge_waived', 'service_charge', 'total', 'paid_total', 'reversed_total', 'created_by',
     'client_uuid', 'superseded_at', 'paid_at',
 ])]
 class Bill extends Model
 {
     /** Fields that may change after creation. Everything else is fixed. */
-    private const MUTABLE = ['status', 'paid_total', 'superseded_at', 'paid_at', 'updated_at'];
+    private const MUTABLE = ['status', 'paid_total', 'reversed_total', 'superseded_at', 'paid_at', 'updated_at'];
 
     /** Allowed status changes. */
-    private const TRANSITIONS = ['open' => ['paid', 'superseded'], 'paid' => [], 'superseded' => []];
+    /** paid → superseded happens only when a manager amends a paid bill (a new version replaces it). */
+    private const TRANSITIONS = ['open' => ['paid', 'superseded'], 'paid' => ['superseded'], 'superseded' => []];
 
     protected function casts(): array
     {
         return [
             'business_date' => 'date:Y-m-d', 'version' => 'integer', 'subtotal' => 'integer', 'discount_value' => 'integer',
             'discount' => 'integer', 'service_charge_bp' => 'integer', 'service_charge_waived' => 'boolean',
-            'service_charge' => 'integer', 'total' => 'integer', 'paid_total' => 'integer',
+            'service_charge' => 'integer', 'total' => 'integer', 'paid_total' => 'integer', 'reversed_total' => 'integer',
             'superseded_at' => 'datetime', 'paid_at' => 'datetime',
         ];
     }
@@ -50,6 +51,9 @@ class Bill extends Model
                 if (! in_array($bill->status, self::TRANSITIONS[$from] ?? [], true)) {
                     throw new LogicException("A bill cannot go from {$from} to {$bill->status}.");
                 }
+            }
+            if ($bill->reversed_total < $bill->getOriginal('reversed_total')) {
+                throw new LogicException('The reversed total of a bill never goes down.');
             }
             if ($bill->paid_total < $bill->getOriginal('paid_total')) {
                 throw new LogicException('The paid total of a bill never goes down (reversals are new records).');
@@ -88,8 +92,29 @@ class Bill extends Model
         return $this->version > 1 ? "{$this->number} v{$this->version}" : $this->number;
     }
 
+    /**
+     * Money received for this customer bill: confirmed payments minus reversals, over every version of the
+     * same bill number up to this one. Payments stay on the version they were taken on; a new version
+     * (after an amendment or a void) is credited with them instead of moving them.
+     */
+    public function netPaid(): int
+    {
+        return (int) self::query()
+            ->where('number', $this->number)
+            ->where('version', '<=', $this->version)
+            ->selectRaw('COALESCE(SUM(paid_total - reversed_total), 0) AS net')
+            ->value('net');
+    }
+
+    /** What is still owed (never negative); see refundDue() for the opposite case. */
     public function balance(): int
     {
-        return max(0, $this->total - $this->paid_total);
+        return max(0, $this->total - $this->netPaid());
+    }
+
+    /** More was paid than the bill now asks (after an amendment or a void): must be reversed before settling. */
+    public function refundDue(): int
+    {
+        return max(0, $this->netPaid() - $this->total);
     }
 }

@@ -1,4 +1,4 @@
-# Billing, payments, receipts and shifts (phase 4)
+# Billing, payments, receipts, shifts and financial controls (phases 4 and 5)
 
 How money flows through PILI POS, and the rules the code enforces. Plan references: `POS_REBUILD_PLAN.md` §5 steps 5, 6 and 8, and §5.2.
 
@@ -88,14 +88,14 @@ Bills and receipts are ordinary print jobs (`kind` `bill` / `receipt`). The phas
 
 ## Shifts
 
-**Expected cash** = opening float + confirmed cash payments (amount + tip). Change handed back never entered the drawer, so it is already left out.
+**Expected cash** = opening float + confirmed cash payments (amount + tip) − cash given back by reversals on this shift. Change handed back never entered the drawer, so it is already left out.
 
 On closing:
 - counted − expected = variance;
 - a variance needs a note;
 - a closed shift never changes.
 
-Each person closes their own shift. Seeing other people's shifts needs `shifts.view_all`. Day close is phase 5.
+Each person closes their own shift. Seeing other people's shifts needs `shifts.view_all`. Day close is described below.
 
 ## Permissions
 
@@ -110,5 +110,125 @@ Each person closes their own shift. Seeing other people's shifts needs `shifts.v
 | Confirm or fail a card/MoMo payment; list pending payments | `payments.confirm` (new in phase 4) |
 | Cancel a pending payment | its recorder, or `payments.confirm` |
 | Open / close own shift | `shifts.open_own` / `shifts.close_own` |
+| Void a sent item | `orders.void_sent` |
+| Reverse a payment; mark a refund as made | `payments.reverse` (cash also needs the reverser's open shift) |
+| Correct a paid bill (amendment) | `orders.amend_paid` (adding an item at a different price also needs `pricing.override`) |
+| View the day-close report and closed days | `reports.dayclose` or `dayclose.approve` |
+| View corrections (voids, reversals, amendments) | `reports.voids`, `reports.dayclose` or `dayclose.approve` |
+| Close a day; add a note to a closed day | `dayclose.approve` |
+| Carry an order over to the next day | Owner only |
 
-Every change writes an audit row with the user, the action and the before/after values: `bill.created`, `bill.versioned`, `bill.discounted`, `bill.service_charge_removed`, `bill.split`, `bill.printed`, `bill.paid`, `payment.recorded`, `payment.confirmed`, `payment.failed`, `payment.cancelled`, `payment.expired`, `receipt.printed`, `receipt.reprinted`, `order.paid`, `order.reopened`, `shift.opened`, `shift.closed`. Denials are logged as `access.denied`.
+Every change writes an audit row with the user, the action and the before/after values: `bill.created`, `bill.versioned`, `bill.discounted`, `bill.service_charge_removed`, `bill.split`, `bill.printed`, `bill.paid`, `payment.recorded`, `payment.confirmed`, `payment.failed`, `payment.cancelled`, `payment.expired`, `receipt.printed`, `receipt.reprinted`, `order.paid`, `order.reopened`, `shift.opened`, `shift.closed`, and from phase 5 `order_item.voided_sent`, `order.cancelled`, `payment.reversed`, `payment.refunded`, `bill.amendment_started`, `order.amendment_started`, `order_item.added_in_amendment`, `order.amendment_completed`, `order.carried_over`, `day.closed`, `day.note_added`. Denials are logged as `access.denied`.
+
+---
+
+# Phase 5: financial controls
+
+Nothing is ever edited or deleted to correct a mistake. Every correction is a **new, permanent record** linked to the original, with who, when and why. Model guards refuse updates and deletes, and database CHECK constraints keep the counters honest.
+
+## Business day
+
+- The venue runs on **Africa/Kigali** time (`APP_TIMEZONE`).
+- A business day starts at `settings.day_starts_hour` (default **05:00**, Settings → *Day starts at*, 00–12) and lasts 24 hours. An order placed at 01:30 belongs to the previous evening.
+- `App\Support\BusinessDay::today()` gives the open business day. **Once a day is closed, new activity goes to the next day**, even if the clock has not reached the next day's start yet.
+- Orders, bills, payments, voids and reversals each store the business date they happened on. Payments and reversals use the date they were **confirmed / made**, not the order's date.
+
+## Voiding sent items
+
+A void removes units of a line that has already gone to the kitchen or bar.
+
+- **Required:** `orders.void_sent`, a void reason (from Settings), a quantity, and what happens to the goods: **back to stock** or **wasted**. An optional note.
+- **Partial quantities** are allowed. A void can never exceed the units still standing (`order_items.voided_qty ≤ qty`, checked under a row lock and by a CHECK constraint). A second attempt at the same units is refused.
+- **The original line is never changed** except its `voided_qty` counter, which only grows. Each void is its own row in `order_item_voids`, with the price, reason name, disposition and amount frozen at that moment.
+- **Bills:** units come off the part not yet billed first. Then they come off an **open** bill, which is reissued as a new version (the old one stays `superseded`). Money already paid on it carries over (see *Lineage credit*). A unit on a **paid** bill cannot be voided directly: the answer is *void_needs_amendment* — correct the paid bill instead.
+- **Kitchen and bar:** if the original ticket has not printed yet and every unit on it is voided, the ticket is cancelled. Otherwise a **CANCEL - DO NOT MAKE** ticket prints on the department's printer (agent 1.2.0, payload type `void`).
+- **Whole order voided:** when every sent unit is voided and no bill holds money, the order becomes `void` and the table is freed.
+- **Stock:** the disposition is recorded now. Stock movements are applied from phase 8.
+- **Idempotent:** the same `client_uuid` returns the same void.
+
+## Reversing a payment
+
+A reversal takes back all or part of a **confirmed** payment. The original payment is never changed except its `reversed_total` counter (CHECK `reversed_total ≤ amount`).
+
+- **Required:** `payments.reverse`, an amount up to what is still reversible, and a reason.
+- **When:** on the open (current) bill version, or on a paid bill **during an amendment**. Reversing a paid bill outside an amendment is refused (*reverse_needs_amendment*), so receipts stay true.
+- **Cash:** the money comes out of the reverser's drawer. They need an open shift, and the shift's expected cash goes down by the amount. The reversal is marked `cash_returned`.
+- **MoMo and card:** the reversal is recorded as **`refund_due`**. PILI POS does **not** claim the provider refunded anything. Staff make the refund in the MoMo app or on the card terminal, then press **Mark refunded** and type the provider's reference. This sets `refunded` with `refund_source = manual`.
+- **Phase 4b boundary:** `PaymentService::markRefunded($actor, $reversal, $reference, source: 'provider')` is the single entry point a provider refund callback will use. It is the only change a reversal row ever accepts (`refund_due → refunded`).
+- **Idempotent and concurrent-safe:** the same `client_uuid` returns the same reversal. Locks are taken order → bill → payment, so two people cannot reverse the same money.
+
+## Lineage credit
+
+A bill number can have several versions (v1, v2, v3…). Money is credited to the **line of versions**, not to one row:
+
+```
+netPaid(bill) = Σ (paid_total − reversed_total) over every version of the same number up to this one
+balance       = max(0, total − netPaid − pending)
+refundDue     = max(0, netPaid − total)
+```
+
+So when a voided item reissues a part-paid bill, the earlier payment still counts, and receipts list payments and reversals from every version.
+
+## Correcting a paid bill (amendment)
+
+1. **Start.** Someone with `orders.amend_paid` presses *Correct this bill* and gives a reason. An `order_amendments` row opens (only one per order at a time), the order becomes `amending` (it does not hold the table), and a **new version** of the bill is made with origin `amendment`. The paid version becomes `superseded`. Its payments and receipt stay exactly as they were.
+2. **Change.**
+   - **Remove units:** this is a void (reason + back to stock / wasted), linked to the amendment.
+   - **Add a forgotten item:** a new line linked to the amendment, sent to the kitchen or bar as usual. A price different from the menu needs `pricing.override`.
+3. **Settle the difference** through the normal screens:
+   - new total higher: take a payment as usual;
+   - new total lower: **reverse** part of a payment (cash from the drawer, or MoMo/card as *refund due*).
+4. **Finish.** This is allowed only when net paid equals the new total exactly. Otherwise the server answers *amendment_to_collect* / *amendment_to_refund* with the amount. The bill is paid again, a **new receipt marked AMENDED** prints with the refund lines, and the order returns to `paid`.
+
+An open amendment blocks the day close.
+
+## Day close
+
+**Who:** `dayclose.approve` closes; `reports.dayclose` can view. Screen: *Day close*.
+
+**The report** for a business day has four parts:
+
+- **Sales** (accrual: the day's orders, whenever they are paid):
+  - `gross` = Σ qty × unit price of sent lines;
+  - `voided` = Σ void amounts;
+  - `discounts` and `service_charge` from active (open or paid) bills;
+  - `net = gross − voided − discounts + service_charge`;
+  - `billed` = Σ active bill totals; `not_billed` = (gross − voided) − Σ active bill subtotals;
+  - `paid` = Σ netPaid of active bills; `outstanding = billed − paid + not_billed`.
+- **Money** (cash basis: what moved that day, whatever order it belongs to), by method:
+  - `received` = confirmed payment amounts, with `tips` shown separately;
+  - `reversed` = reversals made that day;
+  - `net = received − reversed`;
+  - `refunds_due` = MoMo/card reversals not yet marked refunded.
+- **Cash drawers:** every shift that took or gave back cash that day, with expected, counted and difference.
+- **Voids:** count, value back to stock, value wasted. Plus *corrections today*: voids, payments and reversals made today on earlier days' orders, so they are visible without being counted twice in sales.
+
+**Reconciliation** — independent checks; any failure blocks the close:
+
+1. every active bill: Σ line totals = Σ qty × unit price = subtotal, and total = subtotal − discount + service charge;
+2. every paid bill: netPaid = total;
+3. sales identity: `net = billed + not_billed`, and `not_billed ≥ 0`;
+4. every payment: `reversed_total` = Σ its reversal rows (and never more than its amount);
+5. every order line: `voided_qty` = Σ its void rows.
+
+**No double counting:** sales count each order once, on its own business day. Money counts each payment on the day it was confirmed and each reversal on the day it was made. Tips are outside sales.
+
+**Blockers** (the *Close* button stays disabled and the reasons are listed):
+
+- unresolved orders (`open`, `billed`, `amending`) from this day or earlier that were not carried over;
+- pending MoMo/card payments;
+- open shifts that handled money that day;
+- an earlier day that is not closed;
+- a failed reconciliation.
+
+**Carry-over:** only the **Owner** can carry an unresolved order to the next day, with a reason (`carry_overs`, once per order and day). The order stays open and appears in the next day's list. Its sales stay on its own day.
+
+**Closing** stores a permanent `day_closes` row:
+
+- a frozen **snapshot** of the whole report, the cash difference, the closer and a note;
+- once per business date (unique), idempotent per `client_uuid`;
+- a second close is refused (*day_closed*).
+
+A closed day's figures never change: the screen shows the snapshot. Later corrections (a void or reversal on an old order) land on **today's** report under *corrections today*.
+
+**Correction after close:** add a note (`day_close_addenda`, `dayclose.approve`). It is shown with the closed day, while the snapshot itself is never edited.

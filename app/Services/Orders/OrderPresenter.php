@@ -41,6 +41,8 @@ final class OrderPresenter
                 'item_name' => $l->item_name,
                 'department_id' => $l->department_id,
                 'qty' => $l->qty,
+                'voided_qty' => $l->voided_qty,
+                'active_qty' => $l->activeQty(),
                 'note' => $l->note,
                 'base_price' => $l->base_price,
                 'unit_price' => $l->unit_price,

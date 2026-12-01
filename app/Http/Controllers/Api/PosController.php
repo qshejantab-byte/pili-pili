@@ -8,6 +8,7 @@ use App\Models\DiningTable;
 use App\Models\Item;
 use App\Models\Menu;
 use App\Models\OrderItem;
+use App\Models\VoidReason;
 use App\Services\Orders\PriceResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class PosController extends Controller
             ->whereIn('order_id', $orderIds)
             ->where('status', '!=', 'void')
             ->groupBy('order_id')
-            ->select('order_id', DB::raw('SUM(qty * unit_price) AS total'), DB::raw("SUM(status = 'draft') AS drafts"))
+            ->select('order_id', DB::raw('SUM((qty - voided_qty) * unit_price) AS total'), DB::raw("SUM(status = 'draft') AS drafts"))
             ->get()
             ->keyBy('order_id');
 
@@ -63,6 +64,12 @@ class PosController extends Controller
                 ] : null,
             ];
         })]);
+    }
+
+    /** Active void reasons, for voiding sent items. */
+    public function voidReasons(): JsonResponse
+    {
+        return response()->json(['data' => VoidReason::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])]);
     }
 
     /** Only what can be sold now: active menus, categories, items and departments, at today's price. */
