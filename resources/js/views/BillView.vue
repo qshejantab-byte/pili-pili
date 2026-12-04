@@ -260,8 +260,8 @@ async function failPayment() {
         <header class="mb-5 flex flex-wrap items-center gap-3 sm:mb-6">
             <RouterLink :to="{ name: 'order', params: { id: orderId } }" class="btn-secondary btn-icon size-11 shrink-0" :aria-label="t('billing.backToOrder')"><ArrowLeft class="size-5" aria-hidden="true" /></RouterLink>
             <div v-if="data" class="min-w-0 flex-1">
-                <h1 class="flex items-baseline gap-2 truncate text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">
-                    {{ t('billing.title') }} · {{ data.order.table.name }} <span class="num text-lg font-medium text-stone-500">#{{ data.order.number }}</span>
+                <h1 class="flex items-baseline gap-2 truncate text-[1.5rem] leading-tight font-semibold tracking-[-0.025em] sm:text-[1.75rem]">
+                    {{ t('billing.title') }} · {{ data.order.table.name }} <span class="num text-lg font-medium text-stone-600">#{{ data.order.number }}</span>
                 </h1>
                 <p class="mt-1 flex items-center gap-2 text-sm text-stone-600">{{ data.order.waiter.name }} <span :class="orderTone[data.order.status]">{{ t(`order.status.${data.order.status}`) }}</span></p>
             </div>
@@ -288,12 +288,12 @@ async function failPayment() {
                     <h2 class="section-title">{{ activeBills.length ? t('billing.newItems') : t('billing.toBill') }}</h2>
                     <span class="num text-lg font-semibold">{{ money(unbilledTotal) }}</span>
                 </div>
-                <ul class="divide-y divide-stone-100 px-4 sm:px-5">
+                <ul class="divide-y divide-line/70 px-4 sm:px-5">
                     <li v-for="l in data.unbilled" :key="l.order_item_id" class="flex justify-between gap-3 py-2 text-[0.9375rem]">
                         <span><span class="num font-semibold">{{ l.qty }}</span> × {{ l.item_name }}</span><span class="num">{{ money(l.qty * l.unit_price) }}</span>
                     </li>
                 </ul>
-                <div v-if="can('bills.print')" class="flex flex-col gap-3 border-t border-stone-200 p-4 sm:flex-row sm:items-center sm:px-5">
+                <div v-if="can('bills.print')" class="flex flex-col gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:px-5">
                     <div role="group" :aria-label="t('billing.customerLanguage')" class="segmented">
                         <button v-for="l in ['en', 'fr']" :key="l" type="button" class="segment min-h-10 flex-1" :aria-pressed="customerLocale === l" @click="customerLocale = l">{{ t(`lang.${l}`) }}</button>
                     </div>
@@ -331,8 +331,8 @@ async function failPayment() {
 
                 <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                     <!-- Receipt -->
-                    <div class="p-4 sm:p-5 lg:border-r lg:border-stone-200">
-                        <ul class="divide-y divide-dashed divide-stone-200 text-[0.9375rem]">
+                    <div class="p-4 sm:p-5 lg:border-r lg:border-line">
+                        <ul class="divide-y divide-dashed divide-line text-[0.9375rem]">
                             <li v-for="l in bill.lines" :key="l.id" class="flex justify-between gap-3 py-2">
                                 <span class="min-w-0 break-words">
                                     <span class="num font-semibold">{{ l.qty }}×</span> {{ l.item_name }}<span v-if="l.qty > 1" class="num text-stone-500"> @ {{ money(l.unit_price) }}</span>
@@ -342,7 +342,7 @@ async function failPayment() {
                             </li>
                         </ul>
 
-                        <dl class="mt-3 border-t border-stone-200 pt-3 text-[0.9375rem]">
+                        <dl class="mt-3 border-t border-line pt-3 text-[0.9375rem]">
                             <div class="kv"><dt class="text-stone-600">{{ t('billing.subtotal') }}</dt><dd class="num">{{ money(bill.subtotal) }}</dd></div>
                             <div v-if="bill.discount" class="kv text-emerald-800">
                                 <dt>{{ t('billing.discount') }}<template v-if="bill.discount_type === 'percent'"> {{ bill.discount_value }}%</template> <span class="text-stone-500">({{ bill.discount_reason }})</span></dt>
@@ -363,20 +363,20 @@ async function failPayment() {
                                 </dt>
                                 <dd class="num" :class="bill.service_charge_waived && 'text-stone-400 line-through'">{{ money(bill.service_charge) }}</dd>
                             </div>
-                            <div class="kv mt-1 border-t border-stone-200 pt-2 text-lg font-semibold"><dt>{{ t('billing.total') }}</dt><dd class="num">{{ money(bill.total) }}</dd></div>
+                            <div class="kv mt-1 border-t border-line pt-2 text-lg font-semibold"><dt>{{ t('billing.total') }}</dt><dd class="num">{{ money(bill.total) }}</dd></div>
                             <div v-if="bill.credit" class="kv text-emerald-800"><dt>{{ t('reversals.credit') }}</dt><dd class="num">{{ money(bill.credit) }}</dd></div>
                             <div v-if="bill.net_paid" class="kv text-emerald-800"><dt>{{ t('billing.paid') }}</dt><dd class="num">{{ money(bill.net_paid) }}</dd></div>
                             <div v-if="bill.pending_total" class="kv text-violet-800"><dt>{{ t('billing.pending') }}</dt><dd class="num">{{ money(bill.pending_total) }}</dd></div>
                         </dl>
-                        <div v-if="bill.status === 'open'" class="mt-3 flex items-baseline justify-between rounded-xl bg-night-900 px-4 py-3 text-white">
-                            <span class="font-semibold">{{ t('billing.balance') }}</span><span class="num text-2xl font-semibold">{{ money(bill.balance) }}</span>
+                        <div v-if="bill.status === 'open'" class="surface-night mt-4 flex items-baseline justify-between rounded-2xl px-5 py-4 shadow-(--shadow-float)" data-test="to-pay">
+                            <span class="font-semibold text-night-300">{{ t('billing.balance') }}</span><span class="display-num text-white">{{ money(bill.balance) }}</span>
                         </div>
                     </div>
 
                     <!-- Money -->
-                    <div class="space-y-4 border-t border-stone-200 p-4 sm:p-5 lg:border-t-0">
+                    <div class="space-y-4 border-t border-line p-4 sm:p-5 lg:border-t-0">
                         <ul v-if="bill.payments.length" class="space-y-2">
-                            <li v-for="p in bill.payments" :key="p.id" class="rounded-xl border border-stone-200 bg-white p-3 text-sm">
+                            <li v-for="p in bill.payments" :key="p.id" class="rounded-xl border border-line bg-white p-3 text-sm">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <span class="font-semibold">{{ t(`billing.methods.${p.method}`) }} · <span class="num">{{ money(p.amount) }}</span></span>
                                     <span :class="payTone[p.status]">{{ t(`billing.paymentStatus.${p.status}`) }}</span>
@@ -451,7 +451,7 @@ async function failPayment() {
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 border-t border-stone-200 bg-stone-50/70 px-4 py-3 sm:px-5">
+                <div class="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2/70 px-4 py-3 sm:px-5">
                     <template v-if="bill.status === 'open'">
                         <button v-if="bill.bill_prints === 0 ? can('bills.print') : can('bills.reprint')" type="button" class="btn-secondary btn-sm" :disabled="busy || !data.cashier_printers.length" @click="reprintBill(bill)">
                             <Printer class="size-4" aria-hidden="true" />{{ bill.bill_prints === 0 ? t('billing.print') : t('billing.reprint') }}
@@ -473,7 +473,7 @@ async function failPayment() {
 
             <div v-if="oldBills.length">
                 <button type="button" class="btn-ghost btn-sm -ml-2" :aria-expanded="showHistory" @click="showHistory = !showHistory"><FileClock class="size-4" aria-hidden="true" />{{ t('billing.history', { n: oldBills.length }) }}</button>
-                <ul v-if="showHistory" class="panel mt-2 divide-y divide-stone-100">
+                <ul v-if="showHistory" class="panel mt-2 divide-y divide-line/70">
                     <li v-for="b in oldBills" :key="b.id" class="flex justify-between gap-2 px-4 py-2.5 text-sm text-stone-600">
                         <span>{{ b.label }} · {{ t('billing.status.superseded') }} · {{ time(b.created_at) }}</span><span class="num line-through">{{ money(b.total) }}</span>
                     </li>
@@ -552,7 +552,7 @@ async function failPayment() {
         </BaseModal>
 
         <BaseModal v-if="preview" :title="preview.title" size="sm" @close="preview = null">
-            <pre class="overflow-x-auto rounded-xl border border-stone-200 bg-[#fffdf8] p-4 font-mono text-xs leading-snug text-stone-800">{{ preview.lines.join('\n') }}</pre>
+            <pre class="overflow-x-auto rounded-xl border border-line bg-[#fffdf8] p-4 font-mono text-xs leading-snug text-stone-800">{{ preview.lines.join('\n') }}</pre>
         </BaseModal>
     </section>
 </template>

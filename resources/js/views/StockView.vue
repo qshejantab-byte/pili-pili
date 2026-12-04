@@ -59,11 +59,11 @@ function updated(item) {
         </PageHeader>
         <p v-if="message" class="alert-bad mb-4" role="alert">{{ message }}</p>
 
-        <div v-if="tabs.length > 1" role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 [scrollbar-width:none]">
+        <div v-if="tabs.length > 1" role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
             <button
                 v-for="x in tabs" :key="x.key" type="button" role="tab" :aria-selected="tab === x.key" :data-test="`tab-${x.key}`"
                 class="-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.9375rem] font-semibold whitespace-nowrap transition"
-                :class="tab === x.key ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-500 hover:text-stone-800'" @click="tab = x.key"
+                :class="tab === x.key ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-600 hover:text-stone-900'" @click="tab = x.key"
             >
                 <component :is="x.icon" class="size-4" aria-hidden="true" />{{ t(`stock.tabs.${x.key}`) }}
             </button>

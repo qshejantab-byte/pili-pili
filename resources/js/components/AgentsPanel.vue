@@ -55,7 +55,7 @@ async function revoke(agent) {
             <h2 class="section-title text-lg">{{ t('agents.title') }}</h2>
             <p class="text-sm text-stone-600">{{ t('agents.intro') }}</p>
         </div>
-        <ul class="divide-y divide-stone-100">
+        <ul class="divide-y divide-line/70">
             <li v-for="a in agents" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 py-2" :class="a.revoked && 'opacity-50'">
                 <span>
                     <span class="font-medium">{{ a.name }}</span>

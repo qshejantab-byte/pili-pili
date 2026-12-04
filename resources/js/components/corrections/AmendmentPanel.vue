@@ -62,9 +62,9 @@ function confirmAdd() {
 
         <div class="space-y-4 p-4 sm:p-5">
             <dl class="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
-                <div class="rounded-xl border border-stone-200 px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.originalTotal') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(amendment.original_total) }}</dd></div>
-                <div class="rounded-xl border border-stone-200 px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.newTotal') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(bill.total) }}</dd></div>
-                <div class="rounded-xl border border-stone-200 px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.paid') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(bill.net_paid) }}</dd></div>
+                <div class="rounded-xl border border-line px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.originalTotal') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(amendment.original_total) }}</dd></div>
+                <div class="rounded-xl border border-line px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.newTotal') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(bill.total) }}</dd></div>
+                <div class="rounded-xl border border-line px-3 py-2.5"><dt class="text-stone-600">{{ t('amendments.paid') }}</dt><dd class="num mt-0.5 font-semibold">{{ money(bill.net_paid) }}</dd></div>
                 <div class="rounded-xl px-3 py-2.5 font-semibold" :class="difference === 0 ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-950 ring-1 ring-amber-300'">
                     <dt class="font-medium">{{ difference > 0 ? t('amendments.toCollect') : difference < 0 ? t('amendments.toRefund') : t('amendments.balanced') }}</dt>
                     <dd class="num mt-0.5 text-lg">{{ money(Math.abs(difference)) }}</dd>
@@ -73,7 +73,7 @@ function confirmAdd() {
 
             <div>
                 <h3 class="eyebrow mb-2">{{ t('amendments.items') }}</h3>
-                <ul class="divide-y divide-stone-100 rounded-xl border border-stone-200 text-[0.9375rem]">
+                <ul class="divide-y divide-line/70 rounded-xl border border-line text-[0.9375rem]">
                     <li v-for="l in bill.lines" :key="l.id" class="flex items-center justify-between gap-3 px-3 py-2">
                         <span><span class="num font-semibold">{{ l.qty }}</span> × {{ l.item_name }}</span>
                         <span class="flex items-center gap-2">

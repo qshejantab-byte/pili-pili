@@ -121,53 +121,53 @@ async function logout() {
 <template>
     <div class="min-h-dvh md:flex">
         <!-- ── Phone top bar ── -->
-        <header class="print:hidden! sticky top-0 z-30 flex h-14 items-center gap-3 bg-night-900 px-4 pt-[env(safe-area-inset-top)] text-white md:hidden">
-            <span class="grid size-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold" aria-hidden="true">P</span>
-            <span class="min-w-0 flex-1 truncate font-semibold">{{ auth.settings.venue_name }}</span>
+        <header class="print:hidden! surface-night sticky top-0 z-30 flex h-15 items-center gap-3 px-4 pt-[env(safe-area-inset-top)] md:hidden">
+            <span class="grid size-9 place-items-center rounded-[0.625rem] bg-brand-600 text-sm font-bold shadow-(--shadow-ember)" aria-hidden="true">P</span>
+            <span class="min-w-0 flex-1 truncate font-semibold tracking-tight">{{ auth.settings.venue_name }}</span>
             <ConnectionStatus dark />
-            <RouterLink :to="{ name: 'account' }" class="grid size-9 place-items-center rounded-full bg-night-700 text-xs font-semibold" :aria-label="t('nav.account')">{{ initials }}</RouterLink>
+            <RouterLink :to="{ name: 'account' }" class="grid size-11 place-items-center rounded-full bg-white/10 text-xs font-semibold ring-1 ring-white/15" :aria-label="t('nav.account')">{{ initials }}</RouterLink>
         </header>
 
-        <!-- ── Tablet rail / desktop sidebar ── -->
-        <nav class="print:hidden! sticky top-0 z-30 hidden h-dvh shrink-0 flex-col bg-night-900 text-night-300 md:flex md:w-[5.25rem] xl:w-64" :aria-label="t('nav.toggle')">
-            <div class="flex h-16 items-center gap-3 px-5 xl:px-5">
-                <span class="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-brand-600 text-base font-bold text-white shadow-[0_0_0_4px_rgb(226_90_44/0.15)]" aria-hidden="true">P</span>
+        <!-- ── Tablet rail / desktop sidebar: the login panel's night, lit by its ember glow ── -->
+        <nav class="print:hidden! surface-night sticky top-0 z-30 hidden h-dvh shrink-0 flex-col text-night-300 md:flex md:w-[5.5rem] xl:w-[16.5rem]" :aria-label="t('nav.toggle')">
+            <RouterLink :to="{ name: 'home' }" class="flex h-[4.25rem] shrink-0 items-center gap-3 px-6 xl:px-5" :title="auth.settings.venue_name">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-base font-bold text-white shadow-(--shadow-ember)" aria-hidden="true">P</span>
                 <span class="hidden min-w-0 xl:block">
-                    <span class="block truncate text-[0.9375rem] font-semibold text-white">{{ auth.settings.venue_name }}</span>
-                    <span class="block text-xs text-night-500">PILI POS</span>
+                    <span class="block truncate text-[0.9375rem] font-semibold tracking-tight text-white">{{ auth.settings.venue_name }}</span>
+                    <span class="block text-xs text-night-400">PILI POS</span>
                 </span>
-            </div>
-            <div class="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
-                <div v-for="g in groups" :key="g.key" class="mt-4 first:mt-1">
-                    <p class="mb-1.5 hidden px-3 text-[0.6875rem] font-semibold tracking-[0.1em] text-night-500 uppercase xl:block">{{ t(`nav.groups.${g.key}`) }}</p>
-                    <div class="mx-3 mb-2 h-px bg-night-800 xl:hidden" />
+            </RouterLink>
+            <div class="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-color:rgb(255_255_255/0.18)_transparent] [scrollbar-width:thin]">
+                <div v-for="g in groups" :key="g.key" class="mt-4 first:mt-0">
+                    <p class="mb-2 hidden px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-night-400 uppercase xl:block">{{ t(`nav.groups.${g.key}`) }}</p>
+                    <div class="mx-4 mb-2 h-px bg-white/10 xl:hidden" />
                     <ul class="space-y-0.5">
                         <li v-for="l in g.links" :key="l.name">
                             <RouterLink
                                 :to="{ name: l.name }"
-                                class="group relative flex min-h-11 items-center justify-center gap-3 rounded-[0.625rem] px-3 text-[0.9375rem] font-medium transition hover:bg-night-800 hover:text-white xl:justify-start"
-                                :class="isActive(l) && 'bg-night-800 text-white'"
+                                class="group relative flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-[0.9375rem] font-medium transition-colors duration-150 hover:bg-white/[0.06] hover:text-white xl:justify-start"
+                                :class="isActive(l) && 'bg-white/[0.09] text-white ring-1 ring-white/10'"
                                 :aria-current="isActive(l) ? 'page' : undefined"
                                 :title="l.label"
                             >
-                                <span v-if="isActive(l)" class="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r bg-brand-500" aria-hidden="true" />
-                                <component :is="l.icon" class="size-5 shrink-0" :class="isActive(l) ? 'text-brand-400' : 'text-night-500 group-hover:text-night-300'" aria-hidden="true" />
+                                <span v-if="isActive(l)" class="absolute top-3 bottom-3 -left-3 w-1 rounded-r-full bg-brand-500 shadow-[0_0_12px_rgb(226_90_44/0.8)]" aria-hidden="true" />
+                                <component :is="l.icon" class="size-5 shrink-0 transition-colors" :class="isActive(l) ? 'text-brand-400' : 'text-night-500 group-hover:text-night-300'" aria-hidden="true" />
                                 <span class="sr-only xl:not-sr-only xl:truncate">{{ l.label }}</span>
                             </RouterLink>
                         </li>
                     </ul>
                 </div>
             </div>
-            <div class="border-t border-night-800 p-3">
-                <RouterLink :to="{ name: 'account' }" class="flex items-center justify-center gap-3 rounded-[0.625rem] p-2 hover:bg-night-800 xl:justify-start" :title="t('nav.account')">
-                    <span class="grid size-9 shrink-0 place-items-center rounded-full bg-night-700 text-xs font-semibold text-white">{{ initials }}</span>
+            <div class="space-y-2 border-t border-white/10 p-3">
+                <div class="hidden px-1 xl:block"><ConnectionStatus dark /></div>
+                <RouterLink :to="{ name: 'account' }" class="flex items-center justify-center gap-3 rounded-xl p-2 transition-colors hover:bg-white/[0.06] xl:justify-start" :title="t('nav.account')">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white ring-1 ring-white/15">{{ initials }}</span>
                     <span class="hidden min-w-0 xl:block">
                         <span class="block truncate text-sm font-semibold text-white">{{ auth.user?.name }}</span>
-                        <span class="block truncate text-xs text-night-500">{{ roleName }}</span>
+                        <span class="block truncate text-xs text-night-400">{{ roleName }}</span>
                     </span>
                 </RouterLink>
-                <div class="mt-2 hidden xl:block"><LocaleSwitch dark /></div>
-                <button type="button" class="mt-2 flex min-h-11 w-full items-center justify-center gap-3 rounded-[0.625rem] px-3 text-sm font-medium hover:bg-night-800 hover:text-white xl:justify-start" :title="t('nav.logout')" @click="logout">
+                <button type="button" class="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors hover:bg-white/[0.06] hover:text-white xl:justify-start" :title="t('nav.logout')" @click="logout">
                     <LogOut class="size-5 shrink-0 text-night-500" aria-hidden="true" />
                     <span class="sr-only xl:not-sr-only">{{ t('nav.logout') }}</span>
                 </button>
@@ -181,10 +181,10 @@ async function logout() {
                 <span class="flex-1">{{ t('shell.offline') }}</span>
                 <RouterLink v-if="agent.reachable" :to="{ name: 'offline' }" class="btn-brand btn-sm shrink-0" data-test="work-offline">{{ t('offline.work') }}</RouterLink>
             </div>
-            <main class="mx-auto w-full max-w-[90rem] px-4 pt-5 pb-28 sm:px-6 md:px-8 md:pt-8 md:pb-10" :class="inService && 'pb-36'">
-                <div class="-mt-3 mb-2 hidden justify-end md:flex print:hidden!"><ConnectionStatus /></div>
+            <main class="mx-auto w-full max-w-[90rem] px-4 pt-6 pb-32 sm:px-6 md:px-8 md:pt-8 md:pb-10 xl:px-10" :class="inService && 'pb-36'">
+                <div class="-mt-3 mb-2 hidden justify-end md:flex xl:hidden print:hidden!"><ConnectionStatus /></div>
                 <RouterLink
-                    v-if="printingProblem && route.name !== 'print-status'"
+                    v-if="printingProblem && !['print-status', 'home'].includes(route.name)"
                     :to="{ name: 'print-status' }"
                     class="alert-bad mb-5 items-center font-medium"
                     role="alert"
@@ -204,18 +204,23 @@ async function logout() {
                     <span class="flex-1">{{ syncProblem }}</span>
                     <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
                 </RouterLink>
-                <RouterView />
+                <!-- Each screen rises in quickly (220 ms; none with reduced motion). The old one leaves at once. -->
+                <RouterView v-slot="{ Component, route: current }">
+                    <Transition enter-active-class="animate-rise" mode="out-in">
+                        <component :is="Component" :key="current.path" />
+                    </Transition>
+                </RouterView>
             </main>
         </div>
 
         <!-- ── Phone tab bar (hidden on the order and bill screens, which have their own action bar) ── -->
-        <nav v-if="!inService" class="print:hidden! fixed inset-x-0 bottom-0 z-30 grid border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" :style="{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }" :aria-label="t('nav.toggle')">
-            <RouterLink v-for="l in tabs" :key="l.name" :to="{ name: l.name }" class="flex min-h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold" :class="isActive(l) ? 'text-brand-700' : 'text-stone-500'" :aria-current="isActive(l) ? 'page' : undefined">
-                <component :is="l.icon" class="size-6" aria-hidden="true" />
+        <nav v-if="!inService" class="print:hidden! surface-night fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 grid rounded-[1.375rem] p-1.5 shadow-(--shadow-float) ring-1 ring-white/10 md:hidden" :style="{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }" :aria-label="t('nav.toggle')">
+            <RouterLink v-for="l in tabs" :key="l.name" :to="{ name: l.name }" class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[0.6875rem] font-semibold transition-colors" :class="isActive(l) ? 'bg-white/10 text-white' : 'text-night-400 active:bg-white/5'" :aria-current="isActive(l) ? 'page' : undefined">
+                <component :is="l.icon" class="size-[1.375rem]" :class="isActive(l) && 'text-brand-400'" aria-hidden="true" />
                 <span class="max-w-full truncate px-1">{{ l.label }}</span>
             </RouterLink>
-            <button type="button" class="flex min-h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold text-stone-500" :aria-expanded="drawer" aria-controls="more" @click="drawer = true">
-                <MenuIcon class="size-6" aria-hidden="true" />
+            <button type="button" class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[0.6875rem] font-semibold text-night-400 active:bg-white/5" :aria-expanded="drawer" aria-controls="more" @click="drawer = true">
+                <MenuIcon class="size-[1.375rem]" aria-hidden="true" />
                 <span>{{ t('nav.more') }}</span>
             </button>
         </nav>
@@ -224,7 +229,7 @@ async function logout() {
         <Transition enter-from-class="opacity-0" enter-active-class="transition duration-150" leave-to-class="opacity-0" leave-active-class="transition duration-150">
             <div v-if="drawer" class="fixed inset-0 z-40 bg-night-950/55 md:hidden" @click.self="drawer = false">
                 <div id="more" class="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-[1.25rem] bg-white pb-[env(safe-area-inset-bottom)] animate-sheet" role="dialog" aria-modal="true" :aria-label="t('nav.more')">
-                    <div class="sticky top-0 flex items-center justify-between border-b border-stone-200 bg-white px-5 py-3">
+                    <div class="sticky top-0 flex items-center justify-between border-b border-line bg-white px-5 py-3">
                         <div class="flex items-center gap-3">
                             <span class="grid size-10 place-items-center rounded-full bg-stone-900 text-sm font-semibold text-white">{{ initials }}</span>
                             <span><span class="block font-semibold">{{ auth.user?.name }}</span><span class="block text-sm text-stone-500">{{ roleName }}</span></span>
@@ -238,7 +243,7 @@ async function logout() {
                             {{ l.label }}
                         </RouterLink>
                     </div>
-                    <div class="mt-4 space-y-3 border-t border-stone-200 p-5">
+                    <div class="mt-4 space-y-3 border-t border-line p-5">
                         <RouterLink :to="{ name: 'account' }" class="btn-secondary w-full justify-start"><CircleUserRound class="size-5" aria-hidden="true" />{{ t('nav.account') }}</RouterLink>
                         <LocaleSwitch />
                         <button type="button" class="btn-secondary w-full" @click="logout"><LogOut class="size-5" aria-hidden="true" />{{ t('nav.logout') }}</button>

@@ -73,7 +73,7 @@ async function confirmDecision() {
 
         <div class="card">
             <h2 class="section-title mb-2">{{ t('sync.agents') }}</h2>
-            <ul class="divide-y divide-stone-100 text-sm">
+            <ul class="divide-y divide-line/70 text-sm">
                 <li v-for="a in agents" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span class="font-medium">{{ a.name }}</span>
                     <span :class="a.pending ? 'text-amber-800' : 'text-stone-600'">{{ a.pending ? t('sync.waiting', { n: a.pending }) : t('sync.nothingWaiting') }}</span>
@@ -104,7 +104,7 @@ async function confirmDecision() {
 
         <div v-if="history.length">
             <h2 class="section-title mb-2">{{ t('sync.history') }}</h2>
-            <ul class="card divide-y divide-stone-100 text-sm">
+            <ul class="card divide-y divide-line/70 text-sm">
                 <li v-for="op in history" :key="op.id" class="py-2">
                     <p><span class="font-medium">{{ typeLabel(op.type) }}</span> <span class="text-stone-600">{{ summary(op) }}</span> · <span class="badge-neutral">{{ t(`sync.statuses.${op.status}`) }}</span></p>
                     <p v-if="op.resolved_by" class="text-stone-600">{{ t('sync.resolved', { status: t(`sync.statuses.${op.status}`), name: op.resolved_by, note: op.resolution_note }) }}</p>

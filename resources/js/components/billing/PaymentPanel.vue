@@ -75,7 +75,7 @@ function submit() {
 </script>
 
 <template>
-    <form class="space-y-4 rounded-(--radius-panel) border border-stone-200 bg-stone-50/80 p-4" novalidate @submit.prevent="submit">
+    <form class="space-y-4 rounded-(--radius-panel) border border-line bg-surface-2/80 p-4" novalidate @submit.prevent="submit">
         <div role="radiogroup" :aria-label="t('billing.method')" class="grid grid-cols-3 gap-2">
             <button
                 v-for="m in methods"
@@ -83,7 +83,7 @@ function submit() {
                 type="button"
                 role="radio"
                 class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 text-sm font-semibold whitespace-nowrap transition xl:flex-row xl:gap-2 xl:text-[0.9375rem]"
-                :class="method === m.key ? 'border-stone-900 bg-stone-900 text-white shadow-(--shadow-raise)' : 'border-stone-300 bg-white text-stone-700 hover:border-stone-400'"
+                :class="method === m.key ? 'surface-night border-night-900 text-white shadow-(--shadow-raise)' : 'border-line-strong bg-white text-stone-700 hover:border-stone-400'"
                 :aria-checked="method === m.key"
                 @click="method = m.key"
             >
@@ -135,7 +135,7 @@ function submit() {
         </div>
 
         <p v-if="method === 'cash' && change > 0" class="flex items-center justify-between gap-3 rounded-xl bg-amber-100 px-4 py-3 text-amber-950" role="status">
-            <span class="flex items-center gap-2 font-semibold"><HandCoins class="size-5" aria-hidden="true" />{{ t('billing.changeDue') }}: <span class="num text-2xl font-bold">{{ money(change) }}</span></span>
+            <span class="flex items-center gap-2 font-semibold"><HandCoins class="size-5" aria-hidden="true" />{{ t('billing.changeDue') }}: <span class="display-num">{{ money(change) }}</span></span>
         </p>
         <p v-else-if="method === 'cash' && change < 0" class="error-text">{{ t('billing.notEnough', { missing: money(-change) }) }}</p>
         <p v-if="method !== 'cash'" class="alert-info text-sm">{{ auto ? t(method === 'momo' ? 'epay.momoHintAuto' : 'epay.cardHintAuto') : t(`billing.pendingHint.${method}`) }}</p>

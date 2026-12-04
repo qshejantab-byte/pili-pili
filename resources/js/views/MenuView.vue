@@ -147,7 +147,7 @@ const reorder = {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('menu.title') }}</h1>
+            <h1 class="page-title">{{ t('menu.title') }}</h1>
             <div role="tablist" class="inline-flex overflow-hidden rounded-lg ring-1 ring-stone-300">
                 <button
                     v-for="name in ['items', 'departments']"
@@ -178,7 +178,7 @@ const reorder = {
 
             <div v-if="search.trim()" class="card">
                 <p v-if="!searchResults.length" class="text-stone-600">{{ t('menu.noResults') }}</p>
-                <ul class="divide-y divide-stone-100">
+                <ul class="divide-y divide-line/70">
                     <li v-for="i in searchResults" :key="i.id">
                         <button type="button" class="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" @click="openItem(i)">
                             <span>
@@ -264,9 +264,9 @@ const reorder = {
                     </div>
                     <p v-if="canMenu && !canPrice" class="text-sm text-stone-600">{{ t('menu.addNeedsPrice') }}</p>
                     <p v-if="!category.items.length" class="text-stone-600">{{ t('menu.noItems') }}</p>
-                    <ul class="divide-y divide-stone-100">
+                    <ul class="divide-y divide-line/70">
                         <li v-for="(i, index) in category.items" :key="i.id" class="flex items-center gap-2 py-2">
-                            <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-stone-50" @click="openItem(i)">
+                            <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-surface-2" @click="openItem(i)">
                                 <span class="min-w-0">
                                     <span class="block truncate font-medium" :class="!i.active && 'text-stone-400 line-through'">{{ i.name }}</span>
                                     <span class="block text-sm text-stone-500">
@@ -296,9 +296,9 @@ const reorder = {
                 <button v-if="canMenu" type="button" class="btn-primary" @click="openDepartment()">+ {{ t('menu.add.department') }}</button>
             </div>
             <p v-if="!departments.length" class="text-stone-600">{{ t('menu.noDepartments') }}</p>
-            <ul class="divide-y divide-stone-100">
+            <ul class="divide-y divide-line/70">
                 <li v-for="(d, index) in departments" :key="d.id" class="flex items-center gap-2 py-2">
-                    <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-stone-50" :disabled="!canMenu && !canPrinters" @click="openDepartment(d)">
+                    <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-surface-2" :disabled="!canMenu && !canPrinters" @click="openDepartment(d)">
                         <span>
                             <span class="block font-medium" :class="!d.active && 'text-stone-400 line-through'">{{ d.name }}</span>
                             <span class="block text-sm text-stone-500">{{ t('menu.itemsCount', d.items_count) }}</span>

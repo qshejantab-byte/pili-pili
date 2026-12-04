@@ -298,8 +298,8 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
             </template>
         </PageHeader>
 
-        <div v-if="tabs.length > 1" role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 [scrollbar-width:none]">
-            <button v-for="x in tabs" :key="x.key" type="button" role="tab" :aria-selected="tab === x.key" class="-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.9375rem] font-semibold whitespace-nowrap transition" :class="tab === x.key ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-500 hover:text-stone-800'" @click="tab = x.key">
+        <div v-if="tabs.length > 1" role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
+            <button v-for="x in tabs" :key="x.key" type="button" role="tab" :aria-selected="tab === x.key" class="-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.9375rem] font-semibold whitespace-nowrap transition" :class="tab === x.key ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-600 hover:text-stone-900'" @click="tab = x.key">
                 <component :is="x.icon" class="size-4" aria-hidden="true" />{{ t(`pricing.tabs.${x.key}`) }}
             </button>
         </div>
@@ -327,7 +327,7 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
             </EmptyState>
             <p v-else-if="!shownRules.length" class="text-stone-600">{{ t('pricing.noMatch') }}</p>
 
-            <ul v-else class="panel divide-y divide-stone-100">
+            <ul v-else class="panel divide-y divide-line/70">
                 <li v-for="r in shownRules" :key="r.id" class="flex flex-col gap-3 px-4 py-4 sm:px-5 md:flex-row md:items-center">
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -359,9 +359,9 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
         <!-- ── Events ── -->
         <div v-if="loaded && tab === 'events'">
             <EmptyState v-if="!events.length" :icon="CalendarDays" :title="t('pricing.noEvents')" :text="t('pricing.noEventsHint')" />
-            <ul v-else class="panel divide-y divide-stone-100">
+            <ul v-else class="panel divide-y divide-line/70">
                 <li v-for="e in events" :key="e.id">
-                    <button type="button" class="flex w-full flex-col gap-1 px-4 py-4 text-left hover:bg-stone-50 sm:flex-row sm:items-center sm:gap-4 sm:px-5" @click="openEvent(e)">
+                    <button type="button" class="flex w-full flex-col gap-1 px-4 py-4 text-left hover:bg-surface-2 sm:flex-row sm:items-center sm:gap-4 sm:px-5" @click="openEvent(e)">
                         <span class="flex flex-1 items-center gap-3">
                             <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-600"><CalendarClock class="size-5" aria-hidden="true" /></span>
                             <span class="min-w-0"><span class="block font-semibold">{{ e.name }}</span><span class="block text-sm text-stone-600">{{ dateTime(e.starts_at) }} → {{ dateTime(e.ends_at) }}</span></span>
@@ -377,7 +377,7 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
             <EmptyState v-if="!sponsors.length" :icon="Handshake" :title="t('pricing.noSponsors')" :text="t('pricing.noSponsorsHint')" />
             <ul v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <li v-for="s in sponsors" :key="s.id">
-                    <button type="button" class="card flex w-full items-center gap-3 text-left transition hover:border-stone-300 hover:shadow-(--shadow-raise)" :class="!s.active && 'opacity-60'" @click="openSponsor(s)">
+                    <button type="button" class="card flex w-full items-center gap-3 text-left transition hover:ring-line-strong hover:shadow-(--shadow-raise)" :class="!s.active && 'opacity-60'" @click="openSponsor(s)">
                         <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><Handshake class="size-5" aria-hidden="true" /></span>
                         <span class="min-w-0 flex-1"><span class="block truncate font-semibold">{{ s.name }}</span><span class="block truncate text-sm text-stone-600">{{ s.contact || '—' }}</span></span>
                         <span v-if="!s.active" class="badge-neutral">{{ t('common.inactive') }}</span>
@@ -397,7 +397,7 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
             <div v-if="editorTab === 'history'">
                 <p v-if="!history.length" class="text-stone-500">{{ t('audit.empty') }}</p>
                 <ol class="space-y-3">
-                    <li v-for="h in history" :key="h.id" class="rounded-xl border border-stone-200 p-3 text-sm">
+                    <li v-for="h in history" :key="h.id" class="rounded-xl border border-line p-3 text-sm">
                         <p class="flex flex-wrap justify-between gap-2"><span class="font-semibold">{{ historyLabel(h) }}</span><span class="text-stone-500">{{ h.user?.name }} · {{ dateTime(h.created_at) }}</span></p>
                         <dl v-if="h.after && h.action !== 'price_rule.created'" class="mt-2 grid gap-1 text-[0.8125rem]">
                             <div v-for="(v, k) in h.after" :key="k" class="flex flex-wrap gap-2"><dt class="font-mono text-stone-500">{{ k }}</dt><dd><span class="text-stone-400 line-through">{{ h.before?.[k] ?? '—' }}</span> → <span class="font-medium">{{ v ?? '—' }}</span></dd></div>
@@ -422,7 +422,7 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
                             <button type="button" class="segment" :aria-pressed="editor.target === 'item'" @click="editor.target = 'item'; targetSearch = ''">{{ t('pricing.oneItem') }}</button>
                             <button type="button" class="segment" :aria-pressed="editor.target === 'category'" @click="editor.target = 'category'; targetSearch = ''">{{ t('pricing.wholeCategory') }}</button>
                         </div>
-                        <div v-if="selectedTarget" class="mb-2 flex items-center justify-between gap-2 rounded-xl border border-stone-900 bg-stone-50 px-3 py-2">
+                        <div v-if="selectedTarget" class="mb-2 flex items-center justify-between gap-2 rounded-xl border border-stone-900 bg-surface-2 px-3 py-2">
                             <span class="font-semibold">{{ selectedTarget.name }}</span>
                             <span v-if="editor.target === 'item'" class="num text-sm text-stone-600">{{ money(selectedTarget.base_price) }}</span>
                         </div>
@@ -431,9 +431,9 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
                             <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
                             <input id="tsearch" v-model="targetSearch" type="search" class="field min-h-10 pl-9 text-sm" :placeholder="editor.target === 'item' ? t('pricing.findItem') : t('pricing.findCategory')">
                         </div>
-                        <ul class="mt-2 max-h-44 overflow-y-auto rounded-xl border border-stone-200">
+                        <ul class="mt-2 max-h-44 overflow-y-auto rounded-xl border border-line">
                             <li v-for="o in targetOptions" :key="o.id">
-                                <button type="button" class="flex min-h-10 w-full items-center justify-between gap-2 px-3 text-left text-sm hover:bg-stone-50" :class="(editor.target === 'item' ? editor.item_id : editor.category_id) === o.id && 'bg-brand-50 font-semibold'" @click="editor.target === 'item' ? (editor.item_id = o.id) : (editor.category_id = o.id)">
+                                <button type="button" class="flex min-h-10 w-full items-center justify-between gap-2 px-3 text-left text-sm hover:bg-surface-2" :class="(editor.target === 'item' ? editor.item_id : editor.category_id) === o.id && 'bg-brand-50 font-semibold'" @click="editor.target === 'item' ? (editor.item_id = o.id) : (editor.category_id = o.id)">
                                     <span :class="!o.active && 'text-stone-400'">{{ o.name }}</span><span class="num text-xs text-stone-500">{{ o.hint }}</span>
                                 </button>
                             </li>
@@ -519,8 +519,8 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
 
                 <!-- Preview -->
                 <aside class="lg:sticky lg:top-0 lg:self-start" aria-live="polite">
-                    <div class="rounded-(--radius-panel) border border-stone-200 bg-stone-50/70">
-                        <div class="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
+                    <div class="rounded-(--radius-panel) border border-line bg-surface-2/70">
+                        <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
                             <h3 class="section-title">{{ t('pricing.preview') }}</h3>
                             <LoadingSpinner v-if="previewBusy" />
                             <span v-else-if="preview" :class="statusTone[preview.status]">{{ t(`pricing.status.${preview.status}`) }}</span>
@@ -529,7 +529,7 @@ const historyLabel = (a) => t(`pricing.history.${a.action.split('.')[1]}`);
                         <div v-if="preview" class="space-y-4 p-4">
                             <div>
                                 <h4 class="eyebrow mb-2">{{ t('pricing.affected', preview.items.length) }}</h4>
-                                <ul class="max-h-52 divide-y divide-stone-100 overflow-y-auto rounded-xl border border-stone-200 bg-white text-sm">
+                                <ul class="max-h-52 divide-y divide-line/70 overflow-y-auto rounded-xl border border-line bg-white text-sm">
                                     <li v-for="i in preview.items" :key="i.id" class="px-3 py-2">
                                         <div class="flex items-baseline justify-between gap-2">
                                             <span :class="!i.active && 'text-stone-400'">{{ i.name }}</span>

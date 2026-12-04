@@ -62,7 +62,7 @@ const stateClass = {
 
 <template>
     <section class="space-y-4">
-        <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('printStatus.title') }}</h1>
+        <h1 class="page-title">{{ t('printStatus.title') }}</h1>
         <p v-if="message" class="error-text" role="alert">{{ message }}</p>
         <p v-if="!health && !message" class="text-stone-600">{{ t('app.loading') }}</p>
 
@@ -72,7 +72,7 @@ const stateClass = {
                 <h2 class="section-title text-lg">{{ t('printStatus.service') }}</h2>
                 <p v-if="!health.agents.length" class="rounded-lg bg-amber-50 p-3 text-amber-900">{{ t('printStatus.noAgent') }}</p>
                 <p v-else-if="!onlineAgents.length" class="alert-bad font-semibold" role="alert">{{ t('printStatus.agentOffline') }}</p>
-                <ul class="divide-y divide-stone-100">
+                <ul class="divide-y divide-line/70">
                     <li v-for="a in health.agents" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
                         <span class="font-medium">{{ a.name }} <span v-if="a.hostname" class="text-sm text-stone-500">({{ a.hostname }})</span></span>
                         <span class="text-sm">
@@ -105,7 +105,7 @@ const stateClass = {
             <div class="card space-y-3">
                 <h2 class="section-title text-lg">{{ t('printStatus.problems') }}</h2>
                 <p v-if="!health.problems.length" class="text-emerald-800">{{ t('printStatus.noProblems') }}</p>
-                <ul class="divide-y divide-stone-100">
+                <ul class="divide-y divide-line/70">
                     <li v-for="job in health.problems" :key="job.id" class="space-y-2 py-3">
                         <div class="flex flex-wrap items-start justify-between gap-2">
                             <div class="min-w-0">
@@ -144,7 +144,7 @@ const stateClass = {
         </BaseModal>
 
         <BaseModal v-if="preview" :title="preview.job.summary" @close="preview = null">
-            <pre class="overflow-x-auto rounded-lg bg-stone-50 p-3 font-mono text-xs leading-snug">{{ preview.lines.join('\n') }}</pre>
+            <pre class="overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-snug">{{ preview.lines.join('\n') }}</pre>
         </BaseModal>
     </section>
 </template>

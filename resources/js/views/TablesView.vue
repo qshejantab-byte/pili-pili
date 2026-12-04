@@ -83,7 +83,7 @@ async function remove() {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('tables.title') }}</h1>
+            <h1 class="page-title">{{ t('tables.title') }}</h1>
             <div class="flex flex-wrap gap-2">
                 <button type="button" class="btn-secondary" @click="openBulk()">+ {{ t('tables.addSeveral') }}</button>
                 <button type="button" class="btn-primary" @click="open()">+ {{ t('tables.add') }}</button>
@@ -102,7 +102,7 @@ async function remove() {
                     <button
                         type="button"
                         class="flex aspect-square w-full flex-col items-center justify-center rounded-xl border-2 p-1 text-center"
-                        :class="tbl.active ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100' : 'border-dashed border-stone-300 bg-stone-50 text-stone-400'"
+                        :class="tbl.active ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100' : 'border-dashed border-stone-300 bg-surface-2 text-stone-400'"
                         @click="open(tbl)"
                     >
                         <span class="text-lg font-bold break-all">{{ tbl.name }}</span>

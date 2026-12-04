@@ -38,9 +38,9 @@ function confirm() {
                 <span class="label">{{ t('voids.qty') }}</span>
                 <div class="flex items-center gap-3">
                     <div class="flex items-center rounded-xl border border-stone-300 bg-white">
-                        <button type="button" class="grid size-12 place-items-center rounded-l-xl hover:bg-stone-50 disabled:opacity-35" :disabled="qty <= 1" :aria-label="t('voids.less')" @click="qty--"><Minus class="size-5" aria-hidden="true" /></button>
+                        <button type="button" class="grid size-12 place-items-center rounded-l-xl hover:bg-surface-2 disabled:opacity-35" :disabled="qty <= 1" :aria-label="t('voids.less')" @click="qty--"><Minus class="size-5" aria-hidden="true" /></button>
                         <span class="num w-12 text-center text-2xl font-semibold" aria-live="polite">{{ qty }}</span>
-                        <button type="button" class="grid size-12 place-items-center rounded-r-xl hover:bg-stone-50 disabled:opacity-35" :disabled="qty >= line.active_qty" :aria-label="t('voids.more')" @click="qty++"><Plus class="size-5" aria-hidden="true" /></button>
+                        <button type="button" class="grid size-12 place-items-center rounded-r-xl hover:bg-surface-2 disabled:opacity-35" :disabled="qty >= line.active_qty" :aria-label="t('voids.more')" @click="qty++"><Plus class="size-5" aria-hidden="true" /></button>
                     </div>
                     <span class="text-sm text-stone-600">{{ t('voids.ofN', { n: line.active_qty }) }}</span>
                 </div>

@@ -67,30 +67,30 @@ onUnmounted(() => {
 
 <template>
     <Teleport to="body" :disabled="false">
-        <div class="fixed inset-0 z-50 flex items-end justify-center bg-night-950/55 animate-fade sm:items-center sm:p-6" @click.self="close">
+        <div class="fixed inset-0 z-50 flex items-end justify-center bg-night-950/55 backdrop-blur-[2px] animate-fade sm:items-center sm:p-6" @click.self="close">
             <div
                 ref="dialog"
                 role="dialog"
                 aria-modal="true"
                 :aria-labelledby="titleId"
                 :aria-label="title"
-                class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[1.25rem] bg-white shadow-(--shadow-float) animate-sheet sm:rounded-[1.125rem]"
+                class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[1.5rem] bg-white shadow-(--shadow-float) ring-1 ring-night-950/10 animate-sheet sm:rounded-[1.375rem]"
                 :class="width"
             >
                 <div class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-stone-300 sm:hidden" aria-hidden="true" />
                 <header class="flex shrink-0 items-start justify-between gap-4 px-5 pt-3 pb-3 sm:px-6 sm:pt-5">
                     <div class="min-w-0">
-                        <h2 :id="titleId" class="text-lg leading-snug font-semibold sm:text-xl">{{ title }}</h2>
+                        <h2 :id="titleId" class="text-lg leading-snug font-semibold tracking-tight sm:text-[1.3125rem]">{{ title }}</h2>
                         <p v-if="description" class="mt-1 text-sm text-stone-600">{{ description }}</p>
                     </div>
-                    <button v-if="dismissible" type="button" class="btn-ghost btn-icon -mr-2 min-h-10 min-w-10 text-stone-500" :aria-label="t('common.close')" @click="emit('close')">
+                    <button v-if="dismissible" type="button" class="btn-ghost btn-icon -mr-2 rounded-full text-stone-500" :aria-label="t('common.close')" @click="emit('close')">
                         <X class="size-5" aria-hidden="true" />
                     </button>
                 </header>
                 <div class="dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6">
                     <slot />
                 </div>
-                <footer v-if="$slots.footer" class="dialog-foot flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-stone-200 bg-stone-50/70 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+                <footer v-if="$slots.footer" class="dialog-foot flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2/70 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
                     <slot name="footer" />
                 </footer>
             </div>

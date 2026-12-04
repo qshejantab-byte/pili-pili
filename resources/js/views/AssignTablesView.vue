@@ -74,7 +74,7 @@ async function release() {
 
 <template>
     <section class="space-y-4 pb-24">
-        <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('assign.title') }}</h1>
+        <h1 class="page-title">{{ t('assign.title') }}</h1>
         <p class="text-stone-600">{{ t('assign.intro') }}</p>
 
         <div class="card space-y-2 p-3 sm:p-4">
@@ -105,7 +105,7 @@ async function release() {
                     <button
                         type="button"
                         class="flex min-h-20 w-full flex-col items-center justify-center rounded-xl border-2 p-1 text-center"
-                        :class="selected.has(tbl.id) ? 'border-stone-900 bg-stone-50 ring-2 ring-stone-900/10' : 'border-stone-200 bg-white'"
+                        :class="selected.has(tbl.id) ? 'border-stone-900 bg-surface-2 ring-2 ring-stone-900/10' : 'border-line bg-white'"
                         :aria-pressed="selected.has(tbl.id)"
                         @click="toggle(tbl)"
                     >
@@ -117,7 +117,7 @@ async function release() {
             </ul>
         </div>
 
-        <div class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-stone-200 bg-white/95 p-3 shadow-(--shadow-float) backdrop-blur md:bottom-0 md:left-[5.25rem] xl:left-64">
+        <div class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-line bg-white/95 p-3 shadow-(--shadow-float) backdrop-blur md:bottom-0 md:left-[5.25rem] xl:left-64">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
                 <p v-if="message" class="error-text w-full" role="alert">{{ message }}</p>
                 <p v-else-if="done" class="w-full text-sm font-semibold text-emerald-800" role="status">{{ done }}</p>

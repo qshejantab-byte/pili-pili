@@ -254,7 +254,7 @@ watch(() => agent.reachable, (now) => {
                 <!-- Phase 8: stock as an estimate only (last level from the cloud − what was used here since) -->
                 <details v-if="can('stock.view')" class="panel mt-6" data-test="offline-stock" @toggle="$event.target.open && loadStock()">
                     <summary class="cursor-pointer px-4 py-3 font-semibold">{{ t('stock.offline.title') }}</summary>
-                    <div v-if="stock" class="border-t border-stone-200 px-4 py-3">
+                    <div v-if="stock" class="border-t border-line px-4 py-3">
                         <p class="text-sm text-stone-700">{{ stock.as_of ? t('stock.offline.asOf', { time: time(stock.as_of) }) : '' }}</p>
                         <p class="hint mb-2">{{ t('stock.offline.note') }}</p>
                         <div class="overflow-x-auto">
@@ -306,7 +306,7 @@ watch(() => agent.reachable, (now) => {
                     </div>
                     <p v-if="!order.id" class="badge-warn mb-3">{{ t('offline.orderOffline') }}</p>
                     <p v-if="!order.lines.length" class="text-sm text-stone-600">{{ t('offline.noItems') }}</p>
-                    <ul class="divide-y divide-stone-100">
+                    <ul class="divide-y divide-line/70">
                         <li v-for="l in order.lines" :key="l.key" class="flex items-center gap-2 py-2" :data-test="`line-${l.item_name}`">
                             <div class="min-w-0 flex-1">
                                 <p class="truncate font-medium">{{ l.qty }} × {{ l.item_name }}</p>
@@ -323,11 +323,11 @@ watch(() => agent.reachable, (now) => {
                             <span v-else class="num text-sm">{{ money(l.qty * l.unit_price) }}</span>
                         </li>
                     </ul>
-                    <div class="mt-3 flex justify-between border-t border-stone-200 pt-3 font-semibold">
+                    <div class="mt-3 flex justify-between border-t border-line pt-3 font-semibold">
                         <span>{{ t('offline.total') }}</span><span class="num">{{ money(order.total) }}</span>
                     </div>
 
-                    <div v-for="b in order.bills" :key="b.key" class="mt-3 rounded-lg bg-stone-50 p-3 text-sm">
+                    <div v-for="b in order.bills" :key="b.key" class="mt-3 rounded-lg bg-surface-2 p-3 text-sm">
                         <p class="font-medium">{{ b.label }} <span class="badge-neutral ml-1">{{ t(`offline.${b.status === 'paid' ? 'paid' : 'billed'}`) }}</span></p>
                         <p class="flex justify-between"><span>{{ t('offline.subtotal') }}</span><span class="num">{{ money(b.subtotal) }}</span></p>
                         <p v-if="b.service_charge" class="flex justify-between"><span>{{ t('offline.service', { percent: b.service_charge_bp / 100 }) }}</span><span class="num">{{ money(b.service_charge) }}</span></p>

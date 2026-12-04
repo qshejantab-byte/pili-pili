@@ -62,7 +62,7 @@ async function copy() {
         </div>
 
         <div v-if="isCard && p.redirect_url" class="flex flex-col items-center gap-3 border-t border-violet-200 bg-white p-4 sm:flex-row sm:items-start">
-            <img v-if="qr" :src="qr" :alt="t('epay.scan')" class="size-40 rounded-lg border border-stone-200">
+            <img v-if="qr" :src="qr" :alt="t('epay.scan')" class="size-40 rounded-lg border border-line">
             <div class="flex w-full flex-col gap-2 sm:w-auto">
                 <p class="text-sm font-medium text-stone-700"><Smartphone class="mr-1 inline size-4" aria-hidden="true" />{{ t('epay.scan') }}</p>
                 <a :href="p.redirect_url" target="_blank" rel="noopener noreferrer" class="btn-primary btn-sm"><ExternalLink class="size-4" aria-hidden="true" />{{ t('epay.openPage') }}</a>

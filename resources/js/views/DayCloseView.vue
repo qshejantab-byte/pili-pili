@@ -107,7 +107,7 @@ async function addNote() {
 
         <div v-if="report" class="space-y-5">
             <!-- Closed -->
-            <div v-if="close" class="panel overflow-hidden border-emerald-200">
+            <div v-if="close" class="panel overflow-hidden ring-emerald-200">
                 <div class="flex items-start gap-3 bg-emerald-50 px-4 py-4 sm:px-5">
                     <Lock class="mt-0.5 size-5 shrink-0 text-emerald-700" aria-hidden="true" />
                     <div class="min-w-0">
@@ -152,14 +152,14 @@ async function addNote() {
             </div>
 
             <!-- Headline -->
-            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 [&>*]:min-w-0">
                 <div class="card"><p class="text-sm text-stone-600">{{ t('dayClose.net') }}</p><p class="num mt-2 text-2xl font-semibold">{{ money(report.sales.net) }}</p></div>
                 <div class="card"><p class="text-sm text-stone-600">{{ t('dayClose.moneyNet') }}</p><p class="num mt-2 text-2xl font-semibold">{{ money(report.money.net) }}</p></div>
                 <div class="card"><p class="text-sm text-stone-600">{{ t('dayClose.outstanding') }}</p><p class="num mt-2 text-2xl font-semibold" :class="report.sales.outstanding ? 'text-amber-700' : ''">{{ money(report.sales.outstanding) }}</p></div>
                 <div class="card"><p class="text-sm text-stone-600">{{ t('dayClose.variance') }}</p><p class="num mt-2 text-2xl font-semibold" :class="report.cash.variance ? 'text-red-700' : 'text-emerald-700'">{{ money(report.cash.variance) }}</p></div>
             </div>
 
-            <div class="grid gap-5 lg:grid-cols-2">
+            <div class="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
                 <!-- Sales -->
                 <div class="panel">
                     <div class="panel-head"><h2 class="section-title">{{ t('dayClose.sales', { n: report.sales.orders }) }}</h2></div>
@@ -168,7 +168,7 @@ async function addNote() {
                         <div class="kv" :class="{ 'text-red-800': report.sales.voided }"><dt>{{ t('dayClose.voided') }}</dt><dd class="num">{{ minus(report.sales.voided) }}</dd></div>
                         <div class="kv" :class="{ 'text-red-800': report.sales.discounts }"><dt>{{ t('dayClose.discounts') }}</dt><dd class="num">{{ minus(report.sales.discounts) }}</dd></div>
                         <div class="kv"><dt class="text-stone-600">{{ t('dayClose.serviceCharge') }}</dt><dd class="num">+{{ money(report.sales.service_charge) }}</dd></div>
-                        <div class="kv mt-1 border-t border-stone-200 pt-2 text-lg font-semibold"><dt>{{ t('dayClose.net') }}</dt><dd class="num">{{ money(report.sales.net) }}</dd></div>
+                        <div class="kv mt-1 border-t border-line pt-2 text-lg font-semibold"><dt>{{ t('dayClose.net') }}</dt><dd class="num">{{ money(report.sales.net) }}</dd></div>
                         <div class="kv text-stone-600"><dt>{{ t('dayClose.paidToward') }}</dt><dd class="num">{{ money(report.sales.paid) }}</dd></div>
                         <div class="kv font-semibold" :class="report.sales.outstanding ? 'text-amber-800' : 'text-emerald-800'"><dt>{{ t('dayClose.outstanding') }}</dt><dd class="num">{{ money(report.sales.outstanding) }}</dd></div>
                     </dl>
@@ -188,7 +188,7 @@ async function addNote() {
                                     <td class="num text-right" :class="m.reversed ? 'text-red-800' : 'text-stone-400'">{{ m.reversed ? minus(m.reversed) : '—' }}</td>
                                     <td class="num text-right font-semibold">{{ money(m.net) }}</td>
                                 </tr>
-                                <tr class="bg-stone-50 font-semibold">
+                                <tr class="bg-surface-2 font-semibold">
                                     <td>{{ t('billing.total') }}</td>
                                     <td class="num text-right">{{ money(report.money.received) }}</td>
                                     <td class="num text-right">{{ money(report.money.tips) }}</td>
@@ -203,7 +203,7 @@ async function addNote() {
             </div>
 
             <!-- Cash -->
-            <div class="panel">
+            <div class="panel min-w-0">
                 <div class="panel-head"><h2 class="section-title">{{ t('dayClose.cash') }}</h2></div>
                 <p v-if="!report.cash.shifts.length" class="px-5 py-4 text-sm text-stone-600">{{ t('dayClose.noShifts') }}</p>
                 <div v-else class="overflow-x-auto">
@@ -220,10 +220,10 @@ async function addNote() {
                         </tbody>
                     </table>
                 </div>
-                <p class="border-t border-stone-100 px-4 py-3 text-sm sm:px-5" :class="report.cash.variance ? 'font-semibold text-red-800' : 'text-emerald-800'">{{ t('dayClose.cashSummary', { received: money(report.cash.received), returned: money(report.cash.returned), variance: money(report.cash.variance) }) }}</p>
+                <p class="border-t border-line/70 px-4 py-3 text-sm sm:px-5" :class="report.cash.variance ? 'font-semibold text-red-800' : 'text-emerald-800'">{{ t('dayClose.cashSummary', { received: money(report.cash.received), returned: money(report.cash.returned), variance: money(report.cash.variance) }) }}</p>
             </div>
 
-            <div class="grid gap-5 lg:grid-cols-2">
+            <div class="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
                 <!-- Voids and corrections -->
                 <div class="panel">
                     <div class="panel-head"><h2 class="section-title">{{ t('dayClose.voidsTitle') }}</h2></div>
@@ -233,7 +233,7 @@ async function addNote() {
                             {{ t('dayClose.earlierCorrections', { voids: money(report.corrections_today.voids), reversals: money(report.corrections_today.reversals_on_earlier_orders), payments: money(report.corrections_today.payments_on_earlier_orders) }) }}
                         </p>
                         <button v-if="auth.can('reports.voids', 'reports.dayclose', 'dayclose.approve')" type="button" class="btn-ghost btn-sm -ml-2" :aria-expanded="showCorrections" @click="loadCorrections">{{ showCorrections ? t('dayClose.hideDetails') : t('dayClose.showDetails') }}</button>
-                        <ul v-if="showCorrections && corrections" class="divide-y divide-stone-100 rounded-xl border border-stone-200">
+                        <ul v-if="showCorrections && corrections" class="divide-y divide-line/70 rounded-xl border border-line">
                             <li v-for="v in corrections.voids" :key="`v${v.id}`" class="px-3 py-2">{{ v.qty }} × {{ v.item_name }} · {{ money(v.amount) }} · {{ v.reason }} · {{ t(`voids.disposition.${v.disposition}`) }} · {{ v.by }}</li>
                             <li v-for="r in corrections.reversals" :key="`r${r.id}`" class="px-3 py-2">{{ t('reversals.line', { method: t(`billing.methods.${r.method}`), amount: money(r.amount) }) }} · {{ r.reason }} · {{ t(`reversals.status.${r.refund_status}`) }} · {{ r.by }}</li>
                         </ul>
@@ -244,7 +244,7 @@ async function addNote() {
                 <div class="panel">
                     <div class="panel-head"><h2 class="section-title flex items-center gap-2"><Handshake class="size-4 text-stone-500" aria-hidden="true" />{{ t('dayClose.sponsors') }}</h2><span class="num font-semibold">{{ money(report.promotions?.total_absorbed ?? 0) }}</span></div>
                     <p v-if="!report.promotions?.rules.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dayClose.noSponsors') }}</p>
-                    <ul v-else class="divide-y divide-stone-100">
+                    <ul v-else class="divide-y divide-line/70">
                         <li v-for="r in report.promotions.rules" :key="r.rule_id" class="flex justify-between gap-3 px-4 py-3 text-sm sm:px-5">
                             <span><span class="font-medium">{{ r.rule }}</span><span v-if="r.sponsor" class="text-stone-500"> · {{ t('dayClose.presentedWith', { sponsor: r.sponsor }) }}</span> <span class="text-stone-500">· {{ t('promotions.unitsN', r.units) }}</span></span>
                             <span class="num font-semibold">{{ money(r.absorbed) }}</span>
@@ -259,7 +259,7 @@ async function addNote() {
                     <h2 class="section-title">{{ t('dayClose.unresolved') }}</h2>
                     <button v-if="!close && isOwner && carryable.length" type="button" class="btn-secondary btn-sm" @click="carrying = { ids: new Set(), reason: '' }">{{ t('dayClose.carryOver') }}</button>
                 </div>
-                <ul class="divide-y divide-stone-100 text-sm">
+                <ul class="divide-y divide-line/70 text-sm">
                     <li v-for="o in report.unresolved" :key="o.id" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
                         <span>{{ o.table }} #{{ o.number }} · {{ o.waiter }} · {{ t(`order.status.${o.status}`) }}<template v-if="o.business_date !== report.business_date"> · {{ o.business_date }}</template></span>
                         <span class="flex items-center gap-2">
@@ -272,7 +272,7 @@ async function addNote() {
             </div>
 
             <!-- Close bar -->
-            <div class="sticky bottom-20 z-10 flex flex-col gap-3 rounded-(--radius-panel) border border-stone-200 bg-white/95 p-3 shadow-(--shadow-float) backdrop-blur sm:flex-row sm:items-center md:bottom-4">
+            <div class="sticky bottom-20 z-10 flex flex-col gap-3 rounded-(--radius-panel) border border-line bg-white/95 p-3 shadow-(--shadow-float) backdrop-blur sm:flex-row sm:items-center md:bottom-4">
                 <p class="flex flex-1 items-center gap-2 px-1 text-sm font-medium" :class="report.reconciliation.ok ? 'text-emerald-800' : 'text-red-800'">
                     <component :is="report.reconciliation.ok ? CircleCheck : CircleAlert" class="size-5 shrink-0" aria-hidden="true" />{{ report.reconciliation.ok ? t('dayClose.reconciled') : t('dayClose.notReconciled') }}
                 </p>
@@ -281,9 +281,9 @@ async function addNote() {
 
             <div v-if="history.length" class="panel">
                 <div class="panel-head"><h2 class="section-title">{{ t('dayClose.history') }}</h2></div>
-                <ul class="divide-y divide-stone-100 text-sm">
+                <ul class="divide-y divide-line/70 text-sm">
                     <li v-for="h in history" :key="h.id">
-                        <button type="button" class="flex min-h-12 w-full flex-wrap items-center justify-between gap-2 px-4 text-left hover:bg-stone-50 sm:px-5" @click="run(() => load(h.business_date))">
+                        <button type="button" class="flex min-h-12 w-full flex-wrap items-center justify-between gap-2 px-4 text-left hover:bg-surface-2 sm:px-5" @click="run(() => load(h.business_date))">
                             <span class="font-medium"><span class="num">{{ h.business_date }}</span> · {{ h.closed_by }}</span>
                             <span class="num">{{ money(h.net_sales) }} · {{ money(h.money_net) }} <span :class="h.cash_variance ? 'text-red-700' : 'text-emerald-700'">({{ money(h.cash_variance) }})</span></span>
                         </button>
@@ -314,7 +314,7 @@ async function addNote() {
 
         <BaseModal v-if="carrying" :title="t('dayClose.carryTitle')" :description="t('dayClose.carryHint')" @close="carrying = null">
             <form id="dc-carry" class="space-y-4" novalidate @submit.prevent="confirmCarry">
-                <ul class="divide-y divide-stone-100 rounded-xl border border-stone-200">
+                <ul class="divide-y divide-line/70 rounded-xl border border-line">
                     <li v-for="o in carryable" :key="o.id">
                         <label class="flex min-h-12 items-center gap-3 px-3">
                             <input type="checkbox" class="check" :checked="carrying.ids.has(o.id)" @change="toggleCarry(o.id)">

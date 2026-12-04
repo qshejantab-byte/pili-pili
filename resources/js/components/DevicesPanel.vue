@@ -28,7 +28,7 @@ async function revoke(device) {
             <p class="text-sm text-stone-600">{{ t('devices.intro') }}</p>
         </div>
         <p v-if="!devices.length" class="text-sm text-stone-500">{{ t('devices.empty') }}</p>
-        <ul class="divide-y divide-stone-100">
+        <ul class="divide-y divide-line/70">
             <li v-for="dv in devices" :key="dv.id" class="flex flex-wrap items-center justify-between gap-2 py-2" :class="!dv.active && 'opacity-50'">
                 <span>
                     <span class="font-medium">{{ dv.name }}</span>

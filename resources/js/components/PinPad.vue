@@ -49,9 +49,9 @@ function onInput(e) {
         </div>
         <p v-if="error" :id="`${id}-error`" class="error-text text-center" role="alert">{{ error }}</p>
         <div class="mt-3 grid grid-cols-3 gap-2">
-            <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="num grid place-items-center rounded-xl border border-stone-200 bg-stone-50 text-xl font-semibold text-stone-900 transition hover:bg-stone-100 active:scale-[0.97] active:bg-stone-200" :class="compact ? 'h-12' : 'h-14'" @click="press(d)">{{ d }}</button>
+            <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="num grid place-items-center rounded-xl border border-line bg-surface-2 text-xl font-semibold text-stone-900 transition hover:bg-stone-100 active:scale-[0.97] active:bg-stone-200" :class="compact ? 'h-12' : 'h-14'" @click="press(d)">{{ d }}</button>
             <button type="button" class="grid place-items-center rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100" :class="compact ? 'h-12' : 'h-14'" @click="model = ''">{{ t('pin.clear') }}</button>
-            <button type="button" class="num grid place-items-center rounded-xl border border-stone-200 bg-stone-50 text-xl font-semibold text-stone-900 transition hover:bg-stone-100 active:scale-[0.97] active:bg-stone-200" :class="compact ? 'h-12' : 'h-14'" @click="press('0')">0</button>
+            <button type="button" class="num grid place-items-center rounded-xl border border-line bg-surface-2 text-xl font-semibold text-stone-900 transition hover:bg-stone-100 active:scale-[0.97] active:bg-stone-200" :class="compact ? 'h-12' : 'h-14'" @click="press('0')">0</button>
             <button type="button" class="grid place-items-center rounded-xl text-stone-600 hover:bg-stone-100" :class="compact ? 'h-12' : 'h-14'" :aria-label="t('pin.del')" @click="back"><Delete class="size-6" aria-hidden="true" /></button>
         </div>
     </div>

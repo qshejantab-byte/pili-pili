@@ -63,14 +63,14 @@ async function remove(role) {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('roles.title') }}</h1>
+            <h1 class="page-title">{{ t('roles.title') }}</h1>
             <button type="button" class="btn-primary" @click="open()">+ {{ t('roles.add') }}</button>
         </div>
         <p v-if="message && !editing" class="error-text" role="alert">{{ message }}</p>
 
         <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="r in roles" :key="r.id">
-                <button type="button" class="card w-full text-left transition hover:border-stone-300 hover:shadow-(--shadow-raise)" @click="open(r)">
+                <button type="button" class="card w-full text-left transition hover:ring-line-strong hover:shadow-(--shadow-raise)" @click="open(r)">
                     <div class="font-semibold">{{ r.name }}</div>
                     <div v-if="r.description" class="text-sm text-stone-600">{{ r.description }}</div>
                     <div class="mt-2 text-sm text-stone-500">{{ t('roles.users', r.users_count) }} · {{ r.permissions.length }} {{ t('roles.permissions').toLowerCase() }}</div>
@@ -92,7 +92,7 @@ async function remove(role) {
                     </div>
                 </div>
 
-                <fieldset v-for="(keys, module) in catalog" :key="module" class="rounded-lg border border-stone-200 p-3">
+                <fieldset v-for="(keys, module) in catalog" :key="module" class="rounded-lg border border-line p-3">
                     <legend class="flex w-full items-center justify-between gap-2 px-1">
                         <span class="font-semibold">{{ t(`modules.${module}`) }}</span>
                     </legend>
@@ -102,7 +102,7 @@ async function remove(role) {
                     </div>
                     <div class="grid gap-1 sm:grid-cols-2">
                         <!-- Only permissions you hold yourself can be changed (server enforces the same). -->
-                        <label v-for="k in keys" :key="k" class="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-stone-50" :class="!auth.can(k) && 'opacity-50'">
+                        <label v-for="k in keys" :key="k" class="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-surface-2" :class="!auth.can(k) && 'opacity-50'">
                             <input type="checkbox" class="check" :checked="editing.permissions.has(k)" :disabled="!auth.can(k)" @change="toggle(k)">
                             <span>{{ t(`perm.${k}`) }}</span>
                         </label>

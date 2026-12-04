@@ -66,7 +66,7 @@ async function remove() {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('printers.title') }}</h1>
+            <h1 class="page-title">{{ t('printers.title') }}</h1>
             <button type="button" class="btn-primary" @click="open()">+ {{ t('printers.add') }}</button>
         </div>
         <p class="text-stone-600">{{ t('printers.intro') }}</p>
@@ -75,7 +75,7 @@ async function remove() {
 
         <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <li v-for="p in printers" :key="p.id">
-                <button type="button" class="card w-full space-y-1 text-left transition hover:border-stone-300 hover:shadow-(--shadow-raise)" :class="!p.active && 'opacity-60'" @click="open(p)">
+                <button type="button" class="card w-full space-y-1 text-left transition hover:ring-line-strong hover:shadow-(--shadow-raise)" :class="!p.active && 'opacity-60'" @click="open(p)">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-lg font-semibold">{{ p.name }}</span>
                         <span class="rounded-full bg-stone-100 px-2 py-0.5 text-sm">{{ p.paper_mm }} mm</span>
@@ -119,7 +119,7 @@ async function remove() {
                             v-for="size in PAPER_SIZES"
                             :key="size"
                             class="flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-lg border-2 p-2 text-center"
-                            :class="editing.paper_mm === size ? 'border-stone-900 bg-stone-50 ring-2 ring-stone-900/10' : 'border-stone-200'"
+                            :class="editing.paper_mm === size ? 'border-stone-900 bg-surface-2 ring-2 ring-stone-900/10' : 'border-line'"
                         >
                             <input v-model="editing.paper_mm" type="radio" class="sr-only" :value="size">
                             <span class="font-semibold">{{ size }} mm</span>
@@ -151,7 +151,7 @@ async function remove() {
                     </select>
                     <p class="hint">{{ t('printers.codepageHint') }}</p>
                 </div>
-                <div v-if="editing.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-stone-50 p-3">
+                <div v-if="editing.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 p-3">
                     <button type="button" class="btn-secondary" :disabled="busy || !editing.active" @click="testPrint(editing)">{{ t('printers.testPrint') }}</button>
                     <span v-if="testSent === editing.id" class="text-sm text-emerald-800" role="status">{{ t('printers.testQueued') }}</span>
                     <span v-else class="text-sm text-stone-500">{{ t('printers.testHint') }}</span>

@@ -66,6 +66,10 @@ export default {
         from: 'Du', to: 'Au', system: 'Système', empty: 'Aucune entrée.',
     },
     settings: {
+        intro: "L'apparence de l'établissement sur les additions, leur calcul, les langues et la déconnexion.",
+        venueHint: 'Imprimé en haut et en bas de chaque addition et de chaque reçu.',
+        billsHint: 'Frais de service et pourboires, appliqués aux nouvelles additions.',
+        languageHint: "Langues, début de la journée, déconnexion automatique et agent de l'établissement.",
         agentUrl: 'Adresse de l\'agent du lieu (service hors ligne)', agentUrlHint: 'Par exemple https://pos-agent.venue.lan:8443. Les appareils l\'utilisent quand internet est coupé.',
         dayStarts: 'La journée commence à', dayStartsHint: 'Les ventes avant cette heure comptent pour la veille (heure de Kigali).', 
         title: 'Paramètres', venue: 'Établissement', venueName: "Nom de l'établissement", phone: 'Numéro de téléphone',

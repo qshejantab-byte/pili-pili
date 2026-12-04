@@ -27,7 +27,7 @@ const { api, health } = vi.hoisted(() => {
 
 vi.mock('../../resources/js/api', () => ({ ApiError: class extends Error {}, api }));
 vi.mock('vue-router', () => ({
-    useRoute: () => ({ name: 'home', fullPath: '/' }),
+    useRoute: () => ({ name: 'service', fullPath: '/service' }), // on Home the attention list shows printing problems instead
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 

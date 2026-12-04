@@ -4,8 +4,6 @@ import {
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import PageHeader from '../components/ui/PageHeader.vue';
-import StatTile from '../components/ui/StatTile.vue';
 import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
 import { api } from '../api';
 import { formatMoney } from '../money';
@@ -119,18 +117,39 @@ const quick = computed(() => [
 
 <template>
     <section>
-        <PageHeader :title="greeting">
-            <template #subtitle>
-                <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span class="capitalize">{{ dateLabel }}</span>
-                    <template v-if="data?.sales">
-                        <span aria-hidden="true">·</span>
-                        <span v-if="data.sales.closed" class="badge-neutral">{{ t('dashboard.dayClosed') }}</span>
-                        <span v-else class="badge-ok"><span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{{ t('dashboard.dayOpen') }}</span>
-                    </template>
-                </span>
-            </template>
-        </PageHeader>
+        <!-- Hero: the login panel's night and ember, with today's key figures for those allowed to see them -->
+        <header class="surface-night mb-6 overflow-hidden rounded-[1.5rem] px-5 py-6 shadow-(--shadow-float) ring-1 ring-night-950 sm:px-8 sm:py-8" data-test="hero">
+            <p class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-night-400">
+                <span class="capitalize">{{ dateLabel }}</span>
+                <template v-if="data?.sales">
+                    <span v-if="data.sales.closed" class="rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold text-night-300">{{ t('dashboard.dayClosed') }}</span>
+                    <span v-else class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs font-semibold text-emerald-300"><span class="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />{{ t('dashboard.dayOpen') }}</span>
+                </template>
+            </p>
+            <h1 class="mt-2 text-[1.875rem] leading-[1.08] font-semibold tracking-[-0.03em] text-white sm:text-[2.5rem]">{{ greeting }}</h1>
+            <dl v-if="data?.sales" class="mt-7 grid grid-cols-2 gap-x-6 gap-y-6 border-t border-white/10 pt-6 lg:grid-cols-4" data-test="hero-figures">
+                <RouterLink :to="{ name: 'day-close' }" class="group -m-2 rounded-xl p-2 transition-colors hover:bg-white/[0.05]">
+                    <dt class="flex items-center gap-2 text-sm text-night-400"><TrendingUp class="size-4 text-brand-400" aria-hidden="true" />{{ t('dashboard.netSales') }}</dt>
+                    <dd class="display-num mt-2 text-[1.375rem] whitespace-nowrap text-white sm:text-[2.25rem]">{{ money(data.sales.net) }}</dd>
+                    <dd class="mt-1.5 text-[0.8125rem] text-night-400">{{ salesHint }}</dd>
+                </RouterLink>
+                <div>
+                    <dt class="flex items-center gap-2 text-sm text-night-400"><Wallet class="size-4" aria-hidden="true" />{{ t('dashboard.moneyIn') }}</dt>
+                    <dd class="display-num mt-2 text-[1.375rem] whitespace-nowrap text-white sm:text-[2.25rem]">{{ money(data.sales.money_net) }}</dd>
+                    <dd class="mt-1.5 text-[0.8125rem] text-night-400">{{ t('dashboard.afterReversals') }}</dd>
+                </div>
+                <div>
+                    <dt class="flex items-center gap-2 text-sm text-night-400"><Receipt class="size-4" aria-hidden="true" />{{ t('dashboard.toCollect') }}</dt>
+                    <dd class="display-num mt-2 text-[1.375rem] whitespace-nowrap sm:text-[2.25rem]" :class="data.sales.outstanding ? 'text-amber-300' : 'text-white'">{{ money(data.sales.outstanding) }}</dd>
+                    <dd class="mt-1.5 text-[0.8125rem] text-night-400">{{ t('dashboard.openOrdersN', data.open_orders ?? 0) }}</dd>
+                </div>
+                <div>
+                    <dt class="flex items-center gap-2 text-sm text-night-400"><CircleAlert class="size-4" aria-hidden="true" />{{ t('dashboard.voidsDiscounts') }}</dt>
+                    <dd class="display-num mt-2 text-[1.375rem] whitespace-nowrap text-white sm:text-[2.25rem]">{{ money(data.sales.voided + data.sales.discounts) }}</dd>
+                    <dd class="mt-1.5 text-[0.8125rem] text-night-400">{{ t('dashboard.voidsDiscountsHint', { voids: money(data.sales.voided), discounts: money(data.sales.discounts) }) }}</dd>
+                </div>
+            </dl>
+        </header>
 
         <LoadingSpinner v-if="!data && !failed" :label="t('app.loading')" />
         <p v-if="failed" class="alert-bad" role="alert">{{ t('app.offline') }}</p>
@@ -147,15 +166,7 @@ const quick = computed(() => [
                 </li>
             </ul>
 
-            <!-- Headline figures -->
-            <div v-if="data.sales" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatTile :label="t('dashboard.netSales')" :value="money(data.sales.net)" :icon="TrendingUp" tone="brand" :to="{ name: 'day-close' }" :hint="salesHint" />
-                <StatTile :label="t('dashboard.moneyIn')" :value="money(data.sales.money_net)" :icon="Wallet" tone="ok" :hint="t('dashboard.afterReversals')" />
-                <StatTile :label="t('dashboard.toCollect')" :value="money(data.sales.outstanding)" :icon="Receipt" :tone="data.sales.outstanding ? 'warn' : 'neutral'" :hint="t('dashboard.openOrdersN', data.open_orders ?? 0)" />
-                <StatTile :label="t('dashboard.voidsDiscounts')" :value="money(data.sales.voided + data.sales.discounts)" :icon="CircleAlert" :hint="t('dashboard.voidsDiscountsHint', { voids: money(data.sales.voided), discounts: money(data.sales.discounts) })" />
-            </div>
-
-            <div v-if="data.sales || tableStats || data.shifts" class="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <div v-if="data.sales || tableStats || data.shifts" class="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                 <div class="space-y-5">
                     <!-- Payments by method -->
                     <div v-if="data.sales" class="panel">
@@ -173,7 +184,7 @@ const quick = computed(() => [
                                     <dd class="num mt-1 font-semibold">{{ money(m.value) }}</dd>
                                 </div>
                             </dl>
-                            <p v-if="data.sales.promotions_absorbed" class="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-600">
+                            <p v-if="data.sales.promotions_absorbed" class="mt-4 border-t border-line/70 pt-3 text-sm text-stone-600">
                                 {{ t('dashboard.sponsorsOwe', { amount: money(data.sales.promotions_absorbed) }) }}
                             </p>
                         </div>
@@ -201,7 +212,7 @@ const quick = computed(() => [
                             <h2 class="section-title">{{ t('dashboard.floor') }}</h2>
                             <RouterLink :to="{ name: 'service' }" class="text-sm font-semibold text-brand-700 hover:underline">{{ t('alerts.open') }}</RouterLink>
                         </div>
-                        <div class="grid grid-cols-3 divide-x divide-stone-100">
+                        <div class="grid grid-cols-3 divide-x divide-line/70">
                             <div v-for="k in ['occupied', 'billed', 'free']" :key="k" class="px-4 py-4 text-center">
                                 <p class="num text-2xl font-semibold">{{ tableStats[k] }}</p>
                                 <p class="mt-1 text-sm text-stone-600">{{ t(`service.status.${k}`) }}</p>
@@ -213,7 +224,7 @@ const quick = computed(() => [
                     <div v-if="data.shifts" class="panel">
                         <div class="panel-head"><h2 class="section-title">{{ t('dashboard.openDrawers') }}</h2><span class="badge-neutral">{{ data.shifts.length }}</span></div>
                         <p v-if="!data.shifts.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noOpenDrawers') }}</p>
-                        <ul v-else class="divide-y divide-stone-100">
+                        <ul v-else class="divide-y divide-line/70">
                             <li v-for="s in data.shifts" :key="s.id" class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                                 <span class="flex items-center gap-3">
                                     <span class="grid size-8 place-items-center rounded-full bg-stone-100 text-stone-600"><Clock3 class="size-4" aria-hidden="true" /></span>
@@ -264,7 +275,7 @@ const quick = computed(() => [
                 <div v-if="data.top_items" class="panel">
                     <div class="panel-head"><h2 class="section-title">{{ t('dashboard.topItems') }}</h2></div>
                     <p v-if="!data.top_items.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noSalesYet') }}</p>
-                    <ol v-else class="divide-y divide-stone-100">
+                    <ol v-else class="divide-y divide-line/70">
                         <li v-for="(it, i) in data.top_items" :key="it.item" class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
                             <span class="min-w-0 truncate"><span class="num mr-2 text-stone-400">{{ i + 1 }}</span>{{ it.item }} <span class="text-sm text-stone-500">· {{ t('dashboard.soldN', { n: it.sold }) }}</span></span>
                             <span class="num font-semibold">{{ money(it.item_sales) }}</span>
@@ -286,7 +297,7 @@ const quick = computed(() => [
                 <div v-if="data.staff" class="panel">
                     <div class="panel-head"><h2 class="section-title">{{ t('dashboard.staffToday') }}</h2></div>
                     <p v-if="!data.staff.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noSalesYet') }}</p>
-                    <ul v-else class="divide-y divide-stone-100">
+                    <ul v-else class="divide-y divide-line/70">
                         <li v-for="s in data.staff" :key="s.name" class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
                             <span class="min-w-0 truncate">{{ s.name }} <span class="text-sm text-stone-500">· {{ t('dashboard.ordersN', s.orders) }}</span></span>
                             <span class="num font-semibold">{{ money(s.item_sales) }}</span>
@@ -295,7 +306,7 @@ const quick = computed(() => [
                 </div>
 
                 <div v-if="data.voids_today || data.refunds_today" class="panel">
-                    <dl class="grid grid-cols-2 divide-x divide-stone-100">
+                    <dl class="grid grid-cols-2 divide-x divide-line/70">
                         <div v-if="data.voids_today" class="p-4 sm:p-5">
                             <dt class="text-sm text-stone-600">{{ t('dashboard.voidsToday') }}</dt>
                             <dd class="num mt-1 text-xl font-semibold">{{ money(data.voids_today.amount) }}</dd>
@@ -314,7 +325,7 @@ const quick = computed(() => [
                 <h2 class="eyebrow mb-3">{{ t('dashboard.quickTitle') }}</h2>
                 <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <li v-for="q in quick" :key="q.name">
-                        <RouterLink :to="{ name: q.name }" class="card group flex h-full items-start gap-4 transition hover:border-stone-300 hover:shadow-(--shadow-raise)">
+                        <RouterLink :to="{ name: q.name }" class="card group flex h-full items-start gap-4 transition hover:ring-line-strong hover:shadow-(--shadow-raise)">
                             <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-stone-900 text-white transition group-hover:bg-brand-600"><component :is="q.icon" class="size-5" aria-hidden="true" /></span>
                             <span><span class="block font-semibold">{{ q.label }}</span><span class="mt-0.5 block text-sm text-stone-600">{{ q.text }}</span></span>
                         </RouterLink>

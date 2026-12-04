@@ -49,7 +49,7 @@ async function send(mode) {
         <PageHeader :title="t('import.title')" :subtitle="t('import.intro')" />
 
         <div class="mb-5 grid gap-3 sm:grid-cols-3">
-            <button v-for="(k, i) in kinds" :key="k" type="button" class="panel p-4 text-left transition" :class="kind === k ? 'ring-2 ring-brand-500' : 'hover:border-stone-300'" :data-test="`import-${k}`" @click="choose(k)">
+            <button v-for="(k, i) in kinds" :key="k" type="button" class="panel p-4 text-left transition" :class="kind === k ? 'ring-2 ring-brand-500' : 'hover:ring-line-strong'" :data-test="`import-${k}`" @click="choose(k)">
                 <span class="eyebrow">{{ i + 1 }}</span>
                 <span class="block font-semibold">{{ t(`import.kinds.${k}`) }}</span>
                 <span class="mt-1 block text-sm text-stone-600">{{ t(`import.kindHints.${k}`) }}</span>

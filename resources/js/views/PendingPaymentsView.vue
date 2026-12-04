@@ -105,8 +105,8 @@ async function resolve() {
             </span>
         </div>
 
-        <div role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 [scrollbar-width:none]">
-            <button v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k" class="-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.9375rem] font-semibold whitespace-nowrap transition" :class="tab === k ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-500 hover:text-stone-800'" @click="tab = k">
+        <div role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
+            <button v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k" class="-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.9375rem] font-semibold whitespace-nowrap transition" :class="tab === k ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-600 hover:text-stone-900'" @click="tab = k">
                 {{ t(`epay.tabs.${k}`) }}<span v-if="counts[k]" class="badge-neutral num">{{ counts[k] }}</span>
             </button>
         </div>
@@ -213,7 +213,7 @@ async function resolve() {
                                 <p v-if="i.payment" class="mt-1 text-sm text-stone-600">{{ t(`billing.methods.${i.payment.method}`) }} · {{ money(i.payment.amount) }} · {{ i.payment.bill }} · {{ t(`billing.paymentStatus.${i.payment.status}`) }}</p>
                                 <details class="mt-2 text-xs text-stone-500">
                                     <summary class="cursor-pointer font-medium">{{ t('epay.evidence') }}</summary>
-                                    <pre class="mt-1 overflow-x-auto rounded-lg bg-stone-50 p-2">{{ JSON.stringify(i.evidence, null, 2) }}</pre>
+                                    <pre class="mt-1 overflow-x-auto rounded-lg bg-surface-2 p-2">{{ JSON.stringify(i.evidence, null, 2) }}</pre>
                                 </details>
                                 <p v-if="i.status === 'resolved'" class="mt-2 text-sm text-stone-600">{{ t('epay.resolvedBy', { name: i.resolved_by, note: i.resolution_note }) }}</p>
                             </div>
@@ -271,7 +271,7 @@ async function resolve() {
                 <fieldset>
                     <legend class="label">{{ t('epay.resolution') }}</legend>
                     <div class="grid gap-2 sm:grid-cols-2">
-                        <label v-for="k in ['refunded_outside', 'handled_in_pos', 'provider_corrected', 'no_action']" :key="k" class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 text-sm" :class="resolving.resolution === k ? 'border-stone-900 bg-stone-50' : 'border-stone-300'">
+                        <label v-for="k in ['refunded_outside', 'handled_in_pos', 'provider_corrected', 'no_action']" :key="k" class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 text-sm" :class="resolving.resolution === k ? 'border-stone-900 bg-surface-2' : 'border-stone-300'">
                             <input v-model="resolving.resolution" type="radio" class="check rounded-full" :value="k">{{ t(`epay.resolutions.${k}`) }}
                         </label>
                     </div>

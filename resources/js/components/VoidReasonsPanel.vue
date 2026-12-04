@@ -66,7 +66,7 @@ async function remove(r) {
         <p v-if="message" class="error-text" role="alert">{{ message }}</p>
 
         <p v-if="!reasons.length" class="text-stone-600">{{ t('voidReasons.empty') }}</p>
-        <ul class="divide-y divide-stone-100">
+        <ul class="divide-y divide-line/70">
             <li v-for="(r, index) in reasons" :key="r.id" class="flex flex-wrap items-center gap-2 py-2">
                 <form v-if="editingId === r.id" class="flex flex-1 gap-2" novalidate @submit.prevent="rename(r)">
                     <label :for="`vr${r.id}`" class="sr-only">{{ t('voidReasons.new') }}</label>
@@ -75,7 +75,7 @@ async function remove(r) {
                     <button type="button" class="btn-secondary shrink-0" @click="editingId = null">{{ t('common.cancel') }}</button>
                 </form>
                 <template v-else>
-                    <button type="button" class="min-h-11 min-w-0 flex-1 rounded-lg px-2 text-left break-words hover:bg-stone-50" :class="!r.active && 'text-stone-400 line-through'" @click="startEdit(r)">
+                    <button type="button" class="min-h-11 min-w-0 flex-1 rounded-lg px-2 text-left break-words hover:bg-surface-2" :class="!r.active && 'text-stone-400 line-through'" @click="startEdit(r)">
                         {{ r.name }}
                     </button>
                     <button type="button" class="btn-secondary btn-sm" :disabled="busy" @click="toggle(r)">

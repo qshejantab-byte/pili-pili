@@ -66,6 +66,10 @@ export default {
         from: 'From', to: 'To', system: 'System', empty: 'No entries.',
     },
     settings: {
+        intro: 'How the venue appears on bills, how bills are calculated, languages and sign-out.',
+        venueHint: 'Printed at the top and bottom of every bill and receipt.',
+        billsHint: 'Service charge and tips, applied to new bills.',
+        languageHint: 'Languages, when the business day starts, automatic sign-out and the venue agent.',
         agentUrl: 'Venue agent address (offline service)', agentUrlHint: 'For example https://pos-agent.venue.lan:8443. Devices use it when the internet is down.',
         dayStarts: 'Business day starts at', dayStartsHint: 'Sales before this hour count for the previous day (Kigali time).', 
         title: 'Settings', venue: 'Venue', venueName: 'Venue name', phone: 'Phone number',

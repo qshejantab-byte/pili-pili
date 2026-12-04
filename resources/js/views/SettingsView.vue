@@ -3,6 +3,8 @@ import { onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { confirmAction } from '../composables/feedback';
 import DevicesPanel from '../components/DevicesPanel.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SettingsSection from '../components/ui/SettingsSection.vue';
 import VoidReasonsPanel from '../components/VoidReasonsPanel.vue';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -73,13 +75,11 @@ async function removeLogo() {
 </script>
 
 <template>
-    <section class="max-w-3xl space-y-4">
-        <h1 class="text-[1.5rem] leading-tight font-semibold sm:text-[1.75rem]">{{ t('settings.title') }}</h1>
+    <section class="max-w-5xl space-y-5">
+        <PageHeader :title="t('settings.title')" :subtitle="t('settings.intro')" />
 
-        <form class="space-y-4" novalidate @submit.prevent="save">
-            <!-- Venue -->
-            <div class="card space-y-4">
-                <h2 class="section-title text-lg">{{ t('settings.venue') }}</h2>
+        <form class="space-y-5" novalidate @submit.prevent="save">
+            <SettingsSection :title="t('settings.venue')" :description="t('settings.venueHint')">
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div>
                         <label for="sv" class="label">{{ t('settings.venueName') }}</label>
@@ -101,9 +101,9 @@ async function removeLogo() {
                 <div>
                     <span class="label">{{ t('settings.logo') }}</span>
                     <div class="flex flex-wrap items-center gap-3">
-                        <div class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-white">
+                        <div class="flex h-20 w-40 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line-strong bg-surface-2">
                             <img v-if="logoUrl" :src="logoUrl" :alt="t('settings.logo')" class="max-h-full max-w-full object-contain">
-                            <span v-else class="text-sm text-stone-400">{{ t('settings.noLogo') }}</span>
+                            <span v-else class="text-sm text-stone-500">{{ t('settings.noLogo') }}</span>
                         </div>
                         <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" :aria-label="t('settings.logoUpload')" @change="uploadLogo">
                         <button type="button" class="btn-secondary" :disabled="logoForm.busy.value" @click="fileInput.click()">{{ t('settings.logoUpload') }}</button>
@@ -112,11 +112,9 @@ async function removeLogo() {
                     <p class="hint">{{ t('settings.logoHint') }}</p>
                     <p v-if="logoForm.errors.logo || logoForm.message.value" class="error-text" role="alert">{{ logoForm.errors.logo || logoForm.message.value }}</p>
                 </div>
-            </div>
+            </SettingsSection>
 
-            <!-- Bills -->
-            <div class="card space-y-4">
-                <h2 class="section-title text-lg">{{ t('settings.bills') }}</h2>
+            <SettingsSection :title="t('settings.bills')" :description="t('settings.billsHint')">
                 <p class="text-sm text-stone-600">{{ t('settings.currency', { currency }) }}</p>
                 <label class="flex min-h-11 items-center gap-3">
                     <input v-model="form.service_charge_enabled" type="checkbox" class="check">
@@ -137,12 +135,10 @@ async function removeLogo() {
                     <input v-model="form.tips_enabled" type="checkbox" class="check">
                     <span>{{ t('settings.tips') }}</span>
                 </label>
-            </div>
+            </SettingsSection>
 
-            <!-- Language and security -->
-            <div class="card space-y-4">
-                <h2 class="section-title text-lg">{{ t('settings.languageAndSecurity') }}</h2>
-                <div class="grid gap-3 sm:grid-cols-3">
+            <SettingsSection :title="t('settings.languageAndSecurity')" :description="t('settings.languageHint')">
+                <div class="grid gap-3 sm:grid-cols-2">
                     <div>
                         <label for="sl" class="label">{{ t('settings.defaultLocale') }}</label>
                         <select id="sl" v-model="form.default_locale" class="field">
@@ -176,10 +172,10 @@ async function removeLogo() {
                     <p class="mt-1 text-xs text-stone-500">{{ t('settings.agentUrlHint') }}</p>
                     <p v-if="errors.agent_lan_url" class="error-text">{{ errors.agent_lan_url }}</p>
                 </div>
-            </div>
+            </SettingsSection>
 
             <p v-if="message" class="error-text" role="alert">{{ message }}</p>
-            <div class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-end gap-3 border-t border-stone-200 bg-canvas/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border md:bottom-4">
+            <div class="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-end gap-3 rounded-2xl bg-white/90 px-4 py-3 shadow-(--shadow-float) ring-1 ring-line backdrop-blur md:bottom-4">
                 <p v-if="saved" class="text-sm text-emerald-800" role="status">{{ t('common.saved') }}</p>
                 <button type="submit" class="btn-primary" :disabled="busy">{{ t('common.save') }}</button>
             </div>

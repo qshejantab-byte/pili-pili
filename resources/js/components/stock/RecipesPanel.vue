@@ -75,9 +75,9 @@ async function save() {
             <input v-model="query" type="search" class="field pl-9" :placeholder="t('stock.recipes.search')">
         </label>
 
-        <ul class="panel divide-y divide-stone-100">
+        <ul class="panel divide-y divide-line/70">
             <li v-for="i in shown" :key="i.id">
-                <button type="button" class="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-stone-50" :data-test="`recipe-${i.name}`" @click="open(i)">
+                <button type="button" class="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-surface-2" :data-test="`recipe-${i.name}`" @click="open(i)">
                     <span class="min-w-0">
                         <span class="font-medium">{{ i.name }}</span> <span class="text-sm text-stone-500">{{ i.category }}</span>
                         <span class="block text-sm" :class="i.recipe ? 'text-stone-700' : 'text-stone-500'">{{ i.recipe ? t('stock.recipes.uses', { list: summary(i.recipe) }) : t('stock.recipes.none') }}</span>
@@ -119,7 +119,7 @@ async function save() {
                 </div>
                 <button v-if="canEdit && usable.length" type="button" class="btn-secondary btn-sm" data-test="recipe-add-line" @click="addLine"><Plus class="size-4" aria-hidden="true" />{{ t('stock.recipes.addLine') }}</button>
 
-                <div v-if="versions?.length" class="border-t border-stone-200 pt-3">
+                <div v-if="versions?.length" class="border-t border-line pt-3">
                     <h3 class="section-title mb-2 text-sm">{{ t('stock.recipes.history') }}</h3>
                     <ul class="space-y-1 text-sm text-stone-600">
                         <li v-for="v in versions" :key="v.id">

@@ -43,7 +43,7 @@ const jobsWaiting = computed(() => (h.value.jobs?.queued ?? 0) + (h.value.jobs?.
     </button>
 
     <BaseModal v-if="open" :title="t('offline.panel.title')" size="sm" @close="open = false">
-        <dl class="divide-y divide-stone-100 text-sm">
+        <dl class="divide-y divide-line/70 text-sm">
             <div class="flex justify-between gap-3 py-2">
                 <dt>{{ t('offline.panel.cloud') }}</dt>
                 <dd :class="online ? 'text-emerald-700' : 'text-red-700'">{{ online ? t('offline.panel.reachable') : t('offline.panel.unreachable') }}</dd>

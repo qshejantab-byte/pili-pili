@@ -43,7 +43,7 @@ async function save() {
                     <PinPad id="np" v-model="form.pin" :label="t('account.newPin')" :error="errors.pin" compact />
                     <PinPad id="np2" v-model="form.pin_confirmation" :label="t('account.confirmPin')" :error="errors.pin_confirmation" compact />
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 px-4 py-3 sm:px-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-5">
                     <p class="hint mt-0">{{ t('pin.weakHint') }}</p>
                     <p v-if="message" class="error-text mt-0" role="alert">{{ message }}</p>
                     <button type="submit" class="btn-primary" :disabled="busy || form.pin.length < 4">{{ t('common.save') }}</button>

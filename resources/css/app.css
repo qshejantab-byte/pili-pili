@@ -5,13 +5,15 @@
 @source '../views/**/*.blade.php';
 
 /*
- * PILI POS design system (docs/DESIGN_SYSTEM.md).
- * Warm stone neutrals, a deep "night" for navigation, and one brand accent — ember, after the pili pili chili —
- * kept for the main action of a screen and for selection. Status colours never use the brand hue.
+ * PILI POS design system — "Ember & Night" (docs/DESIGN_SYSTEM.md).
+ * Taken from the login page: a warm near-black "night" lit by an ember glow, the ember (pili pili orange) for the
+ * one decisive action, warm off-white space for work, Geist with tight headlines and tabular numbers.
+ * Status colours (green, amber, red, blue, violet) never use the brand hue, so they stay unmistakable.
  */
 @theme {
     --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
+    /* Ember: the brand. 600 is the login button; use it for one decisive action per area and for selection. */
     --color-brand-50: #fff4ef;
     --color-brand-100: #ffe4d7;
     --color-brand-200: #ffc6ad;
@@ -23,24 +25,35 @@
     --color-brand-800: #7f2c13;
     --color-brand-900: #5e2210;
 
+    /* Night: the login panel. Navigation, hero bands, busy tables, primary (ink) buttons. */
     --color-night-950: #12100d;
     --color-night-900: #1a1713;
     --color-night-800: #26221c;
     --color-night-700: #36302a;
+    --color-night-600: #4a4239;
     --color-night-500: #7d7468;
+    --color-night-400: #a39a8c;
     --color-night-300: #c9c1b4;
 
+    /* Work surfaces: warm off-white canvas (the login form side), white surfaces, warm hairlines. */
     --color-canvas: #f5f3ef;
+    --color-surface: #ffffff;
+    --color-surface-2: #faf8f5;
+    --color-line: #e8e2d9;
+    --color-line-strong: #d7cfc3;
 
-    --radius-control: 0.625rem;
-    --radius-panel: 0.875rem;
+    --radius-control: 0.75rem;
+    --radius-panel: 1.125rem;
 
-    --shadow-float: 0 1px 2px rgb(26 23 19 / 0.06), 0 8px 24px -6px rgb(26 23 19 / 0.18);
-    --shadow-raise: 0 1px 2px rgb(26 23 19 / 0.05), 0 2px 6px -2px rgb(26 23 19 / 0.08);
+    --shadow-card: 0 1px 0 rgb(26 23 19 / 0.03), 0 1px 3px rgb(26 23 19 / 0.05);
+    --shadow-raise: 0 1px 2px rgb(26 23 19 / 0.05), 0 4px 12px -4px rgb(26 23 19 / 0.12);
+    --shadow-float: 0 1px 2px rgb(26 23 19 / 0.06), 0 12px 32px -8px rgb(26 23 19 / 0.28);
+    --shadow-ember: 0 8px 20px -8px rgb(200 70 29 / 0.55);
 
     --animate-pop: pop 160ms ease-out;
-    --animate-sheet: sheet 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    --animate-sheet: sheet 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
     --animate-fade: fade 160ms ease-out;
+    --animate-rise: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
     @keyframes pop {
         0% { transform: scale(0.96); }
@@ -55,6 +68,11 @@
     @keyframes fade {
         0% { opacity: 0; }
         100% { opacity: 1; }
+    }
+
+    @keyframes rise {
+        0% { transform: translateY(6px); opacity: 0; }
+        100% { transform: translateY(0); opacity: 1; }
     }
 }
 
@@ -91,27 +109,53 @@
     }
 }
 
-/* ── Numbers ── */
+/* ── Type ── */
 @utility num {
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum' on, 'ss01' on;
 }
 
-/* ── Buttons: one primary (ink) per area, the brand colour for the decisive action of the screen ── */
+/* Page titles: the login headline, one size down. */
+@utility page-title {
+    @apply text-[1.75rem] leading-[1.1] font-semibold tracking-[-0.025em] text-stone-900 sm:text-[2.125rem];
+}
+
+/* Key figures (totals, today's sales). */
+@utility display-num {
+    @apply num text-[1.875rem] leading-none font-semibold tracking-[-0.03em] sm:text-[2.25rem];
+}
+
+@utility section-title {
+    @apply text-[1.0625rem] font-semibold tracking-tight text-stone-900;
+}
+
+@utility eyebrow {
+    @apply text-[0.6875rem] font-semibold tracking-[0.12em] text-stone-500 uppercase;
+}
+
+/* ── Night: the login panel's atmosphere (dark, lit by an ember glow from the top right) ── */
+@utility surface-night {
+    @apply bg-night-900 text-white;
+    background-image:
+        radial-gradient(38rem 24rem at 105% -15%, rgb(200 70 29 / 0.34), transparent 62%),
+        radial-gradient(26rem 18rem at -15% 115%, rgb(226 90 44 / 0.1), transparent 60%);
+}
+
+/* ── Buttons: ink (primary) for the usual action, ember (brand) for the one decisive action of a screen ── */
 @utility btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-(--radius-control) px-4 text-[0.9375rem] font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 select-none active:translate-y-px disabled:pointer-events-none disabled:opacity-45;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-(--radius-control) px-4 text-[0.9375rem] font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
 }
 
 @utility btn-primary {
-    @apply btn bg-stone-900 text-white shadow-(--shadow-raise) hover:bg-stone-800 active:bg-night-950;
+    @apply btn bg-night-900 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_1px_2px_rgb(26_23_19/0.25)] hover:bg-night-800 active:bg-night-950;
 }
 
 @utility btn-brand {
-    @apply btn bg-brand-600 text-white shadow-(--shadow-raise) hover:bg-brand-700 active:bg-brand-800;
+    @apply btn bg-brand-600 bg-linear-to-b from-brand-600 to-brand-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_8px_20px_-8px_rgb(200_70_29/0.6)] hover:from-brand-700 hover:to-brand-800 active:to-brand-800;
 }
 
 @utility btn-secondary {
-    @apply btn border border-stone-300 bg-white text-stone-800 hover:border-stone-400 hover:bg-stone-50 active:bg-stone-100;
+    @apply btn border border-line-strong bg-white text-stone-800 shadow-(--shadow-card) hover:border-stone-400 hover:bg-surface-2 active:bg-stone-100;
 }
 
 @utility btn-ghost {
@@ -119,7 +163,7 @@
 }
 
 @utility btn-danger {
-    @apply btn bg-red-700 text-white shadow-(--shadow-raise) hover:bg-red-800 active:bg-red-900;
+    @apply btn bg-red-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(26_23_19/0.2)] hover:bg-red-800 active:bg-red-900;
 }
 
 @utility btn-danger-soft {
@@ -127,11 +171,11 @@
 }
 
 @utility btn-sm {
-    @apply min-h-9 rounded-lg px-3 text-sm;
+    @apply min-h-10 rounded-[0.625rem] px-3 text-sm;
 }
 
 @utility btn-lg {
-    @apply min-h-14 px-6 text-base;
+    @apply min-h-14 rounded-[0.875rem] px-6 text-base;
 }
 
 @utility btn-icon {
@@ -140,7 +184,7 @@
 
 /* ── Forms ── */
 @utility field {
-    @apply block min-h-11 w-full rounded-(--radius-control) border border-stone-300 bg-white px-3 text-base text-stone-900 shadow-[inset_0_1px_0_rgb(26_23_19/0.03)] transition placeholder:text-stone-400 hover:border-stone-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/20 focus:outline-none disabled:bg-stone-100 disabled:text-stone-500 aria-invalid:border-red-500;
+    @apply block min-h-11 w-full rounded-(--radius-control) border border-line-strong bg-white px-3.5 text-base text-stone-900 shadow-[inset_0_1px_1px_rgb(26_23_19/0.04)] transition placeholder:text-stone-400 hover:border-stone-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 focus:outline-none disabled:bg-stone-100 disabled:text-stone-500 aria-invalid:border-red-500;
 }
 
 @utility label {
@@ -159,25 +203,22 @@
     @apply size-5 rounded border-stone-400 accent-brand-600;
 }
 
-/* ── Surfaces ── */
+/* ── Surfaces: white on the warm canvas, a hairline ring instead of a boxed border ── */
 @utility card {
-    @apply rounded-(--radius-panel) border border-stone-200/90 bg-white p-4 sm:p-5;
+    @apply rounded-(--radius-panel) bg-white p-4 shadow-(--shadow-card) ring-1 ring-line sm:p-5;
 }
 
 @utility panel {
-    @apply rounded-(--radius-panel) border border-stone-200/90 bg-white;
+    @apply rounded-(--radius-panel) bg-white shadow-(--shadow-card) ring-1 ring-line;
 }
 
 @utility panel-head {
-    @apply flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 px-4 py-3 sm:px-5;
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-line/80 px-4 py-3.5 sm:px-5;
 }
 
-@utility section-title {
-    @apply text-base font-semibold text-stone-900;
-}
-
-@utility eyebrow {
-    @apply text-xs font-semibold tracking-[0.08em] text-stone-500 uppercase;
+/* Something to tap (tables, menu items, choices). */
+@utility tile {
+    @apply rounded-(--radius-panel) bg-white shadow-(--shadow-card) ring-1 ring-line transition-[box-shadow,transform,background-color] duration-150 select-none hover:shadow-(--shadow-raise) hover:ring-line-strong active:scale-[0.985];
 }
 
 /* ── Status ── */
@@ -202,7 +243,7 @@
 }
 
 @utility badge-info {
-    @apply badge bg-blue-50 text-blue-800 ring-blue-200;
+    @apply badge bg-sky-50 text-sky-800 ring-sky-200;
 }
 
 @utility badge-pending {
@@ -215,41 +256,41 @@
 
 /* ── Alerts (inline, persistent) ── */
 @utility alert {
-    @apply flex items-start gap-3 rounded-(--radius-control) border px-3.5 py-3 text-[0.9375rem] leading-snug;
+    @apply flex items-start gap-3 rounded-(--radius-control) border px-4 py-3 text-[0.9375rem] leading-snug;
 }
 
 @utility alert-bad {
-    @apply alert border-red-200 bg-red-50 text-red-900;
+    @apply alert border-red-200/80 bg-red-50 text-red-900;
 }
 
 @utility alert-warn {
-    @apply alert border-amber-200 bg-amber-50 text-amber-900;
+    @apply alert border-amber-200/80 bg-amber-50 text-amber-900;
 }
 
 @utility alert-ok {
-    @apply alert border-emerald-200 bg-emerald-50 text-emerald-900;
+    @apply alert border-emerald-200/80 bg-emerald-50 text-emerald-900;
 }
 
 @utility alert-info {
-    @apply alert border-blue-200 bg-blue-50 text-blue-900;
+    @apply alert border-sky-200/80 bg-sky-50 text-sky-900;
 }
 
 @utility alert-neutral {
-    @apply alert border-stone-200 bg-stone-50 text-stone-700;
+    @apply alert border-line bg-surface-2 text-stone-700;
 }
 
 /* ── Choice chips (categories, areas, filters) ── */
 @utility chip {
-    @apply inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 transition hover:border-stone-400 aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white;
+    @apply inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-white px-4 text-sm font-medium text-stone-700 transition hover:border-stone-400 active:scale-[0.98] aria-pressed:border-night-900 aria-pressed:bg-night-900 aria-pressed:text-white;
 }
 
 /* ── Segmented control ── */
 @utility segmented {
-    @apply inline-flex rounded-(--radius-control) bg-stone-200/70 p-1;
+    @apply inline-flex rounded-(--radius-control) bg-stone-900/[0.06] p-1;
 }
 
 @utility segment {
-    @apply min-h-9 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap text-stone-600 transition hover:text-stone-900 aria-pressed:bg-white aria-pressed:text-stone-900 aria-pressed:shadow-(--shadow-raise);
+    @apply min-h-10 rounded-[0.5625rem] px-3.5 text-sm font-semibold whitespace-nowrap text-stone-600 transition hover:text-stone-900 aria-pressed:bg-white aria-pressed:text-stone-900 aria-pressed:shadow-(--shadow-raise);
 }
 
 /* ── Data tables ── */
@@ -257,11 +298,15 @@
     @apply w-full border-collapse text-sm;
 
     & th {
-        @apply border-b border-stone-200 px-3 py-2.5 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-stone-500 uppercase;
+        @apply border-b border-line bg-surface-2 px-3 py-2.5 text-left text-[0.6875rem] font-semibold tracking-[0.08em] whitespace-nowrap text-stone-500 uppercase;
     }
 
     & td {
-        @apply border-b border-stone-100 px-3 py-3 align-middle;
+        @apply border-b border-line/70 px-3 py-3 align-middle;
+    }
+
+    & tbody tr {
+        @apply transition-colors hover:bg-surface-2/70;
     }
 
     & tbody tr:last-child td {

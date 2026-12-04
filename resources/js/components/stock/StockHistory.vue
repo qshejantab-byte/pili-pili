@@ -63,7 +63,7 @@ const TONE = { sale: 'text-stone-800', void_return: 'text-emerald-700', receive:
         <p v-if="message" class="alert-bad" role="alert">{{ message }}</p>
         <EmptyState v-if="!busy && !rows.length" :icon="History" :title="t('stock.history.empty')" />
 
-        <ul v-if="rows.length" class="panel divide-y divide-stone-100" data-test="history">
+        <ul v-if="rows.length" class="panel divide-y divide-line/70" data-test="history">
             <li v-for="m in rows" :key="m.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3">
                 <div class="min-w-0 flex-1 basis-60">
                     <p class="font-medium">{{ m.stock_item }} · <span class="text-stone-600">{{ t(`stock.types.${m.type}`) }}</span></p>

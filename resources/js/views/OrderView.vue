@@ -252,11 +252,11 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
 <template>
     <section class="-mx-4 -mt-5 sm:-mx-6 md:-mx-8 md:-mt-8">
         <!-- ── Header ── -->
-        <header class="sticky top-14 z-20 flex items-center gap-3 border-b border-stone-200 bg-canvas/95 px-4 py-3 backdrop-blur sm:px-6 md:top-0 md:px-8">
-            <RouterLink :to="{ name: 'service' }" class="btn-secondary btn-icon size-11 shrink-0" :aria-label="t('order.backToTables')"><ArrowLeft class="size-5" aria-hidden="true" /></RouterLink>
+        <header class="sticky top-14 z-20 flex items-center gap-3 border-b border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:px-6 md:top-0 md:px-8">
+            <RouterLink :to="{ name: 'service' }" class="btn-secondary btn-icon size-11 shrink-0 rounded-full" :aria-label="t('order.backToTables')"><ArrowLeft class="size-5" aria-hidden="true" /></RouterLink>
             <div v-if="order" class="min-w-0 flex-1">
-                <h1 class="flex items-baseline gap-2 truncate text-xl leading-tight font-semibold sm:text-2xl">
-                    {{ order.table.name }} <span class="num text-base font-medium text-stone-500">#{{ order.number }}</span>
+                <h1 class="flex items-baseline gap-2 truncate text-[1.5rem] leading-tight font-semibold tracking-[-0.025em] sm:text-[1.75rem]">
+                    {{ order.table.name }} <span class="num text-base font-medium tracking-normal text-stone-600">#{{ order.number }}</span>
                 </h1>
                 <p class="mt-0.5 flex items-center gap-2 text-sm text-stone-600">
                     <span class="truncate">{{ order.waiter.name }}</span>
@@ -281,9 +281,9 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
             <nav v-if="can('orders.create') && isOpen && categories.length" class="hidden xl:block" :aria-label="t('menu.categories')">
                 <ul class="sticky top-24 space-y-1">
                     <li v-for="c in categories" :key="c.id">
-                        <button type="button" class="flex min-h-11 w-full items-center justify-between gap-2 rounded-[0.625rem] px-3 text-left text-[0.9375rem] font-medium transition" :class="c.id === categoryId && !search.trim() ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-900/5'" :aria-pressed="c.id === categoryId && !search.trim()" @click="categoryId = c.id; search = ''">
+                        <button type="button" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3.5 text-left text-[0.9375rem] font-medium transition-colors" :class="c.id === categoryId && !search.trim() ? 'surface-night text-white shadow-(--shadow-raise)' : 'text-stone-700 hover:bg-stone-900/5'" :aria-pressed="c.id === categoryId && !search.trim()" @click="categoryId = c.id; search = ''">
                             <span class="truncate">{{ c.name }}</span>
-                            <span class="num text-xs opacity-60">{{ c.items.length }}</span>
+                            <span class="num rounded-full px-1.5 text-xs" :class="c.id === categoryId && !search.trim() ? 'bg-brand-600 text-white' : 'text-stone-600'">{{ c.items.length }}</span>
                         </button>
                     </li>
                 </ul>
@@ -305,17 +305,17 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                     <li v-for="item in shownItems" :key="item.id">
                         <button
                             type="button"
-                            class="relative flex min-h-[5.75rem] w-full flex-col justify-between gap-2 rounded-xl border bg-white p-3 text-left transition select-none hover:border-stone-300 active:scale-[0.97]"
-                            :class="flashed === item.id ? 'animate-pop border-brand-500 ring-2 ring-brand-500/25' : (draftQty[item.id] ? 'border-brand-300' : 'border-stone-200')"
+                            class="relative flex min-h-[6.5rem] w-full flex-col justify-between gap-2 rounded-2xl bg-white p-3.5 text-left shadow-(--shadow-card) transition-[box-shadow,transform] duration-150 select-none hover:shadow-(--shadow-raise) active:scale-[0.97]"
+                            :class="flashed === item.id ? 'animate-pop ring-2 ring-brand-500' : (draftQty[item.id] ? 'bg-brand-50/50 ring-2 ring-brand-500/45' : 'ring-1 ring-line hover:ring-line-strong')"
                             @click="addItem(item)"
                         >
-                            <span class="pr-7 leading-snug font-semibold text-stone-900 [overflow-wrap:break-word] hyphens-auto">{{ item.name }}</span>
+                            <span class="pr-7 text-[0.9375rem] leading-snug font-semibold tracking-tight text-stone-900 [overflow-wrap:break-word] hyphens-auto">{{ item.name }}</span>
                             <span class="flex flex-wrap items-baseline gap-x-2">
-                                <span class="num text-[0.9375rem] font-semibold" :class="item.rule ? 'text-brand-700' : 'text-stone-700'">{{ money(item.price) }}</span>
+                                <span class="num text-base font-semibold" :class="item.rule ? 'text-brand-700' : 'text-stone-600'">{{ money(item.price) }}</span>
                                 <span v-if="item.rule && item.base_price !== item.price" class="num text-xs text-stone-400 line-through">{{ money(item.base_price) }}</span>
                             </span>
                             <span v-if="item.rule" class="inline-flex max-w-full items-center gap-1 truncate text-[0.6875rem] font-semibold text-brand-700"><Tag class="size-3 shrink-0" aria-hidden="true" /><span class="truncate">{{ item.rule.name }}</span></span>
-                            <span v-if="draftQty[item.id]" class="num absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white" :aria-label="t('order.inTicket', { n: draftQty[item.id] })">{{ draftQty[item.id] }}</span>
+                            <span v-if="draftQty[item.id]" class="num absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white shadow-(--shadow-ember)" :aria-label="t('order.inTicket', { n: draftQty[item.id] })">{{ draftQty[item.id] }}</span>
                         </button>
                     </li>
                 </ul>
@@ -323,10 +323,10 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
 
             <!-- ── Ticket ── -->
             <aside class="min-w-0 md:sticky md:top-24 md:self-start" :class="pane === 'ticket' || !can('orders.create') || !isOpen ? 'block' : 'hidden md:block'" :aria-label="t('order.ticket')">
-                <div class="panel flex flex-col md:max-h-[calc(100dvh-7.5rem)]">
-                    <div class="panel-head py-3">
-                        <h2 class="section-title flex items-center gap-2"><ChefHat class="size-5 text-stone-500" aria-hidden="true" />{{ t('order.ticket') }}</h2>
-                        <span class="text-sm text-stone-500">{{ t('order.itemsN', itemCount) }}</span>
+                <div class="panel flex flex-col overflow-hidden md:max-h-[calc(100dvh-7.5rem)]">
+                    <div class="surface-night flex items-center justify-between gap-3 px-4 py-3.5">
+                        <h2 class="flex items-center gap-2 font-semibold tracking-tight text-white"><ChefHat class="size-5 text-brand-400" aria-hidden="true" />{{ t('order.ticket') }} · {{ order.table.name }}</h2>
+                        <span class="text-sm text-night-400">{{ t('order.itemsN', itemCount) }}</span>
                     </div>
 
                     <div class="min-h-0 flex-1 overflow-y-auto">
@@ -335,7 +335,7 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                         <!-- Not sent -->
                         <div v-if="drafts.length" class="p-3">
                             <h3 class="mb-1 flex items-center gap-2 px-1 text-sm font-semibold text-brand-700"><span class="size-2 rounded-full bg-brand-500" aria-hidden="true" />{{ t('order.notSent') }}</h3>
-                            <ul class="divide-y divide-stone-100">
+                            <ul class="divide-y divide-line/70">
                                 <li v-for="line in drafts" :key="line.id" class="px-1 py-2.5">
                                     <div class="flex items-start justify-between gap-3">
                                         <button type="button" class="min-w-0 text-left" :disabled="!isOpen || !can('orders.edit_draft')" @click="openEditor(line)">
@@ -347,10 +347,10 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                                         <span class="num shrink-0 font-semibold">{{ money(line.qty * line.unit_price) }}</span>
                                     </div>
                                     <div v-if="isOpen" class="mt-2 flex items-center gap-1.5">
-                                        <div class="flex items-center rounded-[0.625rem] border border-stone-300 bg-white">
-                                            <button type="button" class="grid size-10 place-items-center rounded-l-[0.625rem] text-stone-700 hover:bg-stone-50 disabled:opacity-35" :disabled="!can('orders.edit_draft') || line.qty <= 1" :aria-label="t('order.less', { name: line.item_name })" @click="changeQty(line, -1)"><Minus class="size-4" aria-hidden="true" /></button>
+                                        <div class="flex items-center rounded-xl border border-line-strong bg-white shadow-(--shadow-card)">
+                                            <button type="button" class="grid size-11 place-items-center rounded-l-xl text-stone-700 hover:bg-surface-2 active:bg-stone-100 disabled:opacity-35" :disabled="!can('orders.edit_draft') || line.qty <= 1" :aria-label="t('order.less', { name: line.item_name })" @click="changeQty(line, -1)"><Minus class="size-4" aria-hidden="true" /></button>
                                             <span class="num w-8 text-center text-base font-semibold" :aria-label="t('order.qty')">{{ line.qty }}</span>
-                                            <button type="button" class="grid size-10 place-items-center rounded-r-[0.625rem] text-stone-700 hover:bg-stone-50 disabled:opacity-35" :disabled="!can('orders.edit_draft')" :aria-label="t('order.more', { name: line.item_name })" @click="changeQty(line, 1)"><Plus class="size-4" aria-hidden="true" /></button>
+                                            <button type="button" class="grid size-11 place-items-center rounded-r-xl text-stone-700 hover:bg-surface-2 active:bg-stone-100 disabled:opacity-35" :disabled="!can('orders.edit_draft')" :aria-label="t('order.more', { name: line.item_name })" @click="changeQty(line, 1)"><Plus class="size-4" aria-hidden="true" /></button>
                                         </div>
                                         <button v-if="can('orders.edit_draft')" type="button" class="btn-ghost btn-sm min-h-10" @click="openEditor(line)"><PencilLine class="size-4" aria-hidden="true" />{{ t('order.note') }}</button>
                                         <button v-if="can('orders.void_draft')" type="button" class="btn-ghost btn-icon ml-auto min-h-10 min-w-10 text-red-700 hover:bg-red-50" :aria-label="t('order.remove', { name: line.item_name })" @click="removeLine(line)"><Trash2 class="size-4" aria-hidden="true" /></button>
@@ -359,12 +359,12 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                             </ul>
                         </div>
                         <div v-else-if="isOpen && !hasSent" class="px-6 py-10 text-center">
-                            <span class="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-stone-100 text-stone-500"><Plus class="size-6" aria-hidden="true" /></span>
+                            <span class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-surface-2 text-stone-400 ring-1 ring-line"><Plus class="size-6" aria-hidden="true" /></span>
                             <p class="text-stone-600">{{ t('order.empty') }}</p>
                         </div>
 
                         <!-- Sent -->
-                        <div v-for="batch in sentBatches" :key="batch.id" class="border-t border-stone-100 p-3">
+                        <div v-for="batch in sentBatches" :key="batch.id" class="border-t border-line/70 p-3">
                             <div class="mb-1.5 flex items-center justify-between gap-2 px-1">
                                 <span class="flex items-center gap-1.5 text-sm text-stone-600"><Send class="size-3.5" aria-hidden="true" />{{ t('order.sentAt', { time: time(batch.sent_at), name: batch.sent_by.name }) }}</span>
                                 <button v-if="can('orders.reprint')" type="button" class="btn-ghost btn-sm min-h-9" :disabled="pending > 0" @click="reprint(batch)"><RotateCcw class="size-3.5" aria-hidden="true" />{{ t('order.reprint') }}</button>
@@ -391,10 +391,10 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                     </div>
 
                     <!-- Totals and Send -->
-                    <div class="border-t border-stone-200 bg-stone-50/70 p-3">
+                    <div class="border-t border-dashed border-line-strong bg-surface-2/70 p-4">
                         <div class="flex items-baseline justify-between px-1">
-                            <span class="font-medium text-stone-600">{{ t('order.total') }}</span>
-                            <span class="num text-xl font-semibold">{{ money(order.total) }}</span>
+                            <span class="font-medium text-stone-500">{{ t('order.total') }}</span>
+                            <span class="display-num text-[1.75rem] sm:text-[1.875rem]">{{ money(order.total) }}</span>
                         </div>
                         <button
                             v-if="drafts.length && isOpen && can('orders.send')"
@@ -412,13 +412,13 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
         </div>
 
         <!-- ── Phone action bar ── -->
-        <div v-if="order && isOpen" class="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-stone-200 bg-white/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
-            <button type="button" class="btn-secondary min-h-13 flex-1 px-3" @click="pane = pane === 'menu' ? 'ticket' : 'menu'">
-                <template v-if="pane === 'menu'"><ChefHat class="size-5" aria-hidden="true" />{{ t('order.viewOrder', { n: itemCount }) }} · <span class="num">{{ money(order.total) }}</span></template>
+        <div v-if="order && isOpen" class="surface-night fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex gap-2 rounded-[1.375rem] p-2 shadow-(--shadow-float) ring-1 ring-white/10 md:hidden">
+            <button type="button" class="btn min-h-13 min-w-0 flex-1 bg-white/10 px-3 text-white ring-1 ring-white/15 active:bg-white/15" @click="pane = pane === 'menu' ? 'ticket' : 'menu'">
+                <template v-if="pane === 'menu'"><ChefHat class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{{ t('order.viewOrder', { n: itemCount }) }} · <span class="num">{{ money(order.total) }}</span></span></template>
                 <template v-else><ArrowLeft class="size-5" aria-hidden="true" />{{ t('order.backToMenu') }}</template>
             </button>
-            <button v-if="can('orders.send')" type="button" class="btn-brand min-h-13 flex-1 px-3" :disabled="!drafts.length || pending > 0" @click="send">
-                <Send class="size-5" aria-hidden="true" />{{ drafts.length ? t('order.send', drafts.length) : t('order.nothingToSend') }}
+            <button v-if="can('orders.send')" type="button" class="btn-brand min-h-13 min-w-0 flex-1 px-3" :disabled="!drafts.length || pending > 0" @click="send">
+                <Send class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{{ drafts.length ? t('order.send', drafts.length) : t('order.nothingToSend') }}</span>
             </button>
         </div>
 

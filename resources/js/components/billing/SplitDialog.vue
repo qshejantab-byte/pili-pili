@@ -73,7 +73,7 @@ function submit() {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="line in bill.lines" :key="line.id" class="border-t border-stone-100">
+                        <tr v-for="line in bill.lines" :key="line.id" class="border-t border-line/70">
                             <td class="py-2.5 pr-3">
                                 <div class="font-medium">{{ line.qty }} × {{ line.item_name }}</div>
                                 <div v-if="left(line) !== 0" class="text-xs font-semibold text-red-700">{{ t('billing.left', { n: left(line) }) }}</div>

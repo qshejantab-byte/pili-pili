@@ -104,15 +104,15 @@ function downloadCsv() {
             </div>
         </div>
 
-        <div role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 [scrollbar-width:none] print:hidden!">
+        <div role="tablist" class="mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] print:hidden!">
             <button
                 v-for="x in tabs" :key="x" type="button" role="tab" :aria-selected="tab === x" :data-test="`report-tab-${x}`"
                 class="-mb-px flex min-h-11 shrink-0 items-center border-b-2 px-3 text-[0.9375rem] font-semibold whitespace-nowrap transition"
-                :class="tab === x ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-500 hover:text-stone-800'" @click="tab = x"
+                :class="tab === x ? 'border-brand-600 text-stone-900' : 'border-transparent text-stone-600 hover:text-stone-900'" @click="tab = x"
             >
                 {{ t(`reports.tabs.${x}`) }}
             </button>
-            <RouterLink v-if="auth.can('reports.stock')" :to="{ name: 'stock', query: { tab: 'report' } }" class="-mb-px flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-[0.9375rem] font-semibold whitespace-nowrap text-stone-500 hover:text-stone-800">
+            <RouterLink v-if="auth.can('reports.stock')" :to="{ name: 'stock', query: { tab: 'report' } }" class="-mb-px flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-[0.9375rem] font-semibold whitespace-nowrap text-stone-600 hover:text-stone-900">
                 <Package class="size-4" aria-hidden="true" />{{ t('reports.stockReport') }}
             </RouterLink>
         </div>
