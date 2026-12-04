@@ -259,7 +259,7 @@ watch(() => agent.reachable, (now) => {
                         <p class="hint mb-2">{{ t('stock.offline.note') }}</p>
                         <div class="overflow-x-auto">
                             <table class="data-table">
-                                <thead><tr><th /><th class="text-right">{{ t('stock.offline.lastKnown') }}</th><th class="text-right">{{ t('stock.offline.usedOffline') }}</th><th class="text-right">{{ t('stock.offline.estimate') }}</th></tr></thead>
+                                <thead><tr><th /><th class="text-right!">{{ t('stock.offline.lastKnown') }}</th><th class="text-right!">{{ t('stock.offline.usedOffline') }}</th><th class="text-right!">{{ t('stock.offline.estimate') }}</th></tr></thead>
                                 <tbody>
                                     <tr v-for="s in stock.items" :key="s.id">
                                         <td class="font-medium">{{ s.name }} <span class="text-stone-400">({{ t(`stock.units.${s.unit}`) }})</span></td>

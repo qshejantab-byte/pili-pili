@@ -155,7 +155,7 @@ async function resolve() {
                 <EmptyState v-if="!data.failed.length" :icon="CircleCheck" :title="t('epay.noFailed')" />
                 <div v-else class="panel overflow-x-auto">
                     <table class="data-table min-w-max">
-                        <thead><tr><th>{{ t('audit.when') }}</th><th>{{ t('billing.method') }}</th><th class="text-right">{{ t('billing.amount') }}</th><th>{{ t('epay.openBill') }}</th><th>{{ t('audit.details') }}</th></tr></thead>
+                        <thead><tr><th>{{ t('audit.when') }}</th><th>{{ t('billing.method') }}</th><th class="text-right!">{{ t('billing.amount') }}</th><th>{{ t('epay.openBill') }}</th><th>{{ t('audit.details') }}</th></tr></thead>
                         <tbody>
                             <tr v-for="p in data.failed" :key="p.id">
                                 <td class="whitespace-nowrap text-stone-600">{{ time(p.created_at) }}</td>

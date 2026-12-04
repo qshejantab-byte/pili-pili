@@ -130,7 +130,7 @@ async function close() {
             <div class="panel-head"><h2 class="section-title flex items-center gap-2"><History class="size-4 text-stone-500" aria-hidden="true" />{{ t('shift.history') }}</h2></div>
             <div class="overflow-x-auto">
                 <table class="data-table">
-                    <thead><tr><th>{{ t('dayClose.drawer') }}</th><th>{{ t('shift.opened') }}</th><th>{{ t('shift.closedAt') }}</th><th class="text-right">{{ t('dayClose.counted') }}</th><th class="text-right">{{ t('dayClose.variance') }}</th></tr></thead>
+                    <thead><tr><th>{{ t('dayClose.drawer') }}</th><th>{{ t('shift.opened') }}</th><th>{{ t('shift.closedAt') }}</th><th class="text-right!">{{ t('dayClose.counted') }}</th><th class="text-right!">{{ t('dayClose.variance') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="s in history" :key="s.id">
                             <td class="font-medium">{{ s.user.name }}</td>

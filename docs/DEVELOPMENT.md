@@ -88,6 +88,10 @@ The app runs on `APP_TIMEZONE=Africa/Kigali` (set in `.env.example` and `phpunit
 
 Rules, units, the ledger and offline stock: [STOCK.md](STOCK.md). Quantities are exact: use `App\Support\Qty` (integer thousandths of the base unit), never floats, and post every change through `App\Services\Stock\StockLedger`. `php85 artisan stock:check` verifies every level against its movements.
 
+## Reports and set-up import
+
+Report definitions and permissions: [REPORTS.md](REPORTS.md). Sales and money figures come only from `App\Services\Reports\SalesPeriod` and `MoneyPeriod` (also used by the day close); add a report in `App\Services\Reports\Reports` with the same table shape, never a second formula. Set-up templates and import: [SETUP.md](SETUP.md) (`public/templates/`). Staff guides and launch checklists: [README.md](README.md).
+
 ## Interface
 
 Design tokens, components and layout conventions: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). Use the shared utilities (`btn-*`, `panel`, `badge-*`, `alert-*`, `field`) and components (`BaseModal`, `PageHeader`, `confirmAction()`, `toast()`), not one-off styles. Never call `window.confirm`. Check new screens for horizontal overflow at 1440, 1024, 768, 430 and 390 px, in English and French.

@@ -40,4 +40,9 @@ class OrderItemVoid extends Model
     {
         return $this->belongsTo(User::class, 'voided_by');
     }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
 }

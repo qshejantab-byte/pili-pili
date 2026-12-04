@@ -143,4 +143,23 @@ return [
         'item_unavailable' => 'This stock item does not exist or is switched off.',
         'unknown_recipe' => 'The recipe used for this item is not known here.',
     ],
+    'reports' => [
+        'range_too_long' => 'Choose a period of at most :days days.',
+    ],
+    'import' => [
+        'header' => 'The first line must name the columns: :columns.',
+        'too_many' => 'At most :max rows per file.',
+        'empty' => 'The file has no rows.',
+        'name' => 'Required, at most 80 characters.',
+        'price' => 'Enter the price as a whole number of RWF, for example 3500.',
+        'duplicate_row' => 'Same as row :row.',
+        'item_exists' => 'This item is already on that menu and category.',
+        'stock_exists' => 'A stock item with this name already exists.',
+        'new_department' => 'Department ":name" will be created without a printer. Choose its printer in Menu → Departments.',
+        'not_counted' => '":name" has no opening quantity: it will show as not counted yet.',
+        'unit' => 'Unknown unit. Use one of: :units.',
+        'no_menu_item' => 'No menu item has this name. Import the menu first.',
+        'ambiguous_item' => 'Several menu items have this name. Rename one in Menu first.',
+        'no_stock_item' => 'No active stock item has this name. Import the stock items first.',
+    ],
 ];

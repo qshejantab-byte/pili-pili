@@ -1,6 +1,6 @@
 <script setup>
 import {
-    BadgeCheck, CalendarCheck2, CircleAlert, CircleCheck, Clock3, HandCoins, LayoutGrid, Package, Printer, Receipt, Tag, TrendingUp, Wallet,
+    BadgeCheck, CalendarCheck2, CircleAlert, CircleCheck, Clock3, HandCoins, LayoutGrid, Package, Printer, Receipt, RefreshCw, Tag, TrendingUp, Wallet,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -85,8 +85,27 @@ const attention = computed(() => {
     if (d.printing?.down) list.push({ tone: 'warn', icon: Printer, text: t('alerts.printersDown', d.printing.down), to: { name: 'print-status' } });
     if (d.pending_payments) list.push({ tone: 'warn', icon: BadgeCheck, text: t('dashboard.pendingPayments', d.pending_payments), to: { name: 'pending-payments' } });
     if (d.sales?.refunds_due) list.push({ tone: 'warn', icon: HandCoins, text: t('dayClose.refundsDue', { amount: money(d.sales.refunds_due) }), to: { name: 'day-close' } });
+    if (d.electronic_issues?.open_incidents) list.push({ tone: 'bad', icon: BadgeCheck, text: t('dashboard.openIncidents', d.electronic_issues.open_incidents), to: { name: 'pending-payments' } });
+    if (d.electronic_issues?.failed_today) list.push({ tone: 'warn', icon: BadgeCheck, text: t('dashboard.failedPayments', d.electronic_issues.failed_today), to: { name: 'reports', query: { tab: 'electronic' } } });
+    if (d.sync_conflicts) list.push({ tone: 'bad', icon: RefreshCw, text: t('dashboard.syncConflicts', d.sync_conflicts), to: { name: 'sync-issues' } });
+    if (d.refunds_today?.outstanding && !d.sales?.refunds_due) list.push({ tone: 'warn', icon: HandCoins, text: t('dashboard.refundsOutstanding', { amount: money(d.refunds_today.outstanding) }), to: { name: 'reports', query: { tab: 'refunds' } } });
     if (d.stock_attention) list.push({ tone: 'warn', icon: Package, text: t('stock.attention', d.stock_attention), to: { name: 'stock' } });
     return list;
+});
+
+/** The last 7 business days, as bars (net sales). */
+const trend = computed(() => {
+    const days = data.value?.trend ?? [];
+    const max = Math.max(1, ...days.map((d) => d.net_sales));
+    return days.map((d) => ({
+        ...d,
+        height: Math.round((Math.max(0, d.net_sales) / max) * 100),
+        label: new Date(`${d.date}T12:00:00`).toLocaleDateString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short' }),
+    }));
+});
+const salesHint = computed(() => {
+    const orders = t('dashboard.ordersN', data.value.sales.orders);
+    return data.value.average_order === undefined ? orders : `${orders} · ${t('dashboard.averageOrder')} ${money(data.value.average_order)}`;
 });
 
 const quick = computed(() => [
@@ -130,7 +149,7 @@ const quick = computed(() => [
 
             <!-- Headline figures -->
             <div v-if="data.sales" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatTile :label="t('dashboard.netSales')" :value="money(data.sales.net)" :icon="TrendingUp" tone="brand" :to="{ name: 'day-close' }" :hint="t('dashboard.ordersN', data.sales.orders)" />
+                <StatTile :label="t('dashboard.netSales')" :value="money(data.sales.net)" :icon="TrendingUp" tone="brand" :to="{ name: 'day-close' }" :hint="salesHint" />
                 <StatTile :label="t('dashboard.moneyIn')" :value="money(data.sales.money_net)" :icon="Wallet" tone="ok" :hint="t('dashboard.afterReversals')" />
                 <StatTile :label="t('dashboard.toCollect')" :value="money(data.sales.outstanding)" :icon="Receipt" :tone="data.sales.outstanding ? 'warn' : 'neutral'" :hint="t('dashboard.openOrdersN', data.open_orders ?? 0)" />
                 <StatTile :label="t('dashboard.voidsDiscounts')" :value="money(data.sales.voided + data.sales.discounts)" :icon="CircleAlert" :hint="t('dashboard.voidsDiscountsHint', { voids: money(data.sales.voided), discounts: money(data.sales.discounts) })" />
@@ -221,6 +240,72 @@ const quick = computed(() => [
                         <CircleCheck class="size-5 shrink-0" aria-hidden="true" />
                         <span>{{ t('dashboard.allGood') }}</span>
                     </div>
+                </div>
+            </div>
+
+            <!-- Performance (Phase 9): each panel only when the server sent it for this person -->
+            <div v-if="data.trend || data.departments || data.voids_today || data.refunds_today" class="mt-5 grid gap-5 lg:grid-cols-2" data-test="performance">
+                <div v-if="data.trend" class="panel">
+                    <div class="panel-head">
+                        <h2 class="section-title">{{ t('dashboard.trend') }}</h2>
+                        <RouterLink :to="{ name: 'reports', query: { tab: 'summary' } }" class="text-sm font-semibold text-brand-700 hover:underline">{{ t('dashboard.allReports') }}</RouterLink>
+                    </div>
+                    <div class="p-4 sm:p-5">
+                        <div class="flex h-32 items-end gap-2" role="img" :aria-label="t('dashboard.trendHint')">
+                            <div v-for="d in trend" :key="d.date" class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" :title="`${d.date} · ${money(d.net_sales)}`">
+                                <span class="w-full rounded-t-md" :class="d.net_sales ? 'bg-brand-500' : 'bg-stone-100'" :style="{ height: `${Math.max(d.height, 3)}%` }" />
+                                <span class="text-[0.6875rem] text-stone-500">{{ d.label }}</span>
+                            </div>
+                        </div>
+                        <p class="mt-2 text-xs text-stone-500">{{ t('dashboard.trendHint') }}</p>
+                    </div>
+                </div>
+
+                <div v-if="data.top_items" class="panel">
+                    <div class="panel-head"><h2 class="section-title">{{ t('dashboard.topItems') }}</h2></div>
+                    <p v-if="!data.top_items.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noSalesYet') }}</p>
+                    <ol v-else class="divide-y divide-stone-100">
+                        <li v-for="(it, i) in data.top_items" :key="it.item" class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
+                            <span class="min-w-0 truncate"><span class="num mr-2 text-stone-400">{{ i + 1 }}</span>{{ it.item }} <span class="text-sm text-stone-500">· {{ t('dashboard.soldN', { n: it.sold }) }}</span></span>
+                            <span class="num font-semibold">{{ money(it.item_sales) }}</span>
+                        </li>
+                    </ol>
+                </div>
+
+                <div v-if="data.departments" class="panel">
+                    <div class="panel-head"><h2 class="section-title">{{ t('dashboard.departments') }}</h2></div>
+                    <p v-if="!data.departments.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noSalesYet') }}</p>
+                    <ul v-else class="space-y-3 p-4 sm:p-5">
+                        <li v-for="d in data.departments" :key="d.department">
+                            <p class="flex justify-between gap-3 text-sm"><span class="font-medium">{{ d.department }}</span><span class="num">{{ money(d.item_sales) }}</span></p>
+                            <span class="mt-1 block h-2 overflow-hidden rounded-full bg-stone-100"><span class="block h-full rounded-full bg-stone-800" :style="{ width: `${d.share / 100}%` }" /></span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div v-if="data.staff" class="panel">
+                    <div class="panel-head"><h2 class="section-title">{{ t('dashboard.staffToday') }}</h2></div>
+                    <p v-if="!data.staff.length" class="px-5 py-4 text-sm text-stone-500">{{ t('dashboard.noSalesYet') }}</p>
+                    <ul v-else class="divide-y divide-stone-100">
+                        <li v-for="s in data.staff" :key="s.name" class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
+                            <span class="min-w-0 truncate">{{ s.name }} <span class="text-sm text-stone-500">· {{ t('dashboard.ordersN', s.orders) }}</span></span>
+                            <span class="num font-semibold">{{ money(s.item_sales) }}</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div v-if="data.voids_today || data.refunds_today" class="panel">
+                    <dl class="grid grid-cols-2 divide-x divide-stone-100">
+                        <div v-if="data.voids_today" class="p-4 sm:p-5">
+                            <dt class="text-sm text-stone-600">{{ t('dashboard.voidsToday') }}</dt>
+                            <dd class="num mt-1 text-xl font-semibold">{{ money(data.voids_today.amount) }}</dd>
+                            <dd class="text-xs text-stone-500">{{ data.voids_today.count }}×</dd>
+                        </div>
+                        <div v-if="data.refunds_today" class="p-4 sm:p-5">
+                            <dt class="text-sm text-stone-600">{{ t('dashboard.refundsToday') }}</dt>
+                            <dd class="num mt-1 text-xl font-semibold">{{ money(data.refunds_today.reversed) }}</dd>
+                        </div>
+                    </dl>
                 </div>
             </div>
 

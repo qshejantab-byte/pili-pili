@@ -143,4 +143,23 @@ return [
         'item_unavailable' => 'Cet article de stock n\'existe pas ou est désactivé.',
         'unknown_recipe' => 'La recette utilisée pour cet article est inconnue ici.',
     ],
+    'reports' => [
+        'range_too_long' => 'Choisissez une période de :days jours au plus.',
+    ],
+    'import' => [
+        'header' => 'La première ligne doit nommer les colonnes : :columns.',
+        'too_many' => 'Au plus :max lignes par fichier.',
+        'empty' => 'Le fichier ne contient aucune ligne.',
+        'name' => 'Obligatoire, 80 caractères au plus.',
+        'price' => 'Saisissez le prix en RWF sans décimales, par exemple 3500.',
+        'duplicate_row' => 'Identique à la ligne :row.',
+        'item_exists' => 'Cet article existe déjà dans ce menu et cette catégorie.',
+        'stock_exists' => 'Un article de stock porte déjà ce nom.',
+        'new_department' => 'Le département « :name » sera créé sans imprimante. Choisissez son imprimante dans Menu → Départements.',
+        'not_counted' => '« :name » n\'a pas de quantité de départ : il apparaîtra comme pas encore compté.',
+        'unit' => 'Unité inconnue. Utilisez : :units.',
+        'no_menu_item' => 'Aucun article du menu ne porte ce nom. Importez d\'abord le menu.',
+        'ambiguous_item' => 'Plusieurs articles du menu portent ce nom. Renommez-en un dans Menu d\'abord.',
+        'no_stock_item' => 'Aucun article de stock actif ne porte ce nom. Importez d\'abord les articles de stock.',
+    ],
 ];

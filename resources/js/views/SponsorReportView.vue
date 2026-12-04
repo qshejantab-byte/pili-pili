@@ -42,11 +42,11 @@ const printPage = () => window.print();
     <section class="max-w-5xl">
         <PageHeader :title="t('promotions.title')" :subtitle="t('promotions.intro')">
             <template #actions>
-                <button type="button" class="btn-secondary w-full sm:w-auto print:hidden" :disabled="!report" @click="printPage"><Printer class="size-4" aria-hidden="true" />{{ t('promotions.print') }}</button>
+                <button type="button" class="btn-secondary w-full sm:w-auto print:hidden!" :disabled="!report" @click="printPage"><Printer class="size-4" aria-hidden="true" />{{ t('promotions.print') }}</button>
             </template>
         </PageHeader>
 
-        <form class="panel mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-end print:hidden" novalidate @submit.prevent="load">
+        <form class="panel mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-end print:hidden!" novalidate @submit.prevent="load">
             <div class="flex-1"><label for="srfrom" class="label">{{ t('audit.from') }}</label><input id="srfrom" v-model="from" type="date" class="field num"></div>
             <div class="flex-1"><label for="srto" class="label">{{ t('audit.to') }}</label><input id="srto" v-model="to" type="date" class="field num" :min="from"></div>
             <button type="submit" class="btn-primary">{{ t('promotions.show') }}</button>
@@ -82,7 +82,7 @@ const printPage = () => window.print();
                 </div>
                 <div class="overflow-x-auto">
                     <table class="data-table min-w-max">
-                        <thead><tr><th>{{ t('promotions.item') }}</th><th class="text-right">{{ t('promotions.base') }}</th><th class="text-right">{{ t('promotions.charged') }}</th><th class="text-right">{{ t('promotions.unitsCol') }}</th><th class="text-right">{{ t('promotions.sales') }}</th><th class="text-right">{{ t('promotions.absorbedCol') }}</th></tr></thead>
+                        <thead><tr><th>{{ t('promotions.item') }}</th><th class="text-right!">{{ t('promotions.base') }}</th><th class="text-right!">{{ t('promotions.charged') }}</th><th class="text-right!">{{ t('promotions.unitsCol') }}</th><th class="text-right!">{{ t('promotions.sales') }}</th><th class="text-right!">{{ t('promotions.absorbedCol') }}</th></tr></thead>
                         <tbody>
                             <tr v-for="(l, i) in r.lines" :key="i">
                                 <td>{{ l.item }}</td>

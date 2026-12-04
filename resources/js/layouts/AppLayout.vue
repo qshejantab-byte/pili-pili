@@ -1,6 +1,6 @@
 <script setup>
 import {
-    BadgeCheck, BookOpen, CalendarCheck2, CircleUserRound, Grid2x2, Handshake, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
+    BadgeCheck, BookOpen, CalendarCheck2, ChartColumn, CircleUserRound, FileUp, Grid2x2, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
     Package, Printer, PrinterCheck, RefreshCw, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -38,7 +38,7 @@ const groups = computed(() => [
             { name: 'day-close', label: t('nav.dayClose'), icon: CalendarCheck2, perm: ['reports.dayclose', 'dayclose.approve'] },
             { name: 'stock', label: t('nav.stock'), icon: Package, perm: ['stock.view', 'stock.manage', 'stock.receive', 'stock.adjust', 'stock.count', 'stock.recipes', 'reports.stock'] },
             { name: 'pricing', label: t('nav.pricing'), icon: Tag, perm: ['prices.manage', 'events.manage', 'sponsors.manage'] },
-            { name: 'sponsor-report', label: t('nav.sponsorReport'), icon: Handshake, perm: ['reports.sponsors'] },
+            { name: 'reports', label: t('nav.reports'), icon: ChartColumn, perm: ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.payments', 'reports.print', 'reports.dayclose'] },
             { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },
             { name: 'sync-issues', label: t('nav.syncIssues'), icon: RefreshCw, perm: ['dayclose.approve', 'audit.view'] },
         ],
@@ -53,6 +53,7 @@ const groups = computed(() => [
             { name: 'users', label: t('nav.users'), icon: Users, perm: ['users.manage'] },
             { name: 'roles', label: t('nav.roles'), icon: KeyRound, perm: ['roles.manage'] },
             { name: 'audit', label: t('nav.audit'), icon: ScrollText, perm: ['audit.view'] },
+            { name: 'import', label: t('nav.import'), icon: FileUp, perm: ['menu.manage', 'stock.manage', 'stock.recipes'] },
             { name: 'settings', label: t('nav.settings'), icon: Settings, perm: ['settings.manage'] },
         ],
     },
@@ -120,7 +121,7 @@ async function logout() {
 <template>
     <div class="min-h-dvh md:flex">
         <!-- ── Phone top bar ── -->
-        <header class="sticky top-0 z-30 flex h-14 items-center gap-3 bg-night-900 px-4 pt-[env(safe-area-inset-top)] text-white md:hidden">
+        <header class="print:hidden! sticky top-0 z-30 flex h-14 items-center gap-3 bg-night-900 px-4 pt-[env(safe-area-inset-top)] text-white md:hidden">
             <span class="grid size-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold" aria-hidden="true">P</span>
             <span class="min-w-0 flex-1 truncate font-semibold">{{ auth.settings.venue_name }}</span>
             <ConnectionStatus dark />
@@ -128,7 +129,7 @@ async function logout() {
         </header>
 
         <!-- ── Tablet rail / desktop sidebar ── -->
-        <nav class="sticky top-0 z-30 hidden h-dvh shrink-0 flex-col bg-night-900 text-night-300 md:flex md:w-[5.25rem] xl:w-64" :aria-label="t('nav.toggle')">
+        <nav class="print:hidden! sticky top-0 z-30 hidden h-dvh shrink-0 flex-col bg-night-900 text-night-300 md:flex md:w-[5.25rem] xl:w-64" :aria-label="t('nav.toggle')">
             <div class="flex h-16 items-center gap-3 px-5 xl:px-5">
                 <span class="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-brand-600 text-base font-bold text-white shadow-[0_0_0_4px_rgb(226_90_44/0.15)]" aria-hidden="true">P</span>
                 <span class="hidden min-w-0 xl:block">
@@ -175,13 +176,13 @@ async function logout() {
 
         <!-- ── Content ── -->
         <div class="min-w-0 flex-1">
-            <div v-if="!online" class="sticky top-14 z-20 flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 md:top-0 md:px-8" role="alert">
+            <div v-if="!online" class="print:hidden! sticky top-14 z-20 flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 md:top-0 md:px-8" role="alert">
                 <WifiOff class="size-4 shrink-0" aria-hidden="true" />
                 <span class="flex-1">{{ t('shell.offline') }}</span>
                 <RouterLink v-if="agent.reachable" :to="{ name: 'offline' }" class="btn-brand btn-sm shrink-0" data-test="work-offline">{{ t('offline.work') }}</RouterLink>
             </div>
             <main class="mx-auto w-full max-w-[90rem] px-4 pt-5 pb-28 sm:px-6 md:px-8 md:pt-8 md:pb-10" :class="inService && 'pb-36'">
-                <div class="-mt-3 mb-2 hidden justify-end md:flex"><ConnectionStatus /></div>
+                <div class="-mt-3 mb-2 hidden justify-end md:flex print:hidden!"><ConnectionStatus /></div>
                 <RouterLink
                     v-if="printingProblem && route.name !== 'print-status'"
                     :to="{ name: 'print-status' }"
@@ -208,7 +209,7 @@ async function logout() {
         </div>
 
         <!-- ── Phone tab bar (hidden on the order and bill screens, which have their own action bar) ── -->
-        <nav v-if="!inService" class="fixed inset-x-0 bottom-0 z-30 grid border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" :style="{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }" :aria-label="t('nav.toggle')">
+        <nav v-if="!inService" class="print:hidden! fixed inset-x-0 bottom-0 z-30 grid border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" :style="{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }" :aria-label="t('nav.toggle')">
             <RouterLink v-for="l in tabs" :key="l.name" :to="{ name: l.name }" class="flex min-h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold" :class="isActive(l) ? 'text-brand-700' : 'text-stone-500'" :aria-current="isActive(l) ? 'page' : undefined">
                 <component :is="l.icon" class="size-6" aria-hidden="true" />
                 <span class="max-w-full truncate px-1">{{ l.label }}</span>

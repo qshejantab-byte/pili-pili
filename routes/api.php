@@ -22,9 +22,11 @@ use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\PrintServiceController;
 use App\Http\Controllers\Api\RecipeController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
+use App\Http\Controllers\Api\SetupImportController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\StockController;
 use App\Http\Controllers\Api\SyncIssueController;
@@ -95,6 +97,10 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::get('/sync/operations', [SyncIssueController::class, 'index'])->middleware('permission:dayclose.approve|audit.view');
     Route::post('/sync/operations/{operation}/resolve', [SyncIssueController::class, 'resolve'])->middleware('permission:dayclose.approve');
     Route::post('/sync/operations/{operation}/dismiss', [SyncIssueController::class, 'dismiss'])->middleware('permission:dayclose.approve');
+
+    // ── First set-up from the PILI CSV templates (phase 9); permissions per kind are checked in the controller ──
+    Route::post('/setup-import/{kind}', [SetupImportController::class, 'store'])->whereIn('kind', ['menu', 'stock', 'recipes'])
+        ->middleware(['permission:menu.manage|stock.manage|stock.recipes', 'throttle:30,1']);
 
     // ── Venue settings and void reasons ──
     Route::middleware('permission:settings.manage')->group(function () {
@@ -180,6 +186,9 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
         Route::patch('/price-rules/{rule}', [PricingController::class, 'updateRule']);
         Route::delete('/price-rules/{rule}', [PricingController::class, 'destroyRule']);
     });
+    // Phase 9: every report through one endpoint; the permission of each report is checked in ReportController.
+    Route::get('/reports/{report}', [ReportController::class, 'show'])->whereIn('report', array_keys(ReportController::PERMISSIONS))
+        ->middleware('permission:reports.sales|reports.department|reports.discounts|reports.sponsors|reports.voids|reports.payments|reports.print|reports.dayclose');
     Route::get('/reports/sponsors', [PricingController::class, 'sponsorReport'])->middleware('permission:reports.sponsors');
 
     // ── Service (phase 2): table assignment, waiter screens, orders ──

@@ -179,7 +179,7 @@ async function addNote() {
                     <div class="panel-head"><h2 class="section-title">{{ t('dayClose.money') }}</h2></div>
                     <div class="overflow-x-auto">
                         <table class="data-table">
-                            <thead><tr><th /><th class="text-right">{{ t('dayClose.received') }}</th><th class="text-right">{{ t('dayClose.tips') }}</th><th class="text-right">{{ t('dayClose.reversed') }}</th><th class="text-right">{{ t('dayClose.netCol') }}</th></tr></thead>
+                            <thead><tr><th /><th class="text-right!">{{ t('dayClose.received') }}</th><th class="text-right!">{{ t('dayClose.tips') }}</th><th class="text-right!">{{ t('dayClose.reversed') }}</th><th class="text-right!">{{ t('dayClose.netCol') }}</th></tr></thead>
                             <tbody>
                                 <tr v-for="(m, key) in report.money.by_method" :key="key">
                                     <td class="whitespace-nowrap">{{ t(`billing.methods.${key}`) }} <span class="text-stone-400">({{ m.count }})</span></td>
@@ -208,7 +208,7 @@ async function addNote() {
                 <p v-if="!report.cash.shifts.length" class="px-5 py-4 text-sm text-stone-600">{{ t('dayClose.noShifts') }}</p>
                 <div v-else class="overflow-x-auto">
                     <table class="data-table min-w-max">
-                        <thead><tr><th>{{ t('dayClose.drawer') }}</th><th class="text-right">{{ t('dayClose.float') }}</th><th class="text-right">{{ t('dayClose.expected') }}</th><th class="text-right">{{ t('dayClose.counted') }}</th><th class="text-right">{{ t('dayClose.variance') }}</th></tr></thead>
+                        <thead><tr><th>{{ t('dayClose.drawer') }}</th><th class="text-right!">{{ t('dayClose.float') }}</th><th class="text-right!">{{ t('dayClose.expected') }}</th><th class="text-right!">{{ t('dayClose.counted') }}</th><th class="text-right!">{{ t('dayClose.variance') }}</th></tr></thead>
                         <tbody>
                             <tr v-for="s in report.cash.shifts" :key="s.id">
                                 <td>{{ s.user }} <span v-if="s.status === 'open'" class="badge-warn ml-1">{{ t('dayClose.stillOpen') }}</span><div v-if="s.note" class="text-xs text-stone-500">{{ s.note }}</div></td>

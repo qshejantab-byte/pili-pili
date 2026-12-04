@@ -2,6 +2,7 @@
 import { BookOpenCheck, ChartColumn, History, Package, Plus } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import PageHeader from '../components/ui/PageHeader.vue';
 import RecipesPanel from '../components/stock/RecipesPanel.vue';
 import StockHistory from '../components/stock/StockHistory.vue';
@@ -30,7 +31,8 @@ const tabs = computed(() => [
     { key: 'recipes', icon: BookOpenCheck, show: auth.can('stock.recipes', 'stock.view') },
     { key: 'report', icon: ChartColumn, show: auth.can('reports.stock') },
 ].filter((x) => x.show));
-const tab = ref('levels');
+const route = useRoute();
+const tab = ref(tabs.value.some((x) => x.key === route?.query.tab) ? route.query.tab : 'levels');
 
 async function load() {
     const data = await api.get('/stock');

@@ -7,16 +7,23 @@ use App\Models\Agent;
 use App\Models\DayClose;
 use App\Models\DiningTable;
 use App\Models\Order;
+use App\Models\OrderItemVoid;
 use App\Models\Payment;
+use App\Models\PaymentReversal;
 use App\Models\PriceRule;
 use App\Models\Printer;
 use App\Models\PrinterStatus;
 use App\Models\PrintJob;
+use App\Models\ReconciliationIncident;
 use App\Models\Shift;
 use App\Models\StockItem;
+use App\Models\SyncOperation;
 use App\Models\User;
 use App\Services\Billing\DayCloseService;
 use App\Services\Billing\ShiftService;
+use App\Services\Reports\MoneyPeriod;
+use App\Services\Reports\Reports;
+use App\Services\Reports\SalesPeriod;
 use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +37,7 @@ class DashboardController extends Controller
 {
     private const STUCK_SECONDS = 120;
 
-    public function __invoke(Request $request, DayCloseService $days, ShiftService $shifts): JsonResponse
+    public function __invoke(Request $request, DayCloseService $days, ShiftService $shifts, Reports $reports): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -88,6 +95,38 @@ class DashboardController extends Controller
             ];
         }
 
+        // ── Phase 9: performance (same figures as the reports, never a second calculation) ──
+        if ($user->hasPermission('reports.sales')) {
+            $table = fn (string $report, string $key) => collect($reports->build($report, $today, $today)['tables'])->firstWhere('key', $key)['rows'];
+            $summary = $reports->build('summary', $today, $today);
+            $out['average_order'] = collect($summary['cards'])->firstWhere('key', 'average_order')['value'];
+            $out['top_items'] = array_slice(array_map(fn ($r) => ['item' => $r['item'], 'sold' => $r['sold'], 'item_sales' => $r['item_sales']], $table('items', 'by_item')), 0, 5);
+            $out['staff'] = array_map(fn ($r) => ['name' => $r['name'], 'orders' => $r['orders'], 'item_sales' => $r['item_sales']], $table('staff', 'waiters'));
+            $out['trend'] = $this->trend($today);
+        }
+        if ($user->hasPermission('reports.department')) {
+            $out['departments'] = array_map(fn ($r) => ['department' => $r['department'], 'item_sales' => $r['item_sales'], 'share' => $r['share']],
+                collect($reports->build('departments', $today, $today)['tables'])->first()['rows']);
+        }
+        if ($user->hasPermission('reports.voids')) {
+            $voids = OrderItemVoid::query()->where('business_date', $today);
+            $out['voids_today'] = ['count' => (clone $voids)->count(), 'amount' => (int) $voids->sum('amount')];
+        }
+        if ($user->hasPermission('reports.payments')) {
+            $out['refunds_today'] = [
+                'reversed' => (int) PaymentReversal::query()->where('business_date', $today)->sum('amount'),
+                'outstanding' => (int) PaymentReversal::query()->whereIn('refund_status', PaymentReversal::REFUND_OPEN)->sum('amount'),
+            ];
+            $out['electronic_issues'] = [
+                'pending' => Payment::query()->reserving()->count(),
+                'failed_today' => Payment::query()->whereIn('method', ['momo', 'card'])->whereIn('status', ['failed', 'expired'])->whereBetween('created_at', [$start, $end])->count(),
+                'open_incidents' => ReconciliationIncident::query()->where('status', 'open')->count(),
+            ];
+        }
+        if ($user->hasPermission('dayclose.approve') || $user->hasPermission('audit.view')) {
+            $out['sync_conflicts'] = SyncOperation::query()->where('status', 'conflict')->count();
+        }
+
         if ($user->hasPermission('stock.view')) { // phase 8: stock items low or out (never-counted ones are not alerts)
             $out['stock_attention'] = StockItem::query()->where('active', true)->get()->filter(fn (StockItem $s) => in_array($s->status(), ['low', 'out'], true))->count();
         }
@@ -99,5 +138,21 @@ class DashboardController extends Controller
         }
 
         return response()->json($out);
+    }
+
+    /** The last 7 business days: net sales (by the orders' day) and money collected (by the payments' day). */
+    private function trend(string $today): array
+    {
+        $from = CarbonImmutable::parse($today)->subDays(6)->toDateString();
+        $net = SalesPeriod::between($from, $today)->netByDate();
+        $money = MoneyPeriod::between($from, $today);
+        $received = $money->payments->groupBy(fn ($p) => $p->business_date->toDateString())->map->sum('amount');
+        $reversed = $money->reversals->groupBy(fn ($r) => $r->business_date->toDateString())->map->sum('amount');
+
+        return collect(range(6, 0))->map(function ($ago) use ($today, $net, $received, $reversed) {
+            $date = CarbonImmutable::parse($today)->subDays($ago)->toDateString();
+
+            return ['date' => $date, 'net_sales' => (int) ($net[$date] ?? 0), 'collected' => (int) ($received[$date] ?? 0) - (int) ($reversed[$date] ?? 0)];
+        })->all();
     }
 }

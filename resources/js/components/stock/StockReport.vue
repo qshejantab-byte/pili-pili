@@ -58,7 +58,7 @@ const STATUS_BADGE = { ok: 'badge-ok', low: 'badge-warn', out: 'badge-bad', unkn
                         <tr>
                             <th />
                             <th v-for="c in COLUMNS" :key="c" class="text-right">{{ t(`stock.report.${LABELS[c]}`) }}</th>
-                            <th class="text-right">{{ t('stock.report.level') }}</th>
+                            <th class="text-right!">{{ t('stock.report.level') }}</th>
                         </tr>
                     </thead>
                     <tbody>

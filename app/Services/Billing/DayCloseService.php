@@ -13,12 +13,13 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemVoid;
 use App\Models\Payment;
-use App\Models\PaymentReversal;
 use App\Models\Shift;
 use App\Models\SyncOperation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Pricing\PromotionReport;
+use App\Services\Reports\MoneyPeriod;
+use App\Services\Reports\SalesPeriod;
 use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -63,35 +64,19 @@ final class DayCloseService
     /** @return array<string, mixed> */
     public function report(string $date): array
     {
-        $orders = Order::query()->where('business_date', $date)->with(['table:id,name', 'waiter:id,name'])->get();
+        // ── Sales of the day's orders, and money moved during the day (formulas in SalesPeriod / MoneyPeriod) ──
+        $period = SalesPeriod::between($date, $date);
+        [$orders, $sent, $voids, $active] = [$period->orders, $period->sent, $period->voids, $period->active];
         $orderIds = $orders->modelKeys();
-
-        // ── Sales of the day's orders ──
-        $sent = OrderItem::query()->whereIn('order_id', $orderIds)->where('status', 'sent')->get();
-        $gross = (int) $sent->sum(fn (OrderItem $l) => $l->qty * $l->unit_price);
-        $voids = OrderItemVoid::query()->whereIn('order_id', $orderIds)->get();
-        $voided = (int) $voids->sum('amount');
-        $active = Bill::query()->whereIn('order_id', $orderIds)->whereIn('status', ['open', 'paid'])->get();
-        $discounts = (int) $active->sum('discount');
-        $serviceCharge = (int) $active->sum('service_charge');
-        $billed = (int) $active->sum('total');
+        $sales = $period->totals();
+        [$gross, $voided, $discounts, $serviceCharge] = [$sales['gross'], $sales['voided'], $sales['discounts'], $sales['service_charge']];
+        [$billed, $notBilled, $netSales] = [$sales['billed'], $sales['not_billed'], $sales['net']];
         $billedItems = (int) $active->sum('subtotal');
-        $notBilled = ($gross - $voided) - $billedItems;
-        $netSales = $gross - $voided - $discounts + $serviceCharge;
-        $paidToward = (int) $active->sum(fn (Bill $b) => $b->netPaid());
 
-        // ── Money moved during the day ──
-        $payments = Payment::query()->where('business_date', $date)->where('status', 'confirmed')->get();
-        $reversals = PaymentReversal::query()->where('business_date', $date)->get();
-        $byMethod = collect(Payment::METHODS)->mapWithKeys(fn ($m) => [$m => [
-            'received' => (int) $payments->where('method', $m)->sum('amount'),
-            'tips' => (int) $payments->where('method', $m)->sum('tip'),
-            'count' => $payments->where('method', $m)->count(),
-            'reversed' => (int) $reversals->where('method', $m)->sum('amount'),
-            'net' => (int) $payments->where('method', $m)->sum('amount') - (int) $reversals->where('method', $m)->sum('amount'),
-        ]])->all();
-        $received = (int) $payments->sum('amount');
-        $reversed = (int) $reversals->sum('amount');
+        $moneyPeriod = MoneyPeriod::between($date, $date);
+        [$payments, $reversals] = [$moneyPeriod->payments, $moneyPeriod->reversals];
+        $money = $moneyPeriod->totals();
+        $byMethod = $money['by_method'];
 
         // ── Cash drawers ──
         $shiftIds = $payments->pluck('shift_id')->merge($reversals->pluck('shift_id'))->filter()->unique()->values();
@@ -143,20 +128,8 @@ final class DayCloseService
             'business_date' => $date,
             'window' => ['from' => $start->toIso8601String(), 'to' => $end->toIso8601String(), 'timezone' => BusinessDay::TIMEZONE],
             'closed' => DayClose::where('business_date', $date)->exists(),
-            'sales' => [
-                'orders' => $orders->count(),
-                'gross' => $gross, 'voided' => $voided, 'discounts' => $discounts, 'service_charge' => $serviceCharge,
-                'net' => $netSales, 'billed' => $billed, 'not_billed' => $notBilled,
-                'paid' => $paidToward, 'outstanding' => $billed - $paidToward + $notBilled,
-            ],
-            'money' => [
-                'by_method' => $byMethod, 'received' => $received, 'tips' => (int) $payments->sum('tip'),
-                'reversed' => $reversed, 'net' => $received - $reversed,
-                // Still owed to customers: not sent yet, requested from the provider (not refunded until it
-                // confirms), or refused by it. Only "refunded" and cash handed back are settled.
-                'refunds_due' => (int) $reversals->whereIn('refund_status', PaymentReversal::REFUND_OPEN)->sum('amount'),
-                'refunds_requested' => (int) $reversals->where('refund_status', 'refund_requested')->sum('amount'),
-            ],
+            'sales' => $sales,
+            'money' => $money,
             'cash' => [
                 'shifts' => $shifts->values(),
                 'received' => $byMethod['cash']['received'], 'tips' => $byMethod['cash']['tips'], 'returned' => $byMethod['cash']['reversed'],
