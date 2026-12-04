@@ -50,6 +50,7 @@ The agent refuses anything not in the left column. The offline screen lists what
 - **Printers, departments and routing**, including backup printers.
 - **Open till shifts.**
 - **Open orders**, with their bills.
+- **Stock (agent 1.5, phase 8)**: current recipes (version and quantities per menu item) and stock levels as of the snapshot time. The agent uses them only for the provisional estimate described in [STOCK.md](STOCK.md) §9.
 - **The menu, with a price timeline** for the next **72 hours**. The cloud's price resolver computes it from the price rules (happy hours, events, sponsor promotions). The agent picks the segment that applies at that moment. It never computes a price itself. After 72 hours without a snapshot, the agent stops selling (`snapshot_expired`).
 
 While operations are still waiting to be sent, a new snapshot does **not** replace the venue's copy of the open orders. The venue copy is newer.
@@ -130,7 +131,7 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
 
 ## 4. Set-up at the venue (once)
 
-1. **Agent 1.4.0 or later** with the print agent working (see `PRINT_AGENT.md`).
+1. **Agent 1.4.0 or later** (1.5.0 for offline stock) with the print agent working (see `PRINT_AGENT.md`).
 2. **A name and a certificate for the agent PC.** The POS web app is served over HTTPS, so browsers only talk to an HTTPS agent with a certificate they trust. Choose one:
    - **Recommended: a public DNS name pointing to the PC's LAN address**, for example `pos-agent.yourvenue.rw → 192.168.1.10`, with a certificate from a public CA obtained by DNS challenge (for example Let's Encrypt with your DNS provider). Devices trust it with no set-up.
    - **Or: your own certificate authority.** Install its root certificate on every tablet and phone. This works, but each device must be done by hand.
@@ -200,7 +201,7 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
 - **Cash only from a till shift opened online.** Shifts cannot be opened or closed offline.
 - **Order and bill numbers are provisional offline** (`L1`, `OFFLINE-xxxx`). The cloud gives the final numbers at sync.
 - **Printed means accepted by the printer.** Raw TCP printing cannot confirm that paper came out (same as online).
-- **Kitchen display, stock and reports** are not part of offline operation.
+- **Kitchen display and reports** are not part of offline operation. **Stock** offline is limited to recording what each Send used and showing an estimate labelled with its age; stock entries (receive, count…) need the internet. See [STOCK.md](STOCK.md) §9.
 - **Verified:**
   - automated tests;
   - a local end-to-end run with the real agent processes, simulated printers and a browser, where the outage was simulated by stopping the cloud server.

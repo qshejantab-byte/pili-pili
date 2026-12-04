@@ -13,14 +13,14 @@ use Illuminate\Validation\Rule;
 
 /**
  * Menu items. Two separate permissions (plan §3.1):
- * - menu.manage: name, category, department, stock tracking, on/off, order.
+ * - menu.manage: name, category, department, on/off, order. (Stock tracking follows the recipe, phase 8.)
  * - prices.manage: the base price. Creating an item sets a price, so it needs both.
  */
 class ItemController extends Controller
 {
     use ManagesRecords;
 
-    private const MENU_FIELDS = ['category_id', 'department_id', 'name', 'track_stock', 'active'];
+    private const MENU_FIELDS = ['category_id', 'department_id', 'name', 'active'];
 
     public function __construct(private readonly AccessGuard $guard) {}
 
@@ -80,7 +80,6 @@ class ItemController extends Controller
                 Rule::unique('items', 'name')->where('category_id', $categoryId)->ignore($item?->id),
             ],
             'base_price' => [$required, 'integer', 'min:0', 'max:'.Item::MAX_PRICE],
-            'track_stock' => ['sometimes', 'boolean'],
             'active' => ['sometimes', 'boolean'],
         ];
     }

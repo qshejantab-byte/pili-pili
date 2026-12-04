@@ -13,13 +13,17 @@ use App\Models\Menu;
 use App\Models\Order;
 use App\Models\PriceRule;
 use App\Models\Printer;
+use App\Models\RecipeVersion;
 use App\Models\Setting;
 use App\Models\Shift;
+use App\Models\StockItem;
 use App\Models\User;
 use App\Services\Orders\OrderPresenter;
 use App\Services\Orders\PriceResolver;
 use App\Support\BusinessDay;
 use App\Support\Money;
+use App\Support\Qty;
+use App\Support\StockUnits;
 use Carbon\CarbonImmutable;
 
 /**
@@ -62,6 +66,7 @@ final class OfflineSnapshot
             'printers' => Printer::query()->orderBy('id')->get(['id', 'name', 'ip', 'port', 'paper_mm', 'codepage', 'active', 'is_cashier', 'fallback_printer_id']),
             'departments' => Department::query()->orderBy('id')->get(['id', 'name', 'printer_id', 'active']),
             'menu' => $this->menu($now),
+            'stock' => $this->stock(),
             'shifts' => Shift::query()->where('status', 'open')->get(['id', 'user_id', 'opening_float'])->values(),
             'orders' => Order::query()->whereIn('status', ['open', 'billed'])->orderBy('id')->get()->map(fn (Order $o) => [
                 ...OrderPresenter::present($o),
@@ -80,6 +85,30 @@ final class OfflineSnapshot
             'generated_at' => $now->toIso8601String(),
             'valid_until' => $now->addHours(self::HORIZON_HOURS)->toIso8601String(),
             ...$data,
+        ];
+    }
+
+    /**
+     * Phase 8: current recipes (so an offline Send knows what it uses and tells the cloud which version) and the
+     * stock balances as they are now. The agent shows them only as "last known at <time>", never as current.
+     * Quantities are integers in thousandths of the base unit (see App\Support\Qty).
+     *
+     * @return array<string, mixed>
+     */
+    private function stock(): array
+    {
+        $recipes = RecipeVersion::query()->whereIn('id', Item::whereNotNull('recipe_version_id')->pluck('recipe_version_id'))->with('lines')->get();
+
+        return [
+            'as_of' => now()->toIso8601String(),
+            'items' => StockItem::query()->where('active', true)->orderBy('name')->get()->map(fn (StockItem $s) => [
+                'id' => $s->id, 'name' => $s->name, 'unit' => $s->unit, 'factor' => StockUnits::factor($s->unit),
+                'balance' => $s->balanceMilli(), 'min_level' => $s->min_level === null ? null : Qty::fromDb($s->min_level), 'status' => $s->status(),
+            ])->values()->all(),
+            'recipes' => $recipes->mapWithKeys(fn (RecipeVersion $v) => [$v->item_id => [
+                'version_id' => $v->id,
+                'lines' => $v->lines->map(fn ($l) => ['stock_item_id' => $l->stock_item_id, 'quantity' => Qty::fromDb($l->quantity)])->values()->all(),
+            ]])->all(),
         ];
     }
 

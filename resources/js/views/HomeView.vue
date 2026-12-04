@@ -1,6 +1,6 @@
 <script setup>
 import {
-    BadgeCheck, CalendarCheck2, CircleAlert, CircleCheck, Clock3, HandCoins, LayoutGrid, Printer, Receipt, Tag, TrendingUp, Wallet,
+    BadgeCheck, CalendarCheck2, CircleAlert, CircleCheck, Clock3, HandCoins, LayoutGrid, Package, Printer, Receipt, Tag, TrendingUp, Wallet,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -85,6 +85,7 @@ const attention = computed(() => {
     if (d.printing?.down) list.push({ tone: 'warn', icon: Printer, text: t('alerts.printersDown', d.printing.down), to: { name: 'print-status' } });
     if (d.pending_payments) list.push({ tone: 'warn', icon: BadgeCheck, text: t('dashboard.pendingPayments', d.pending_payments), to: { name: 'pending-payments' } });
     if (d.sales?.refunds_due) list.push({ tone: 'warn', icon: HandCoins, text: t('dayClose.refundsDue', { amount: money(d.sales.refunds_due) }), to: { name: 'day-close' } });
+    if (d.stock_attention) list.push({ tone: 'warn', icon: Package, text: t('stock.attention', d.stock_attention), to: { name: 'stock' } });
     return list;
 });
 

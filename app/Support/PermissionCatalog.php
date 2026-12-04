@@ -19,7 +19,7 @@ final class PermissionCatalog
         'payments' => ['payments.take', 'payments.confirm', 'payments.reverse', 'orders.amend_paid'],
         'shifts' => ['shifts.open_own', 'shifts.close_own', 'shifts.view_all', 'dayclose.approve'],
         'menu' => ['menu.manage', 'prices.manage', 'events.manage', 'sponsors.manage'],
-        'stock' => ['stock.view', 'stock.receive', 'stock.adjust', 'stock.count'],
+        'stock' => ['stock.view', 'stock.manage', 'stock.recipes', 'stock.receive', 'stock.adjust', 'stock.count'],
         'printers' => ['printers.manage', 'printers.view_health'],
         'reports' => ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.print', 'reports.dayclose', 'reports.stock'],
         'admin' => ['users.manage', 'roles.manage', 'settings.manage', 'audit.view'],

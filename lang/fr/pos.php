@@ -70,6 +70,8 @@ return [
         'line_already_sent' => 'Cet article a déjà été envoyé en cuisine ou au bar. Seule une personne autorisée peut annuler un article envoyé.',
         'line_void' => 'Cet article a déjà été retiré.',
         'order_has_sent_items' => 'Des articles ont déjà été envoyés : cette commande ne peut pas être annulée ici.',
+        'stock_changed' => 'Le niveau de stock a changé pendant la saisie (un envoi ou une réception). Vérifiez le nouveau niveau et confirmez à nouveau.',
+        'stock_already_counted' => 'Cet article a déjà un niveau. Utilisez un inventaire pour le corriger.',
     ],
     'billing' => [
         'reverse_too_much' => 'Au plus :max peuvent être annulés sur ce paiement.',
@@ -133,5 +135,12 @@ return [
             'over_collected' => 'le montant dépasse ce qui a été encaissé.',
             'mobile_money_full_only' => 'les paiements mobile money via Pesapal ne se remboursent qu\'en totalité.',
         ],
+    ],
+    'stock' => [
+        'quantity_invalid' => 'Saisissez une quantité valide.',
+        'too_precise' => 'Cette quantité a trop de décimales pour cette unité.',
+        'unit_mismatch' => 'Cette unité ne convient pas à cet article de stock. Utilisez : :units.',
+        'item_unavailable' => 'Cet article de stock n\'existe pas ou est désactivé.',
+        'unknown_recipe' => 'La recette utilisée pour cet article est inconnue ici.',
     ],
 ];

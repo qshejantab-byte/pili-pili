@@ -186,6 +186,7 @@ final class LanServer
             $method === 'GET' && $path === '/v1/status' => [200, $this->status()],
             $method === 'GET' && $path === '/v1/tables' => [200, ['data' => $this->pos->tables($user), 'business_date' => $this->pos->businessDate()]],
             $method === 'GET' && $path === '/v1/menu' => [200, ['data' => $this->pos->menu()]],
+            $method === 'GET' && $path === '/v1/stock' => [200, $this->pos->stock($user)],
             $method === 'GET' && (bool) preg_match("#^/v1/orders/({$key})$#", $path, $m) => [200, $this->pos->order($user, $m[1])],
             $method === 'POST' && (bool) preg_match('#^/v1/tables/(\d+)/order$#', $path, $m) => [201, $this->pos->openOrder($user, $d, (int) $m[1], $this->uuid($in))],
             $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/lines$#", $path, $m) => [201, $this->pos->addLine($user, $d, $m[1], $this->int($in, 'item_id'), $this->int($in, 'qty'), $this->note($in), $this->uuid($in))],

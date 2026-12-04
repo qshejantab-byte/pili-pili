@@ -187,7 +187,7 @@ final class OfflineReplay
                 'order.add_line' => $this->addLine($user, $p, $check, $notes),
                 'order.update_line' => $this->updateLine($user, $p),
                 'order.remove_line' => $this->removeLine($user, $p),
-                'order.send' => $this->send($user, $p),
+                'order.send' => $this->send($user, $p, $notes),
                 'bill.create' => $this->createBill($user, $p),
                 'payment.cash' => $this->payCash($user, $p),
             };
@@ -254,10 +254,21 @@ final class OfflineReplay
         return ['line_id' => $line->id];
     }
 
-    private function send(User $user, array $p): array
+    /**
+     * Phase 8: the agent says which recipe version each line used offline ("recipes": line uuid => version id or
+     * null). Stock is deducted with exactly that version, so the cloud records what the venue really used even if
+     * the recipe was edited during the outage. An older agent sends no map: the current recipe is used.
+     */
+    private function send(User $user, array $p, array &$notes): array
     {
         $order = $this->order($p['order'] ?? []);
-        [$batch] = $this->orders->send($user, $order, (string) ($p['send_uuid'] ?? ''));
+        $recipes = array_map(fn ($v) => $v === null ? null : (int) $v, is_array($p['recipes'] ?? null) ? $p['recipes'] : []);
+        foreach (OrderItem::with('item:id,recipe_version_id')->whereIn('client_uuid', array_keys($recipes))->get() as $line) {
+            if ($line->item?->recipe_version_id !== $recipes[$line->client_uuid]) {
+                $notes[] = "Stock for {$line->item_name} used the recipe in force offline; the recipe has changed since.";
+            }
+        }
+        [$batch] = $this->orders->send($user, $order, (string) ($p['send_uuid'] ?? ''), $recipes);
 
         return ['order_id' => $order->id, 'batch_id' => $batch->id];
     }

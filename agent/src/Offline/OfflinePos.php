@@ -329,15 +329,17 @@ final class OfflinePos
             }
             $doc['sends']++;
             $routes = (new LocalTickets($this->snapshot()))->orderTickets($doc, array_map(fn ($i) => $doc['lines'][$i], $drafts), $user['name'], $this->now());
+            [$recipes, $used] = $this->stockOf(array_map(fn ($i) => $doc['lines'][$i], $drafts));
             foreach ($drafts as $i) {
                 $doc['lines'][$i]['status'] = 'sent';
             }
             $seq = $this->record('order.send', $user['id'], $deviceId, ['order' => $doc['key']], [
-                'order' => OrderDoc::ref($doc), 'send_uuid' => $uuid, 'printer_ids' => array_keys($routes),
+                'order' => OrderDoc::ref($doc), 'send_uuid' => $uuid, 'printer_ids' => array_keys($routes), 'recipes' => $recipes,
             ], "order.send:{$uuid}");
             foreach ($routes as $printerId => $payload) {
                 $this->store->addJob($seq, 'order', $printerId, $payload);
             }
+            $this->store->addStockUse($seq, $used);
 
             return $doc;
         });
@@ -426,6 +428,68 @@ final class OfflinePos
 
             return $doc;
         });
+    }
+
+    // ── Stock (phase 8) ──
+
+    /**
+     * The stock picture while offline: each item's level as last received from the cloud (with that time), what
+     * was used here since (Sends not yet in that level) and the estimate that follows. It is never presented as
+     * the current level: counts, deliveries and sales recorded in the cloud during the outage are not known here.
+     *
+     * @return array{as_of: ?string, items: list<array<string, mixed>>}
+     */
+    public function stock(array $user): array
+    {
+        if (! $this->can($user, 'stock.view')) {
+            throw new OfflineError('forbidden', 'You are not allowed to see stock.', 403);
+        }
+        $stock = $this->snapshot()['stock'] ?? ['as_of' => null, 'items' => []];
+        $used = $this->store->stockUsedSinceSnapshot();
+
+        return ['as_of' => $stock['as_of'], 'items' => array_map(function (array $item) use ($used) {
+            $usedHere = $used[$item['id']] ?? 0;
+
+            return [
+                'id' => $item['id'], 'name' => $item['name'], 'unit' => $item['unit'], 'status_then' => $item['status'],
+                'last_known' => $this->qty($item['balance'], $item['factor']), 'used_offline' => $this->qty($usedHere, $item['factor']),
+                'estimate' => $item['status'] === 'unknown' ? null : $this->qty($item['balance'] - $usedHere, $item['factor']),
+                'low' => $item['status'] !== 'unknown' && $item['min_level'] !== null && $item['min_level'] >= $item['balance'] - $usedHere,
+            ];
+        }, $stock['items'])];
+    }
+
+    /**
+     * For the lines being sent: which recipe version each used (the cloud deducts with exactly that version) and
+     * the total used per stock item. A line without a recipe uses nothing.
+     *
+     * @return array{0: array<string, ?int>, 1: array<int, int>}
+     */
+    private function stockOf(array $lines): array
+    {
+        $recipes = $this->snapshot()['stock']['recipes'] ?? [];
+        [$versions, $used] = [[], []];
+        foreach ($lines as $line) {
+            $recipe = $recipes[$line['item_id']] ?? null;
+            $key = $line['uuid'] ?? $line['client_uuid'] ?? null;
+            if ($key !== null) {
+                $versions[$key] = $recipe['version_id'] ?? null;
+            }
+            foreach ($recipe['lines'] ?? [] as $ingredient) {
+                $used[$ingredient['stock_item_id']] = ($used[$ingredient['stock_item_id']] ?? 0) + $ingredient['quantity'] * $line['qty'];
+            }
+        }
+
+        return [$versions, $used];
+    }
+
+    /** Thousandths of the base unit → text in the item's unit (exact, like App\Support\Qty::format). */
+    private function qty(int $milli, int $factor): string
+    {
+        $per = 1000 * $factor;
+        $text = ($milli < 0 ? '-' : '').intdiv(abs($milli), $per).'.'.str_pad((string) (abs($milli) % $per), strlen((string) $per) - 1, '0', STR_PAD_LEFT);
+
+        return rtrim(rtrim($text, '0'), '.');
     }
 
     // ── Helpers ──

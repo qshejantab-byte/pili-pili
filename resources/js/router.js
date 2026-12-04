@@ -16,6 +16,7 @@ const routes = [
             { path: 'service/orders/:id(\\d+)/bill', name: 'bill', component: () => import('./views/BillView.vue'), meta: { permission: ['bills.print', 'bills.reprint', 'payments.take', 'payments.confirm', 'orders.view_all'] } },
             { path: 'shift', name: 'shift', component: () => import('./views/ShiftView.vue'), meta: { permission: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] } },
             { path: 'day-close', name: 'day-close', component: () => import('./views/DayCloseView.vue'), meta: { permission: ['reports.dayclose', 'dayclose.approve'] } },
+            { path: 'stock', name: 'stock', component: () => import('./views/StockView.vue'), meta: { permission: ['stock.view', 'stock.manage', 'stock.receive', 'stock.adjust', 'stock.count', 'stock.recipes', 'reports.stock'] } },
             { path: 'pricing', name: 'pricing', component: () => import('./views/PricingView.vue'), meta: { permission: ['prices.manage', 'events.manage', 'sponsors.manage'] } },
             { path: 'reports/sponsors', name: 'sponsor-report', component: () => import('./views/SponsorReportView.vue'), meta: { permission: ['reports.sponsors'] } },
             { path: 'payments/pending', name: 'pending-payments', component: () => import('./views/PendingPaymentsView.vue'), meta: { permission: ['payments.confirm', 'payments.reverse'] } },

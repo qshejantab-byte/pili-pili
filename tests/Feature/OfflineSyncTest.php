@@ -11,9 +11,13 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PrintJob;
+use App\Models\StockItem;
+use App\Models\StockMovement;
 use App\Models\SyncOperation;
 use App\Models\User;
 use App\Services\Offline\OfflineReplay;
+use App\Services\Stock\RecipeService;
+use App\Services\Stock\StockLedger;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -373,5 +377,107 @@ class OfflineSyncTest extends TestCase
         $this->push([$this->op('auth.login', $this->waiterUser, ['username' => $this->waiterUser->username])], ['pending' => 0])->assertOk();
         $this->assertSame(0, $this->agent->fresh()->offline_pending);
         $this->assertNotNull(AuditLog::where('action', 'auth.offline_login')->where('user_id', $this->waiterUser->id)->first());
+    }
+
+    // ── Stock (phase 8) ──
+
+    /** Beef 10 kg counted at 20:00; Brochette = 200 g beef. Returns [beef, recipe version 1]. */
+    private function stockSetup(): array
+    {
+        $beef = StockItem::create(['name' => 'Beef', 'unit' => 'kg', 'created_by' => $this->ownerUser->id]);
+        app(StockLedger::class)->record($this->ownerUser, $beef, ['type' => 'opening', 'quantity' => '10', 'unit' => 'kg', 'client_uuid' => (string) Str::uuid()]);
+        $v1 = app(RecipeService::class)->save($this->ownerUser, $this->brochette, [['stock_item_id' => $beef->id, 'quantity' => '200', 'unit' => 'g']]);
+
+        return [$beef, $v1];
+    }
+
+    /** An offline order of $qty Brochettes on $table, sent at $minute with the recipe version the agent used. */
+    private function brochettesOffline(int $qty, int $minute, ?int $versionId, $table = null): array
+    {
+        $uuid = (string) Str::uuid();
+        $line = $this->line($uuid, $this->brochette, $qty);
+
+        return [
+            $this->op('order.open', $this->waiterUser, ['table_id' => ($table ?? $this->t1)->id, 'order_uuid' => $uuid], $minute),
+            $this->op('order.add_line', $this->waiterUser, $line, $minute),
+            $this->op('order.send', $this->waiterUser, ['order' => ['uuid' => $uuid], 'send_uuid' => (string) Str::uuid(),
+                'printed_printer_ids' => [$this->kitchenPrinter->id], 'recipes' => [$line['line_uuid'] => $versionId]], $minute),
+        ];
+    }
+
+    public function test_the_snapshot_carries_recipes_and_last_known_stock_levels(): void
+    {
+        [$beef, $v1] = $this->stockSetup();
+        $stock = $this->agentCall('GET', '/sync/snapshot')->assertOk()->json('stock');
+
+        $this->assertSame(['version_id' => $v1->id, 'lines' => [['stock_item_id' => $beef->id, 'quantity' => 200_000]]], $stock['recipes'][$this->brochette->id]);
+        $item = $stock['items'][0];
+        $this->assertSame(['Beef', 'kg', 1000, 10_000_000, 'ok'], [$item['name'], $item['unit'], $item['factor'], $item['balance'], $item['status']]);
+        $this->assertNotEmpty($stock['as_of']);
+    }
+
+    public function test_an_offline_send_deducts_once_with_the_recipe_used_at_the_venue(): void
+    {
+        [$beef, $v1] = $this->stockSetup();
+        // During the outage a manager changes the recipe in the cloud; the venue still cooked with 200 g.
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-01 20:30', 'Africa/Kigali'));
+        app(RecipeService::class)->save($this->ownerUser, $this->brochette, [['stock_item_id' => $beef->id, 'quantity' => '300', 'unit' => 'g']]);
+
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-01 21:30', 'Africa/Kigali'));
+        $ops = $this->brochettesOffline(2, 4, $v1->id);
+        $res = $this->push($ops)->assertOk()->json('results');
+        $this->push($ops)->assertOk(); // the answer was lost: everything is sent again
+
+        $sale = StockMovement::where('type', 'sale')->sole();
+        $this->assertSame(['-400.000', $v1->id, $this->waiterUser->id, '2026-12-01', '2026-12-01 20:04'], [
+            $sale->quantity, $sale->recipe_version_id, $sale->user_id, $sale->business_date->toDateString(),
+            $sale->occurred_at->setTimezone('Africa/Kigali')->format('Y-m-d H:i'),
+        ]);
+        $this->assertSame('9600.000', $beef->fresh()->balance);
+        $this->assertStringContainsString('recipe in force offline', $res[2]['notes'][0]);
+        $this->assertSame([], StockLedger::mismatches());
+    }
+
+    public function test_an_offline_sale_arriving_after_a_cloud_count_is_not_deducted_twice(): void
+    {
+        [$beef, $v1] = $this->stockSetup();
+        // 20:04 at the venue: 2 Brochettes sent offline (400 g). 21:00 in the cloud: someone counts 9.6 kg; the
+        // count already sees the 400 g gone. 21:30 the internet is back and the sale arrives.
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-01 21:00', 'Africa/Kigali'));
+        $count = app(StockLedger::class)->record($this->ownerUser, $beef, ['type' => 'count', 'quantity' => '9.6', 'unit' => 'kg', 'reason' => 'Night count', 'client_uuid' => (string) Str::uuid()]);
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-01 21:30', 'Africa/Kigali'));
+        $this->push($this->brochettesOffline(2, 4, $v1->id))->assertOk();
+
+        $sale = StockMovement::where('type', 'sale')->sole();
+        $this->assertSame(['-400.000', '0.000', $count->id], [$sale->quantity, $sale->balance_change, $sale->counted_in_id], 'consumption recorded, already in the count');
+        $this->assertSame('9600.000', $beef->fresh()->balance);
+        $this->assertSame([], StockLedger::mismatches());
+    }
+
+    public function test_concurrent_offline_orders_each_keep_their_own_deduction(): void
+    {
+        [$beef, $v1] = $this->stockSetup();
+        $this->assign($this->waiterUser, $this->t2);
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-01 21:30', 'Africa/Kigali'));
+        $this->push([...$this->brochettesOffline(2, 4, $v1->id), ...$this->brochettesOffline(3, 5, $v1->id, $this->t2)])->assertOk();
+
+        $this->assertSame(['-400.000', '-600.000'], StockMovement::where('type', 'sale')->orderBy('id')->pluck('quantity')->all());
+        $this->assertSame('9000.000', $beef->fresh()->balance);
+    }
+
+    public function test_an_offline_send_from_an_older_agent_uses_the_current_recipe_and_a_wrong_recipe_is_a_conflict(): void
+    {
+        [$beef] = $this->stockSetup();
+        $ops = $this->brochettesOffline(1, 4, null);
+        unset($ops[2]['payload']['recipes']);
+        $this->push($ops)->assertOk();
+        $this->assertSame('-200.000', StockMovement::where('type', 'sale')->value('quantity'));
+
+        // A recipe version that belongs to another item: a visible conflict, nothing deducted.
+        $other = app(RecipeService::class)->save($this->ownerUser, $this->isombe, [['stock_item_id' => $beef->id, 'quantity' => '50', 'unit' => 'g']]);
+        $this->assign($this->waiterUser, $this->t2);
+        $res = $this->push($this->brochettesOffline(1, 6, $other->id, $this->t2))->assertOk()->json('results');
+        $this->assertSame(['conflict', 'invalid'], [$res[2]['status'], $res[2]['conflict']]);
+        $this->assertSame(1, StockMovement::where('type', 'sale')->count());
     }
 }

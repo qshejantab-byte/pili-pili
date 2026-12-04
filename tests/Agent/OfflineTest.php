@@ -461,6 +461,72 @@ class OfflineTest extends TestCase
         $this->assertSame('printed', $this->store->recentJobs()[0]['state']);
     }
 
+    // ── Provisional stock (phase 8) ──
+
+    /** Beef: 10 kg in the cloud at 20:00 (alert at 9.7 kg); Brochette uses 200 g (recipe version 3). Ben may see stock. */
+    private function stockSnapshot(): array
+    {
+        return $this->snapshot(9, 9, [
+            'users' => [1 => ['permissions' => ['tables.view_all', 'orders.view_all', 'orders.create', 'orders.send', 'bills.print', 'payments.take', 'stock.view']]],
+            'stock' => ['as_of' => $this->now->format(DATE_ATOM),
+                'items' => [
+                    ['id' => 7, 'name' => 'Beef', 'unit' => 'kg', 'factor' => 1000, 'balance' => 10_000_000, 'min_level' => 9_700_000, 'status' => 'ok'],
+                    ['id' => 8, 'name' => 'Salt', 'unit' => 'g', 'factor' => 1, 'balance' => 0, 'min_level' => null, 'status' => 'unknown'],
+                ],
+                'recipes' => [100 => ['version_id' => 3, 'lines' => [['stock_item_id' => 7, 'quantity' => 200_000]]]],
+            ],
+        ]);
+    }
+
+    public function test_an_offline_send_records_provisional_stock_with_its_recipe_and_keeps_it_through_a_restart(): void
+    {
+        $this->store->saveSnapshot($this->stockSnapshot());
+        $key = $this->sentOrder(); // 2 Brochette = 400 g
+        $send = $this->store->db->query("SELECT payload FROM outbox WHERE type = 'order.send'")->fetch(\PDO::FETCH_ASSOC);
+        $this->assertSame([3], array_values(json_decode($send['payload'], true)['recipes']), 'the cloud is told which recipe was used');
+
+        // A repeated Send request changes nothing; Ben's order on T2 (3 Brochette = 600 g) adds its own use.
+        $pos = $this->pos();
+        $pos->send($this->user(1), 5, $key, json_decode($send['payload'], true)['send_uuid']);
+        $t2 = $pos->openOrder($this->user(2), 5, 11, $pos->uuid());
+        $pos->addLine($this->user(2), 5, $t2['key'], 100, 3, null, $pos->uuid());
+        $pos->send($this->user(2), 5, $t2['key'], $pos->uuid());
+
+        try {
+            $pos->stock($this->user(1));
+            $this->fail('Ana has no stock.view');
+        } catch (OfflineError $e) {
+            $this->assertSame(403, $e->status);
+        }
+
+        unset($this->store);
+        $this->store = new OfflineStore($this->dir.'/offline.sqlite'); // the agent restarts
+        $beef = fn () => $this->pos()->stock($this->user(2))['items'][0];
+        $this->assertSame($this->now->format(DATE_ATOM), $this->pos()->stock($this->user(2))['as_of'], 'the age of the levels is always shown');
+        $this->assertSame(['10', '1', '9', true], [$beef()['last_known'], $beef()['used_offline'], $beef()['estimate'], $beef()['low']]);
+        $this->assertNull($this->pos()->stock($this->user(2))['items'][1]['estimate'], 'an item never counted has no estimate, not zero');
+
+        // Synced: still subtracted until a snapshot taken after the sync brings the cloud's own level.
+        foreach ($this->store->recentJobs() as $job) {
+            $this->store->setJob((int) $job['id'], ['state' => 'printed']);
+        }
+        (new Sync($this->cloud, $this->store, new Logger(null)))->push();
+        $this->assertSame(0, $this->store->pendingCount());
+        $this->assertSame('1', $beef()['used_offline']);
+        usleep(10_000);
+        $this->store->saveSnapshot(array_replace_recursive($this->stockSnapshot(), ['stock' => ['items' => [0 => ['balance' => 9_000_000]]]]));
+        $this->assertSame(['9', '0', '9'], [$beef()['last_known'], $beef()['used_offline'], $beef()['estimate']]);
+    }
+
+    public function test_a_send_without_stock_data_still_works_and_uses_nothing(): void
+    {
+        $this->store->saveSnapshot($this->snapshot()); // a cloud without phase 8
+        $this->sentOrder();
+        $send = $this->store->db->query("SELECT payload FROM outbox WHERE type = 'order.send'")->fetch(\PDO::FETCH_ASSOC);
+        $this->assertSame([null], array_values(json_decode($send['payload'], true)['recipes']));
+        $this->assertSame([], $this->store->stockUsedSinceSnapshot());
+    }
+
     public function test_networks_are_matched_by_cidr(): void
     {
         $this->assertTrue(Network::allowed('192.168.1.40', Network::DEFAULT_ALLOWED));

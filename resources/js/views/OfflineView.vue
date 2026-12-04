@@ -111,6 +111,13 @@ async function loadAll() {
     category.value ??= categories.value[0]?.id ?? null;
 }
 
+/** Phase 8: the stock estimate (stock.view). Loaded when opened; the agent never claims it is the real level. */
+const stock = ref(null);
+const time = (iso) => new Date(iso).toLocaleString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Kigali' });
+async function loadStock() {
+    stock.value = (await act(() => agentRequest('GET', '/v1/stock'))) ?? stock.value;
+}
+
 async function refreshTables() {
     const tbl = await agentRequest('GET', '/v1/tables');
     tables.value = tbl.data;
@@ -243,6 +250,28 @@ watch(() => agent.reachable, (now) => {
                         </button>
                     </li>
                 </ul>
+
+                <!-- Phase 8: stock as an estimate only (last level from the cloud − what was used here since) -->
+                <details v-if="can('stock.view')" class="panel mt-6" data-test="offline-stock" @toggle="$event.target.open && loadStock()">
+                    <summary class="cursor-pointer px-4 py-3 font-semibold">{{ t('stock.offline.title') }}</summary>
+                    <div v-if="stock" class="border-t border-stone-200 px-4 py-3">
+                        <p class="text-sm text-stone-700">{{ stock.as_of ? t('stock.offline.asOf', { time: time(stock.as_of) }) : '' }}</p>
+                        <p class="hint mb-2">{{ t('stock.offline.note') }}</p>
+                        <div class="overflow-x-auto">
+                            <table class="data-table">
+                                <thead><tr><th /><th class="text-right">{{ t('stock.offline.lastKnown') }}</th><th class="text-right">{{ t('stock.offline.usedOffline') }}</th><th class="text-right">{{ t('stock.offline.estimate') }}</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="s in stock.items" :key="s.id">
+                                        <td class="font-medium">{{ s.name }} <span class="text-stone-400">({{ t(`stock.units.${s.unit}`) }})</span></td>
+                                        <td class="num text-right">{{ s.status_then === 'unknown' ? t('stock.offline.unknown') : s.last_known }}</td>
+                                        <td class="num text-right">{{ s.used_offline }}</td>
+                                        <td class="num text-right" :class="{ 'font-semibold text-amber-800': s.low }">{{ s.estimate ?? '—' }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </details>
             </section>
 
             <!-- One order -->

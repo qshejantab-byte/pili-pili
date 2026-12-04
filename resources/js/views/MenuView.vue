@@ -77,7 +77,6 @@ function openItem(i = null) {
         department_id: i?.department_id ?? departments.value.find((d) => d.active)?.id ?? null,
         name: i?.name ?? '',
         base_price: i?.base_price ?? '',
-        track_stock: i?.track_stock ?? false,
         active: i?.active ?? true,
     };
 }
@@ -99,7 +98,7 @@ function payload(e) {
         case 'category': return { menu_id: e.menu_id, name: e.name, active: e.active };
         case 'item': return {
             category_id: e.category_id, department_id: e.department_id, name: e.name,
-            base_price: e.base_price === '' ? null : Number(e.base_price), track_stock: e.track_stock, active: e.active,
+            base_price: e.base_price === '' ? null : Number(e.base_price), active: e.active,
         };
         default: {
             const body = { name: e.name, active: e.active };
@@ -361,10 +360,7 @@ const reorder = {
                             <p v-if="errors.department_id" class="error-text">{{ errors.department_id }}</p>
                         </div>
                     </div>
-                    <label class="flex min-h-11 items-center gap-3">
-                        <input v-model="editor.track_stock" type="checkbox" class="check" :disabled="!canMenu">
-                        <span>{{ t('menu.trackStock') }}</span>
-                    </label>
+                    <p class="hint">{{ t('menu.trackStock') }}</p>
                 </template>
 
                 <div v-if="editor.kind === 'department'">

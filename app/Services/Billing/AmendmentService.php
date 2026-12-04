@@ -13,6 +13,7 @@ use App\Services\AccessGuard;
 use App\Services\AuditLogger;
 use App\Services\Orders\PriceResolver;
 use App\Services\Orders\VoidService;
+use App\Services\Stock\StockLedger;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -37,6 +38,7 @@ final class AmendmentService
         private readonly PriceResolver $prices,
         private readonly AccessGuard $guard,
         private readonly AuditLogger $audit,
+        private readonly StockLedger $stock,
     ) {}
 
     /** @return array{0: OrderAmendment, 1: Bill} */
@@ -125,6 +127,7 @@ final class AmendmentService
                 'price_overridden_by' => $manual !== null ? $actor->id : null,
                 'status' => 'sent', 'amendment_id' => $amendment->id, 'added_by' => $actor->id, 'client_uuid' => $data['client_uuid'],
             ]);
+            $this->stock->consumeSent($actor, collect([$line]), null); // it was served, so its stock left (phase 8)
             $lines = [...$this->billing->linesOf($current), [
                 'order_item_id' => $line->id, 'item_name' => $line->item_name, 'note' => $line->note, 'qty' => $line->qty, 'unit_price' => $unitPrice,
             ]];

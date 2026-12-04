@@ -74,6 +74,10 @@ final class OfflineStore
                 token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, device_id INTEGER NOT NULL, last_used_at REAL NOT NULL, expires_at REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS login_fails (username TEXT PRIMARY KEY, count INTEGER NOT NULL, locked_until REAL NOT NULL DEFAULT 0, updated_at REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS stock_used (
+                op_seq INTEGER NOT NULL, stock_item_id INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+                PRIMARY KEY (op_seq, stock_item_id)
+            );
         SQL);
     }
 
@@ -259,6 +263,37 @@ final class OfflineStore
         $date = $this->db->query("SELECT MIN(business_date) FROM outbox WHERE status = 'pending'")->fetchColumn();
 
         return $date ?: null;
+    }
+
+    // ── Provisional stock (phase 8) ──
+
+    /**
+     * What an offline Send used, per stock item, in thousandths of the base unit. Must be called inside write(),
+     * in the same transaction as the Send operation, so the two can never disagree after a crash.
+     *
+     * @param  array<int, int>  $used  stock item id => quantity
+     */
+    public function addStockUse(int $opSeq, array $used): void
+    {
+        $insert = $this->db->prepare('INSERT INTO stock_used (op_seq, stock_item_id, quantity) VALUES (?, ?, ?)');
+        foreach ($used as $stockItemId => $quantity) {
+            $insert->execute([$opSeq, $stockItemId, $quantity]);
+        }
+    }
+
+    /**
+     * Stock used at the venue that the last snapshot's levels do not include yet: Sends the cloud has not applied,
+     * and Sends applied after that snapshot was taken.
+     *
+     * @return array<int, int> stock item id => quantity
+     */
+    public function stockUsedSinceSnapshot(): array
+    {
+        $stmt = $this->db->prepare("SELECT u.stock_item_id, SUM(u.quantity) FROM stock_used u JOIN outbox o ON o.seq = u.op_seq
+            WHERE o.status != 'applied' OR o.done_at > ? GROUP BY u.stock_item_id");
+        $stmt->execute([(float) ($this->get('snapshot_at') ?? 0)]);
+
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     /** @return list<array<string, mixed>> */

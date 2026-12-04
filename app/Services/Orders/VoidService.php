@@ -18,6 +18,7 @@ use App\Models\VoidReason;
 use App\Services\AuditLogger;
 use App\Services\Billing\BillingService;
 use App\Services\Printing\PrinterRouter;
+use App\Services\Stock\StockLedger;
 use App\Support\BusinessDay;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,7 @@ final class VoidService
     public function __construct(
         private readonly BillingService $billing,
         private readonly AuditLogger $audit,
+        private readonly StockLedger $stock,
     ) {}
 
     /**
@@ -100,6 +102,7 @@ final class VoidService
                 ]);
                 $before = ['voided_qty' => $line->voided_qty, 'active_qty' => $line->activeQty()];
                 $line->forceFill(['voided_qty' => $line->voided_qty + $qty])->save();
+                $this->stock->voided($void, $line); // back to stock or recorded as waste (phase 8)
 
                 $job = $amendment ? null : $this->tellTheKitchen($actor, $order, $line, $void);
                 if ($job) {

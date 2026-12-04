@@ -21,10 +21,12 @@ use App\Http\Controllers\Api\PricingController;
 use App\Http\Controllers\Api\PrinterController;
 use App\Http\Controllers\Api\PrintJobController;
 use App\Http\Controllers\Api\PrintServiceController;
+use App\Http\Controllers\Api\RecipeController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SetupController;
 use App\Http\Controllers\Api\ShiftController;
+use App\Http\Controllers\Api\StockController;
 use App\Http\Controllers\Api\SyncIssueController;
 use App\Http\Controllers\Api\TableAssignmentController;
 use App\Http\Controllers\Api\UserController;
@@ -254,6 +256,17 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
         Route::post('/day-close/carry-over', [DayCloseController::class, 'carryOver']);
         Route::post('/day-closes/{close}/notes', [DayCloseController::class, 'addNote']);
     });
+
+    // ── Stock (phase 8): levels, items, movements (permission per type, checked in the controller), recipes, report ──
+    Route::get('/stock', [StockController::class, 'index'])->middleware('permission:stock.view|stock.manage|stock.receive|stock.adjust|stock.count|stock.recipes|reports.stock');
+    Route::get('/stock/movements', [StockController::class, 'movements'])->middleware('permission:stock.view|reports.stock');
+    Route::get('/stock/report', [StockController::class, 'report'])->middleware('permission:reports.stock');
+    Route::post('/stock/items', [StockController::class, 'store'])->middleware('permission:stock.manage');
+    Route::patch('/stock/items/{stockItem}', [StockController::class, 'update'])->middleware('permission:stock.manage');
+    Route::post('/stock/items/{stockItem}/movements', [StockController::class, 'move'])->middleware('permission:stock.receive|stock.adjust|stock.count');
+    Route::get('/recipes', [RecipeController::class, 'index'])->middleware('permission:stock.recipes|stock.view');
+    Route::get('/recipes/{item}/versions', [RecipeController::class, 'versions'])->middleware('permission:stock.recipes|stock.view');
+    Route::put('/recipes/{item}', [RecipeController::class, 'save'])->middleware('permission:stock.recipes');
 
     Route::get('/shifts/current', [ShiftController::class, 'current'])->middleware('permission:shifts.open_own|shifts.close_own|payments.take');
     Route::get('/shifts', [ShiftController::class, 'index'])->middleware('permission:shifts.open_own|shifts.close_own|shifts.view_all');

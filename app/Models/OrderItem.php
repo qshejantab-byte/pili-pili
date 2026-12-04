@@ -63,6 +63,11 @@ class OrderItem extends Model
         return $this->belongsTo(Order::class);
     }
 
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(Item::class);
+    }
+
     /** Quantity still standing after voids of sent units. */
     public function activeQty(): int
     {

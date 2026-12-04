@@ -1,7 +1,7 @@
 <script setup>
 import {
     BadgeCheck, BookOpen, CalendarCheck2, CircleUserRound, Grid2x2, Handshake, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
-    Printer, PrinterCheck, RefreshCw, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
+    Package, Printer, PrinterCheck, RefreshCw, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -36,6 +36,7 @@ const groups = computed(() => [
         key: 'control',
         links: [
             { name: 'day-close', label: t('nav.dayClose'), icon: CalendarCheck2, perm: ['reports.dayclose', 'dayclose.approve'] },
+            { name: 'stock', label: t('nav.stock'), icon: Package, perm: ['stock.view', 'stock.manage', 'stock.receive', 'stock.adjust', 'stock.count', 'stock.recipes', 'reports.stock'] },
             { name: 'pricing', label: t('nav.pricing'), icon: Tag, perm: ['prices.manage', 'events.manage', 'sponsors.manage'] },
             { name: 'sponsor-report', label: t('nav.sponsorReport'), icon: Handshake, perm: ['reports.sponsors'] },
             { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },

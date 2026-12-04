@@ -13,6 +13,7 @@ use App\Models\Printer;
 use App\Models\PrinterStatus;
 use App\Models\PrintJob;
 use App\Models\Shift;
+use App\Models\StockItem;
 use App\Models\User;
 use App\Services\Billing\DayCloseService;
 use App\Services\Billing\ShiftService;
@@ -85,6 +86,10 @@ class DashboardController extends Controller
                 'stuck' => PrintJob::query()->where('status', 'queued')->where('created_at', '<', now()->subSeconds(self::STUCK_SECONDS))->count(),
                 'agent_online' => ! $hasPrinters || Agent::query()->whereNull('revoked_at')->get()->contains(fn (Agent $a) => $a->isOnline()),
             ];
+        }
+
+        if ($user->hasPermission('stock.view')) { // phase 8: stock items low or out (never-counted ones are not alerts)
+            $out['stock_attention'] = StockItem::query()->where('active', true)->get()->filter(fn (StockItem $s) => in_array($s->status(), ['low', 'out'], true))->count();
         }
 
         if ($user->hasPermission('prices.manage')) {

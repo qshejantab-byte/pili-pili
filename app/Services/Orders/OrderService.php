@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\AccessGuard;
 use App\Services\AuditLogger;
 use App\Services\Printing\PrinterRouter;
+use App\Services\Stock\StockLedger;
 use App\Support\BusinessDay;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -37,6 +38,7 @@ final class OrderService
         private readonly TicketBuilder $tickets,
         private readonly AccessGuard $guard,
         private readonly AuditLogger $audit,
+        private readonly StockLedger $stock,
     ) {}
 
     /**
@@ -228,18 +230,24 @@ final class OrderService
 
     /**
      * Sends every draft line as one batch and creates one print job per printer.
+     * Stock leaves now (phase 8): each line's recipe is deducted in the same transaction, so a retried or
+     * replayed Send (same client_uuid) returns the first batch and deducts nothing more.
      *
+     * @param  array<string, ?int>  $recipeVersions  offline replay only: line uuid => recipe version the venue agent used
      * @return array{0: SendBatch, 1: bool} the batch and whether it was created now (false = replay)
      */
-    public function send(User $actor, Order $order, string $clientUuid): array
+    public function send(User $actor, Order $order, string $clientUuid, array $recipeVersions = []): array
     {
         if ($batch = $this->batchReplayed($order, $clientUuid)) {
             return [$batch, false];
         }
 
         try {
-            return DB::transaction(function () use ($actor, $order, $clientUuid) {
+            return DB::transaction(function () use ($actor, $order, $clientUuid, $recipeVersions) {
                 $order = $this->lockOpen($order);
+                if ($batch = $this->batchReplayed($order, $clientUuid)) {
+                    return [$batch, false]; // the same request ran at the same moment and finished first
+                }
                 $drafts = $order->lines()->where('status', 'draft')->orderBy('id')->lockForUpdate()->get();
                 if ($drafts->isEmpty()) {
                     throw PosConflict::because('nothing_to_send');
@@ -258,6 +266,7 @@ final class OrderService
                     'send_batch_id' => $batch->id,
                     'updated_at' => now(),
                 ]);
+                $this->stock->consumeSent($actor, $drafts, $batch, $recipeVersions);
 
                 $order->load('table', 'waiter');
                 $batch->load('user');
