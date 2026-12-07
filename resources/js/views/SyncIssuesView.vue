@@ -13,7 +13,7 @@ import { useAuthStore } from '../stores/auth';
  * Phase 7: offline operations the cloud could not apply on its own. A manager tries again, applies anyway
  * (only for checks that may be overridden, with a reason) or dismisses (with a reason). Nothing is lost.
  */
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const auth = useAuthStore();
 const { busy, errors, message, run } = useForm();
 const agents = ref([]);
@@ -26,10 +26,10 @@ const history = computed(() => operations.value.filter((o) => o.status !== 'conf
 const canDecide = computed(() => auth.can('dayclose.approve'));
 const time = (iso) => new Date(iso).toLocaleString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Kigali' });
 const typeLabel = (type) => t(`sync.types.${type.replace('.', '_')}`);
-const reason = (op) => (op.conflict?.startsWith('pos_') ? t('sync.conflicts.pos') : t(`sync.conflicts.${op.conflict}`, op.conflict ?? ''));
+const reason = (op) => (op.conflict?.startsWith('pos_') && !te(`sync.conflicts.${op.conflict}`) ? t('sync.conflicts.pos') : t(`sync.conflicts.${op.conflict}`, op.conflict ?? ''));
 const summary = (op) => {
     const p = op.payload ?? {};
-    return [p.item_name && `${p.qty ?? ''} × ${p.item_name}`, p.total !== undefined && `${p.total} RWF`, p.amount !== undefined && `${p.amount} RWF`]
+    return [p.table_name && `→ ${p.table_name}`, p.item_name && `${p.qty ?? ''} × ${p.item_name}`, p.total !== undefined && `${p.total} RWF`, p.amount !== undefined && `${p.amount} RWF`]
         .filter(Boolean).join(' · ');
 };
 

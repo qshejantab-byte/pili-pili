@@ -187,12 +187,18 @@ final class LanServer
             $method === 'GET' && $path === '/v1/tables' => [200, ['data' => $this->pos->tables($user), 'business_date' => $this->pos->businessDate()]],
             $method === 'GET' && $path === '/v1/menu' => [200, ['data' => $this->pos->menu()]],
             $method === 'GET' && $path === '/v1/stock' => [200, $this->pos->stock($user)],
+            $method === 'GET' && $path === '/v1/void-reasons' => [200, ['data' => $this->pos->voidReasons()]],
             $method === 'GET' && (bool) preg_match("#^/v1/orders/({$key})$#", $path, $m) => [200, $this->pos->order($user, $m[1])],
             $method === 'POST' && (bool) preg_match('#^/v1/tables/(\d+)/order$#', $path, $m) => [201, $this->pos->openOrder($user, $d, (int) $m[1], $this->uuid($in))],
             $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/lines$#", $path, $m) => [201, $this->pos->addLine($user, $d, $m[1], $this->int($in, 'item_id'), $this->int($in, 'qty'), $this->note($in), $this->uuid($in))],
             $method === 'PATCH' && (bool) preg_match("#^/v1/orders/({$key})/lines/({$key})$#", $path, $m) => [200, $this->pos->updateLine($user, $d, $m[1], $m[2], $this->lineChanges($in), $this->uuid($in))],
             $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/lines/({$key})/remove$#", $path, $m) => [200, $this->pos->removeLine($user, $d, $m[1], $m[2], $this->uuid($in))],
-            $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/send$#", $path, $m) => [201, $this->pos->send($user, $d, $m[1], $this->uuid($in))],
+            $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/send$#", $path, $m) => [201, $this->pos->send($user, $d, $m[1], $this->uuid($in), $this->text($in, 'note', 200))],
+            $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/lines/({$key})/void$#", $path, $m) => [201, $this->pos->voidSent($user, $d, $m[1], $m[2], [
+                'qty' => $this->int($in, 'qty'), 'void_reason_id' => is_int($in['void_reason_id'] ?? null) ? $in['void_reason_id'] : null,
+                'reason_text' => $this->text($in, 'reason_text', 80), 'note' => $this->text($in, 'note', 255), 'disposition' => $this->text($in, 'disposition', 20),
+            ], $this->uuid($in))],
+            $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/transfer$#", $path, $m) => [200, $this->pos->transfer($user, $d, $m[1], $this->int($in, 'table_id'), (string) $this->text($in, 'reason', 255), $this->uuid($in))],
             $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/bill$#", $path, $m) => [201, $this->pos->bill($user, $d, $m[1], $this->uuid($in))],
             $method === 'POST' && (bool) preg_match("#^/v1/orders/({$key})/bills/({$key})/cash$#", $path, $m) => [201, $this->pos->cash($user, $d, $m[1], $m[2], $this->int($in, 'amount'), $this->int($in, 'tendered'), $this->uuid($in))],
             default => throw new OfflineError('not_available_offline', 'This is not available while the internet is down.', 404),
@@ -290,6 +296,17 @@ final class LanServer
         }
 
         return $note === null || trim($note) === '' ? null : trim($note);
+    }
+
+    /** An optional text field: null when absent or empty, refused when too long or not text. */
+    private function text(array $in, string $field, int $max): ?string
+    {
+        $value = $in[$field] ?? null;
+        if ($value !== null && (! is_string($value) || mb_strlen($value) > $max)) {
+            throw new OfflineError('invalid', "The {$field} field may have at most {$max} characters.", 422, $field);
+        }
+
+        return $value === null || trim($value) === '' ? null : trim($value);
     }
 
     /** Only the fields sent are changed. */

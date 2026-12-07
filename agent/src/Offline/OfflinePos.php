@@ -7,14 +7,15 @@ use DateTimeZone;
 
 /**
  * What staff can do at the venue while the cloud cannot be reached (and only this):
- * PIN login, view tables/menu/orders, open an order, add/change/remove unsent items, send (tickets print here),
- * print a bill for an order that has none, and take cash.
+ * PIN login, view tables/menu/orders, open an order, add/change/remove unsent items, send with an optional note
+ * (tickets print here), void sent items of an order that has no bill yet (CANCEL ticket prints here), move an
+ * order to a free table, print a bill for an order that has none, and take cash.
  *
  * Every action is checked with the permissions and table assignments of the last cloud snapshot, and is saved
  * in ONE SQLite transaction with its outbox operation and its print jobs before the device gets an answer.
  * Prices come from the snapshot's price timeline (computed by the cloud); nothing is priced here by guesswork.
- * Not available offline: MoMo/card, voids of sent items, discounts, splits, reversals, amendments, shift and
- * day close, any settings. Those need the cloud.
+ * Not available offline: MoMo/card, voids of items already on a bill, discounts, splits, reversals, amendments,
+ * shift and day close, back office (products, stock entries, settings, reports). Those need the cloud.
  */
 final class OfflinePos
 {
@@ -317,24 +318,31 @@ final class OfflinePos
         });
     }
 
-    /** Sends the unsent items: tickets are queued for the venue printers in the same transaction. */
-    public function send(array $user, int $deviceId, string $orderKey, string $uuid): array
+    /**
+     * Sends the unsent items: tickets are queued for the venue printers in the same transaction.
+     * The optional note for the whole send prints at the top of every ticket (like online).
+     */
+    public function send(array $user, int $deviceId, string $orderKey, string $uuid, ?string $note = null): array
     {
         $this->require($user, 'orders.send');
+        $note = $note === null || trim($note) === '' ? null : trim($note);
 
-        return $this->change($user, $orderKey, "order.send:{$uuid}", function (array $doc) use ($user, $deviceId, $uuid) {
+        return $this->change($user, $orderKey, "order.send:{$uuid}", function (array $doc) use ($user, $deviceId, $uuid, $note) {
             $drafts = array_keys(array_filter($doc['lines'], fn ($l) => $l['status'] === 'draft'));
             if ($drafts === []) {
                 throw new OfflineError('nothing_to_send', 'There is nothing new to send.', 409);
             }
             $doc['sends']++;
-            $routes = (new LocalTickets($this->snapshot()))->orderTickets($doc, array_map(fn ($i) => $doc['lines'][$i], $drafts), $user['name'], $this->now());
+            $routes = (new LocalTickets($this->snapshot()))->orderTickets($doc, array_map(fn ($i) => $doc['lines'][$i], $drafts), $user['name'], $this->now(), $note);
             [$recipes, $used] = $this->stockOf(array_map(fn ($i) => $doc['lines'][$i], $drafts));
+            $stockRecipes = $this->snapshot()['stock']['recipes'] ?? [];
             foreach ($drafts as $i) {
                 $doc['lines'][$i]['status'] = 'sent';
+                // A void of this line asks "back to stock or wasted?" only if it takes counted stock.
+                $doc['lines'][$i]['has_stock'] = ! empty($stockRecipes[$doc['lines'][$i]['item_id']]['lines'] ?? []);
             }
             $seq = $this->record('order.send', $user['id'], $deviceId, ['order' => $doc['key']], [
-                'order' => OrderDoc::ref($doc), 'send_uuid' => $uuid, 'printer_ids' => array_keys($routes), 'recipes' => $recipes,
+                'order' => OrderDoc::ref($doc), 'send_uuid' => $uuid, 'printer_ids' => array_keys($routes), 'recipes' => $recipes, 'note' => $note,
             ], "order.send:{$uuid}");
             foreach ($routes as $printerId => $payload) {
                 $this->store->addJob($seq, 'order', $printerId, $payload);
@@ -343,6 +351,125 @@ final class OfflinePos
 
             return $doc;
         });
+    }
+
+    /**
+     * Voids sent units of an order that has no bill yet (with a bill, the bill changes: that needs the internet).
+     * Same rules as online: a reason from the list or typed (3 to 80 characters); "back to stock" or "wasted" only
+     * for a line that took counted stock. A CANCEL ticket prints on the department's printer.
+     *
+     * @param  array{qty?: mixed, void_reason_id?: mixed, reason_text?: mixed, note?: mixed, disposition?: mixed}  $in
+     */
+    public function voidSent(array $user, int $deviceId, string $orderKey, string $lineKey, array $in, string $uuid): array
+    {
+        $this->require($user, 'orders.void_sent');
+        $reason = $this->voidReason($in);
+        $note = is_string($in['note'] ?? null) && trim($in['note']) !== '' ? mb_substr(trim($in['note']), 0, 255) : null;
+
+        return $this->change($user, $orderKey, "order.void_sent:{$uuid}", function (array $doc) use ($user, $deviceId, $lineKey, $in, $reason, $note, $uuid) {
+            if ($doc['status'] !== 'open' || $doc['bills'] !== []) {
+                throw new OfflineError('void_needs_internet', 'This order has a bill. Voiding items on a bill needs the internet.', 409);
+            }
+            $i = OrderDoc::find($doc['lines'], $lineKey) ?? throw new OfflineError('not_found', 'Item line not found.', 404);
+            $line = $doc['lines'][$i];
+            if ($line['status'] !== 'sent') {
+                throw new OfflineError('line_not_sent', 'This item was not sent yet: remove it instead.', 409);
+            }
+            $qty = (int) ($in['qty'] ?? 0);
+            if ($qty < 1 || $qty > $line['qty']) {
+                throw new OfflineError('invalid', "At most {$line['qty']} can be voided.", 422, 'qty');
+            }
+            $hasStock = ! empty($line['has_stock']);
+            $disposition = in_array($in['disposition'] ?? null, ['return_to_stock', 'waste'], true) ? $in['disposition'] : null;
+            if ($hasStock && $disposition === null) {
+                throw new OfflineError('invalid', 'This item has counted stock: choose Back to stock or Wasted.', 422, 'disposition');
+            }
+            $disposition = $hasStock ? $disposition : null;
+
+            if ($line['qty'] === $qty) {
+                array_splice($doc['lines'], $i, 1);
+            } else {
+                $doc['lines'][$i]['qty'] -= $qty;
+            }
+            if ($doc['lines'] === []) {
+                $doc['status'] = 'void'; // like the cloud: nothing is left, the order closes and the table is free
+            }
+            $seq = $this->record('order.void_sent', $user['id'], $deviceId, ['order' => $doc['key']], [
+                'order' => OrderDoc::ref($doc), 'line' => OrderDoc::ref($line), 'item_name' => $line['item_name'], 'void_uuid' => $uuid, 'qty' => $qty,
+                'void_reason_id' => $reason['id'], 'reason_text' => $reason['id'] === null ? $reason['name'] : null, 'note' => $note, 'disposition' => $disposition,
+            ], "order.void_sent:{$uuid}");
+            [$printerId, $payload] = (new LocalTickets($this->snapshot()))->voidTicket($doc, $line, $qty, $reason['name'], $user['name'], $this->now());
+            if ($printerId !== null) {
+                $this->store->addJob($seq, 'order', $printerId, $payload);
+            }
+            if ($disposition === 'return_to_stock') {
+                [, $used] = $this->stockOf([['item_id' => $line['item_id'], 'qty' => $qty]]);
+                $this->store->addStockReturn($seq, $used); // the estimate gets it back
+            }
+
+            return $doc;
+        });
+    }
+
+    /**
+     * Moves an order to a free table, like online: never merged with another order, no ticket printed.
+     * Another device of the venue cannot have taken the table: every device works through this agent.
+     */
+    public function transfer(array $user, int $deviceId, string $orderKey, int $tableId, string $reason, string $uuid): array
+    {
+        $this->require($user, 'orders.transfer');
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 255) {
+            throw new OfflineError('invalid', 'Say why the order moves (3 to 255 characters).', 422, 'reason');
+        }
+        $to = $this->table($tableId);
+        if (! $this->canServe($user, $to)) {
+            throw new OfflineError('forbidden', 'This table is not assigned to you.', 403);
+        }
+
+        return $this->change($user, $orderKey, "order.transfer:{$uuid}", function (array $doc) use ($user, $deviceId, $to, $reason, $uuid) {
+            if (! in_array($doc['status'], ['open', 'billed'], true)) {
+                throw new OfflineError('order_closed', 'This order is closed.', 409);
+            }
+            if ($doc['table']['id'] === $to['id']) {
+                throw new OfflineError('transfer_same_table', 'The order is already on this table.', 409);
+            }
+            if ($this->store->activeOrderOfTable($to['id']) !== null) {
+                throw new OfflineError('transfer_table_busy', "{$to['name']} already has an order. Orders are never merged.", 409);
+            }
+            $from = $doc['table'];
+            $doc['table'] = ['id' => $to['id'], 'name' => $to['name'], 'area' => $to['area']];
+            $this->record('order.transfer', $user['id'], $deviceId, ['order' => $doc['key']], [
+                'order' => OrderDoc::ref($doc), 'table_id' => $to['id'], 'table_name' => $to['name'], 'from_table_id' => $from['id'], 'reason' => $reason, 'transfer_uuid' => $uuid,
+            ], "order.transfer:{$uuid}");
+
+            return $doc;
+        });
+    }
+
+    /** The void reasons from the cloud (for the offline screen). */
+    public function voidReasons(): array
+    {
+        return $this->snapshot()['void_reasons'] ?? [];
+    }
+
+    /** @return array{id: ?int, name: string} a listed reason, or the one typed (3 to 80 characters) */
+    private function voidReason(array $in): array
+    {
+        if (! empty($in['void_reason_id'])) {
+            foreach ($this->voidReasons() as $reason) {
+                if ($reason['id'] === (int) $in['void_reason_id']) {
+                    return ['id' => $reason['id'], 'name' => $reason['name']];
+                }
+            }
+            throw new OfflineError('invalid', 'Choose a reason, or type one.', 422, 'void_reason_id');
+        }
+        $typed = is_string($in['reason_text'] ?? null) ? trim($in['reason_text']) : '';
+        if (mb_strlen($typed) < 3 || mb_strlen($typed) > 80) {
+            throw new OfflineError('invalid', 'Choose a reason, or type one (3 to 80 characters).', 422, 'void_reason_id');
+        }
+
+        return ['id' => null, 'name' => $typed];
     }
 
     /** Prints a bill for everything sent, only for an order that has no bill yet (other cases need the cloud). */
@@ -517,7 +644,7 @@ final class OfflinePos
     {
         $i = OrderDoc::find($doc['lines'], $lineKey) ?? throw new OfflineError('not_found', 'Item line not found.', 404);
         if ($doc['lines'][$i]['status'] !== 'draft') {
-            throw new OfflineError('line_sent', 'This item was already sent. Voiding sent items needs the internet.', 409);
+            throw new OfflineError('line_sent', 'This item was already sent: use Void.', 409);
         }
 
         return $i;

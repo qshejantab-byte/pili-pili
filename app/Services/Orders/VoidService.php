@@ -13,6 +13,7 @@ use App\Models\OrderItemVoid;
 use App\Models\Printer;
 use App\Models\PrintJob;
 use App\Models\Setting;
+use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VoidReason;
 use App\Services\AuditLogger;
@@ -30,6 +31,9 @@ use Illuminate\Validation\ValidationException;
  * - The sent line is never changed except its voided_qty counter (a CHECK keeps it ≤ qty, so the same
  *   units can never be voided twice). Each void is a permanent record: item, units, price, reason,
  *   return-to-stock or waste, who and when.
+ * - The reason is one from Settings, or typed by the staff member when none fits (2026-12-07).
+ * - "Back to stock" or "Wasted" is required only when the line took counted stock when it was sent;
+ *   for anything else (most dishes) it is left empty, because nothing moves in the stock.
  * - Units still not billed are taken first. Units on an open bill come off it as a new bill version,
  *   credited with what was already paid. Units on a paid bill can only be voided during an amendment.
  * - The kitchen/bar is told: the original ticket is cancelled if it has not been picked up for printing
@@ -44,7 +48,7 @@ final class VoidService
     ) {}
 
     /**
-     * @param  array{qty: int, void_reason_id: int, note?: ?string, disposition: string, client_uuid: string}  $data
+     * @param  array{qty: int, void_reason_id?: ?int, reason_text?: ?string, note?: ?string, disposition?: ?string, client_uuid: string}  $data
      * @return array{0: OrderItemVoid, 1: bool}
      */
     public function voidSent(User $actor, Order $order, OrderItem $line, array $data, ?OrderAmendment $amendment = null): array
@@ -52,11 +56,15 @@ final class VoidService
         if ($existing = $this->replayed($line, $data['client_uuid'])) {
             return [$existing, false];
         }
-        $reason = VoidReason::query()->where('active', true)->find($data['void_reason_id'])
-            ?? throw ValidationException::withMessages(['void_reason_id' => __('pos.voids.reason_required')]);
+        $reason = $this->reason($data);
+        $hasStock = self::tookStock($line->id);
+        if ($hasStock && ! in_array($data['disposition'] ?? null, ['return_to_stock', 'waste'], true)) {
+            throw ValidationException::withMessages(['disposition' => __('pos.voids.disposition_required')]);
+        }
+        $disposition = $hasStock ? $data['disposition'] : null;
 
         try {
-            return DB::transaction(function () use ($actor, $order, $line, $data, $reason, $amendment) {
+            return DB::transaction(function () use ($actor, $order, $line, $data, $reason, $disposition, $amendment) {
                 $order = Order::query()->lockForUpdate()->findOrFail($order->id);
                 if ($order->status === 'paid') {
                     throw PosConflict::because('void_needs_amendment');
@@ -90,10 +98,10 @@ final class VoidService
                     'qty' => $qty,
                     'unit_price' => $line->unit_price,
                     'amount' => $qty * $line->unit_price,
-                    'void_reason_id' => $reason->id,
-                    'reason' => $reason->name,
+                    'void_reason_id' => $reason['id'],
+                    'reason' => $reason['name'],
                     'note' => isset($data['note']) && trim($data['note']) !== '' ? trim($data['note']) : null,
-                    'disposition' => $data['disposition'],
+                    'disposition' => $disposition,
                     'amendment_id' => $amendment?->id,
                     'voided_by' => $actor->id,
                     'business_date' => BusinessDay::today(),
@@ -111,7 +119,7 @@ final class VoidService
 
                 $this->audit->record('order_item.voided_sent', $line, $before, [
                     'voided_qty' => $line->voided_qty, 'active_qty' => $line->activeQty(),
-                    'void_id' => $void->id, 'qty' => $qty, 'amount' => $void->amount, 'reason' => $reason->name,
+                    'void_id' => $void->id, 'qty' => $qty, 'amount' => $void->amount, 'reason' => $reason['name'], 'typed_reason' => $reason['id'] === null,
                     'disposition' => $void->disposition,
                 ], ['order_id' => $order->id, 'amendment_id' => $amendment?->id]);
 
@@ -128,6 +136,33 @@ final class VoidService
             }
             throw PosConflict::because('try_again');
         }
+    }
+
+    /** True when the line took counted stock when it was sent (so its units go back to stock or are wasted). */
+    public static function tookStock(int $lineId): bool
+    {
+        return StockMovement::query()->where('order_item_id', $lineId)->where('type', 'sale')->exists();
+    }
+
+    /**
+     * A reason from Settings, or the one the staff member typed (3 to 80 characters).
+     *
+     * @return array{id: ?int, name: string}
+     */
+    private function reason(array $data): array
+    {
+        if (! empty($data['void_reason_id'])) {
+            $listed = VoidReason::query()->where('active', true)->find($data['void_reason_id'])
+                ?? throw ValidationException::withMessages(['void_reason_id' => __('pos.voids.reason_required')]);
+
+            return ['id' => $listed->id, 'name' => $listed->name];
+        }
+        $typed = trim((string) ($data['reason_text'] ?? ''));
+        if (mb_strlen($typed) < 3 || mb_strlen($typed) > 80) {
+            throw ValidationException::withMessages(['void_reason_id' => __('pos.voids.reason_required')]);
+        }
+
+        return ['id' => null, 'name' => $typed];
     }
 
     /** Takes units off the order's bills: first what is not billed, then open bills (newest first). */

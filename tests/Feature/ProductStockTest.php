@@ -110,8 +110,13 @@ class ProductStockTest extends TestCase
         $this->assertSame('21', $this->balance($fanta));
 
         $line = OrderItem::where('order_id', $orderId)->where('item_id', $id)->sole();
-        $this->actingAs($this->supervisor)->voidLine($orderId, $line->id, 1)->assertCreated();
+        $this->actingAs($this->supervisor);
+        $this->assertTrue(collect($this->getJson("/api/orders/{$orderId}")->json('lines'))->firstWhere('id', $line->id)['has_stock'], 'the void screen asks where the goods go');
+        $this->voidLine($orderId, $line->id, 1, ['disposition' => null])->assertJsonValidationErrors('disposition');
+        $this->voidLine($orderId, $line->id, 1)->assertCreated(); // back to stock
         $this->assertSame('22', $this->balance($fanta));
+        $this->voidLine($orderId, $line->id, 1, ['disposition' => 'waste'])->assertCreated();
+        $this->assertSame('22', $this->balance($fanta), 'a wasted bottle had already left the stock');
     }
 
     public function test_turning_stock_off_keeps_the_history_and_sends_take_nothing(): void

@@ -230,7 +230,7 @@ final class Reports
             ->whereBetween('business_date', [$from, $to])->orderBy('id')->get();
         $rows = $voids->map(fn (OrderItemVoid $v) => [
             'time' => $v->created_at->toIso8601String(), 'order' => $v->order->number, 'table' => $v->order->table?->name, 'item' => $v->item_name,
-            'qty' => $v->qty, 'amount' => $v->amount, 'reason' => trim($v->reason.' '.$v->note), 'disposition' => $v->disposition, 'by' => $v->voider->name,
+            'qty' => $v->qty, 'amount' => $v->amount, 'reason' => trim($v->reason.' '.$v->note), 'disposition' => $v->disposition ?? 'no_stock', 'by' => $v->voider->name,
         ]);
         $group = fn (string $key) => $rows->groupBy($key)->map(fn ($g, $k) => [$key => $k, 'count' => $g->count(), 'amount' => $g->sum('amount')])->sortByDesc('amount')->values();
 

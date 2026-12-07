@@ -78,7 +78,7 @@ final class Sync
             if (array_filter($jobs, fn ($j) => in_array($j['state'], ['queued', 'printing'], true)) !== []) {
                 break; // its tickets are being printed: wait, and keep the order of operations
             }
-            if (in_array($row['type'], ['order.send', 'bill.create', 'payment.cash'], true)) {
+            if ($jobs !== []) { // whatever printed here must not be printed again by the cloud
                 $payload['printed_printer_ids'] = array_values(array_unique(array_map(fn ($j) => (int) $j['original_printer_id'],
                     array_filter($jobs, fn ($j) => $j['state'] === 'printed'))));
                 unset($payload['printer_ids']);

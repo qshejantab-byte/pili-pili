@@ -92,7 +92,8 @@ return [
         'variance_note' => 'La caisse a un écart de :variance. Expliquez pourquoi dans la note.',
     ],
     'voids' => [
-        'reason_required' => 'Choisissez un motif.',
+        'reason_required' => 'Choisissez un motif, ou saisissez-en un (3 à 80 caractères).',
+        'disposition_required' => 'Cet article a un stock compté : choisissez Retour en stock ou Perte.',
         'qty_too_big' => 'Au plus :max peuvent être annulés.',
     ],
     'amendments' => [

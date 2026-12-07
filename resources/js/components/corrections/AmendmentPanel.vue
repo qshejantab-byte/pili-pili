@@ -15,6 +15,7 @@ const props = defineProps({
     amendment: { type: Object, required: true },
     bill: { type: Object, required: true }, // the current (open) version
     reasons: { type: Array, required: true },
+    stockLineIds: { type: Array, default: () => [] }, // sent lines that took counted stock
     currency: { type: String, default: 'RWF' },
     busy: { type: Boolean, default: false },
     errors: { type: Object, default: () => ({}) },
@@ -78,7 +79,7 @@ function confirmAdd() {
                         <span><span class="num font-semibold">{{ l.qty }}</span> × {{ l.item_name }}</span>
                         <span class="flex items-center gap-2">
                             <span class="num">{{ money(l.line_total) }}</span>
-                            <button type="button" class="btn-danger-soft btn-sm min-h-9" :disabled="busy" @click="removing = { id: l.order_item_id, item_name: l.item_name, active_qty: l.qty, unit_price: l.unit_price }"><Trash2 class="size-3.5" aria-hidden="true" />{{ t('amendments.remove') }}</button>
+                            <button type="button" class="btn-danger-soft btn-sm min-h-9" :disabled="busy" @click="removing = { id: l.order_item_id, item_name: l.item_name, active_qty: l.qty, unit_price: l.unit_price, has_stock: stockLineIds.includes(l.order_item_id) }"><Trash2 class="size-3.5" aria-hidden="true" />{{ t('amendments.remove') }}</button>
                         </span>
                     </li>
                 </ul>

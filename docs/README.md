@@ -15,7 +15,8 @@
 |---|---|
 | [SETUP.md](SETUP.md) | Clean set-up sequence and the CSV templates |
 | [launch/TRAINING_CHECKLIST.md](launch/TRAINING_CHECKLIST.md) | One sheet per person |
-| [launch/PILOT_ACCEPTANCE.md](launch/PILOT_ACCEPTANCE.md) | Accepting the pilot service |
+| [launch/USABILITY_REVIEW.md](launch/USABILITY_REVIEW.md) | The screens to evaluate with real staff, and how |
+| [launch/PILOT_ACCEPTANCE.md](launch/PILOT_ACCEPTANCE.md) | Venue acceptance: printers, devices, Wi-Fi, outage, payments, backup, training, rehearsal, pilot, sign-off |
 | [launch/GO_LIVE_READINESS.md](launch/GO_LIVE_READINESS.md) | What must be true before asking for go-live |
 | [launch/DEPLOYMENT.md](launch/DEPLOYMENT.md) | Deployment, backups, updates and rollback |
 

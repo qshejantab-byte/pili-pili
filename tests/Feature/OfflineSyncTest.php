@@ -236,6 +236,94 @@ class OfflineSyncTest extends TestCase
         $this->assertNotNull(OrderItem::where('client_uuid', $lineUuid)->first());
     }
 
+    public function test_the_send_note_a_void_and_a_table_move_made_offline_are_replayed_with_the_same_rules(): void
+    {
+        $uuid = (string) Str::uuid();
+        $ops = $this->offlineOrder($uuid);
+        $ops[4]['payload']['note'] = 'Serve together';
+        $brochette = $ops[1]['payload']['line_uuid'];
+        $mover = $this->userWith([...self::CASHIER, 'orders.transfer'], 'Mover');
+        $ops[] = $this->op('order.void_sent', $this->supervisor, ['order' => ['uuid' => $uuid], 'line' => ['uuid' => $brochette], 'void_uuid' => (string) Str::uuid(),
+            'qty' => 1, 'void_reason_id' => null, 'reason_text' => 'Dropped by the guest', 'note' => null, 'disposition' => null,
+            'printed_printer_ids' => [$this->kitchenPrinter->id]], 6);
+        $ops[] = $this->op('order.transfer', $mover, ['order' => ['uuid' => $uuid], 'table_id' => $this->t2->id, 'from_table_id' => $this->t1->id,
+            'reason' => 'Guests moved inside', 'transfer_uuid' => (string) Str::uuid()], 7);
+
+        $res = $this->push($ops)->assertOk()->json('results');
+        $this->assertSame(['applied'], array_values(array_unique(array_column($res, 'status'))), json_encode(array_filter($res, fn ($r) => $r['status'] !== 'applied')));
+
+        $order = Order::where('client_uuid', $uuid)->sole();
+        $this->assertSame('Serve together', $order->batches()->sole()->note);
+        $line = OrderItem::where('client_uuid', $brochette)->sole();
+        $this->assertSame([2, 1], [$line->qty, $line->voided_qty]);
+        $void = $line->voids()->sole();
+        $this->assertSame([null, 'Dropped by the guest', null, $this->supervisor->id], [$void->void_reason_id, $void->reason, $void->disposition, $void->voided_by]);
+        $this->assertSame('printed', PrintJob::findOrFail($void->print_job_id)->status, 'the CANCEL ticket printed at the venue is not printed again');
+        $this->assertSame($this->t2->id, $order->fresh()->dining_table_id);
+        $this->assertSame(['Guests moved inside', $mover->id], [$order->transfers()->sole()->reason, $order->transfers()->sole()->user_id]);
+    }
+
+    public function test_an_offline_move_to_a_table_taken_in_the_cloud_is_a_conflict_never_a_merge(): void
+    {
+        $uuid = (string) Str::uuid();
+        $this->push($this->offlineOrder($uuid))->assertOk();
+        $cloudOrder = $this->openOrder($this->waiter([], $this->t2), $this->t2); // T2 taken in the cloud during the outage
+        $mover = $this->userWith([...self::CASHIER, 'orders.transfer'], 'Mover');
+        $res = $this->push([$this->op('order.transfer', $mover, ['order' => ['uuid' => $uuid], 'table_id' => $this->t2->id, 'reason' => 'Moved inside',
+            'transfer_uuid' => (string) Str::uuid()], 8)])->assertOk()->json('results.0');
+
+        $this->assertSame(['conflict', 'pos_transfer_table_busy'], [$res['status'], $res['conflict']]);
+        $this->assertSame($this->t1->id, Order::where('client_uuid', $uuid)->value('dining_table_id'));
+        $this->assertSame(0, OrderItem::where('order_id', $cloudOrder)->count());
+    }
+
+    public function test_an_offline_void_without_the_permission_is_a_conflict(): void
+    {
+        $uuid = (string) Str::uuid();
+        $ops = $this->offlineOrder($uuid);
+        $void = fn (User $by, array $extra = []) => $this->op('order.void_sent', $by, ['line' => ['uuid' => $ops[2]['payload']['line_uuid']], 'void_uuid' => (string) Str::uuid(),
+            'qty' => 1, 'void_reason_id' => $this->spilled->id, 'disposition' => null, ...$extra], 6);
+        $res = $this->push([...$ops, $void($this->waiterUser)])->assertOk()->json('results');
+        $this->assertSame(['conflict', 'permission'], [$res[5]['status'], $res[5]['conflict']]);
+        $this->assertSame(0, OrderItem::where('client_uuid', $ops[2]['payload']['line_uuid'])->value('voided_qty'));
+    }
+
+    public function test_an_offline_void_of_counted_stock_goes_back_once_and_without_the_choice_it_is_a_conflict(): void
+    {
+        [$beef, $v1] = $this->stockSetup();
+        $ops = $this->brochettesOffline(2, 1, $v1->id);
+        $this->push($ops)->assertOk();
+        $line = OrderItem::where('item_id', $this->brochette->id)->sole();
+        $before = $beef->fresh()->balanceMilli();
+        $void = fn (?string $disposition) => $this->op('order.void_sent', $this->supervisor, ['line' => ['uuid' => $line->client_uuid], 'void_uuid' => (string) Str::uuid(),
+            'qty' => 1, 'void_reason_id' => $this->spilled->id, 'disposition' => $disposition], 6);
+
+        $this->assertSame('conflict', $this->push([$void(null)])->json('results.0.status'));
+        $this->assertSame($before, $beef->fresh()->balanceMilli());
+
+        $good = $void('return_to_stock');
+        $this->assertSame('applied', $this->push([$good])->json('results.0.status'));
+        $after = $beef->fresh()->balanceMilli();
+        $this->assertGreaterThan($before, $after);
+        $this->push([$good])->assertOk(); // delivered again after a lost answer
+        $this->assertSame([$after, 1], [$beef->fresh()->balanceMilli(), $line->fresh()->voided_qty]);
+    }
+
+    public function test_after_everything_was_voided_offline_a_new_order_on_the_same_table_still_syncs(): void
+    {
+        $first = (string) Str::uuid();
+        $ops = [$this->op('order.open', $this->waiterUser, ['table_id' => $this->t1->id, 'order_uuid' => $first], 1)];
+        $line = $this->line($first, $this->cake, 1);
+        $ops[] = $this->op('order.add_line', $this->waiterUser, $line, 2);
+        $ops[] = $this->op('order.send', $this->waiterUser, ['order' => ['uuid' => $first], 'send_uuid' => (string) Str::uuid(), 'printed_printer_ids' => [$this->kitchenPrinter->id]], 3);
+        $ops[] = $this->op('order.void_sent', $this->supervisor, ['line' => ['uuid' => $line['line_uuid']], 'void_uuid' => (string) Str::uuid(), 'qty' => 1, 'reason_text' => 'Guest left'], 4);
+        $second = (string) Str::uuid();
+
+        $res = $this->push([...$ops, ...$this->offlineOrder($second)])->assertOk()->json('results');
+        $this->assertSame(['applied'], array_values(array_unique(array_column($res, 'status'))));
+        $this->assertSame(['void', 'open'], [Order::where('client_uuid', $first)->value('status'), Order::where('client_uuid', $second)->value('status')]);
+    }
+
     public function test_conflicts_are_kept_with_their_payload_and_nothing_is_overwritten(): void
     {
         // Someone opened T1 in the cloud during the outage.

@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PrintJob;
 use App\Models\SendBatch;
+use App\Models\StockMovement;
 
 /** The JSON shape of an order for the waiter screen. Voided lines are left out (they stay in the audit log). */
 final class OrderPresenter
@@ -25,6 +26,9 @@ final class OrderPresenter
         ]);
 
         $lines = $order->lines;
+        // Sent lines that took counted stock: a void of them asks "back to stock or wasted?".
+        $withStock = StockMovement::query()->whereIn('order_item_id', $lines->where('status', 'sent')->modelKeys())->where('type', 'sale')
+            ->distinct()->pluck('order_item_id')->flip();
 
         return [
             'id' => $order->id,
@@ -53,6 +57,7 @@ final class OrderPresenter
                 'status' => $l->status,
                 'send_batch_id' => $l->send_batch_id,
                 'client_uuid' => $l->client_uuid,
+                'has_stock' => $withStock->has($l->id),
             ])->values(),
             // Moves to another table (who, when, why); the order keeps everything else.
             'transfers' => $order->transfers->map(fn ($m) => [

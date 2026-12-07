@@ -21,7 +21,7 @@ final class LocalTickets
      *
      * @return array<int, array<string, mixed>> payload by printer id
      */
-    public function orderTickets(array $doc, array $lines, string $sentBy, DateTimeImmutable $at): array
+    public function orderTickets(array $doc, array $lines, string $sentBy, DateTimeImmutable $at, ?string $note = null): array
     {
         $byPrinter = [];
         foreach ($lines as $line) {
@@ -45,12 +45,34 @@ final class LocalTickets
                 'order' => ['id' => $doc['id'], 'number' => $doc['number'], 'business_date' => $doc['business_date']],
                 'table' => ['name' => $doc['table']['name'], 'area' => $doc['table']['area']],
                 'waiter' => $doc['waiter']['name'], 'sent_by' => $sentBy, 'sent_at' => $at->format(DATE_ATOM),
-                'batch' => ['id' => null, 'sequence' => $doc['sends']],
+                'batch' => ['id' => null, 'sequence' => $doc['sends']], 'note' => $note,
                 'sections' => array_values($group['sections']),
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * The CANCEL ticket for voided sent units, on the department's printer (or its backup), like the cloud's.
+     *
+     * @return array{0: ?int, 1: array<string, mixed>}
+     */
+    public function voidTicket(array $doc, array $line, int $qty, string $reason, string $by, DateTimeImmutable $at): array
+    {
+        $department = $this->department($line['department_id']);
+        $printer = $this->routePrinter($department['printer_id'] ?? null);
+        if ($printer === null) {
+            return [null, []];
+        }
+
+        return [$printer['id'], [
+            'type' => 'void', 'copy' => 0, 'locale' => $this->snapshot['settings']['ticket_locale'], 'offline' => true,
+            'paper_mm' => $printer['paper_mm'], 'chars_per_line' => self::PAPER[$printer['paper_mm']] ?? 48, 'printer' => $printer['name'],
+            'department' => $department['name'], 'order' => ['id' => $doc['id'], 'number' => $doc['number']],
+            'table' => ['name' => $doc['table']['name'], 'area' => $doc['table']['area']], 'waiter' => $doc['waiter']['name'],
+            'voided_by' => $by, 'voided_at' => $at->format(DATE_ATOM), 'lines' => [['qty' => $qty, 'name' => $line['item_name']]], 'reason' => $reason,
+        ]];
     }
 
     /** @return array{0: ?int, 1: array<string, mixed>} the cashier printer and the bill or receipt payload */

@@ -145,7 +145,7 @@ async function logout() {
     <div class="min-h-dvh md:flex">
         <!-- ── Phone top bar ── -->
         <header class="print:hidden! surface-night sticky top-0 z-30 flex h-15 items-center gap-3 px-4 pt-[env(safe-area-inset-top)] md:hidden">
-            <span class="grid size-9 place-items-center rounded-[0.625rem] bg-brand-600 text-sm font-bold shadow-(--shadow-ember)" aria-hidden="true">P</span>
+            <span class="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-brand-600 text-sm font-bold shadow-(--shadow-ember)" aria-hidden="true">P</span>
             <span class="min-w-0 flex-1 truncate font-semibold tracking-tight">{{ auth.settings.venue_name }}</span>
             <ConnectionStatus dark />
             <OfficeSwitch :office="office" dark compact />

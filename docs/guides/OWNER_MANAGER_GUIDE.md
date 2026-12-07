@@ -33,7 +33,7 @@ The app has two offices, on the same live data:
 - **Print status:** tickets that need attention (try again, print elsewhere, or cancel after telling the kitchen).
 - **Electronic payments** (Confirm payments): confirm MoMo and card payments that are not automatic, only after checking the money arrived in the merchant account or terminal. Look into mismatches.
 - **Corrections:**
-  - voids of sent items need a reason and **back to stock / wasted**;
+  - voids of sent items need a reason (from the list, or typed by the staff member) and, for items with counted stock only, **back to stock / wasted**;
   - discounts need a reason;
   - paid bills are corrected only with **Correct this bill**.
 

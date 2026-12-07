@@ -16,11 +16,13 @@ The browser keeps no queue of its own. The agent's SQLite outbox is the only off
 | Works offline | Needs the internet |
 |---|---|
 | Sign in with username + PIN (5 wrong PINs lock the username for 15 minutes) | MoMo and card payments (no provider can be reached) |
-| See tables, the menu with today's prices, open orders | Voiding items already sent |
+| See tables, the menu with today's prices, open orders | Voiding items that are already on a bill |
 | Open an order, add items, change or remove items not yet sent | Discounts, splitting bills, service-charge waivers |
-| **Send**: tickets print at the venue (kitchen, bar, backup printers) | Reversals, refunds, amendments of paid bills |
-| **Print bill** for an order that has no bill yet | Opening or closing a till shift; day close |
-| **Cash** payment, with change, by a cashier whose till shift was opened online | Menu, prices, users, printers, settings; reports |
+| **Send**, with the optional note for the whole send: tickets print at the venue (kitchen, bar, backup printers) | Reversals, refunds, amendments of paid bills |
+| **Void sent items** of an order that has no bill yet (agent 1.6.0): same reason and stock rules as online, the CANCEL ticket prints at the venue | Opening or closing a till shift; day close |
+| **Move an order to a free table** (agent 1.6.0), with a reason; never merged | Products, prices, stock entries, users, printers, settings; reports (the whole back office) |
+| **Print bill** for an order that has no bill yet | |
+| **Cash** payment, with change, by a cashier whose till shift was opened online | |
 
 The agent refuses anything not in the left column. The offline screen lists what is unavailable.
 
@@ -64,7 +66,7 @@ Every change is one row in `outbox`, written in **one SQLite transaction** toget
 | `seq` | Order of operations at the venue (the cloud replays in this order) |
 | `op_id` | Random UUID: the cloud's idempotency key |
 | `idempotency_key` | `type:uuid` from the device, so a device retry does not create a second operation |
-| `type` | `order.open`, `order.add_line`, `order.update_line`, `order.remove_line`, `order.send`, `bill.create`, `payment.cash`, `auth.login`, `auth.login_failed` |
+| `type` | `order.open`, `order.add_line`, `order.update_line`, `order.remove_line`, `order.send` (with `note`), `order.void_sent`, `order.transfer`, `bill.create`, `payment.cash`, `auth.login`, `auth.login_failed` |
 | `user_id`, `device_id` | Who did it, on which device |
 | `occurred_at`, `business_date` | Original time (Kigali) and business day, by the cloud's own rule (start hour, never a closed day) |
 | `refs`, `payload` | What it applies to: cloud records by id, venue records by their uuid. Prices as charged. |
@@ -131,7 +133,7 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
 
 ## 4. Set-up at the venue (once)
 
-1. **Agent 1.4.0 or later** (1.5.0 for offline stock) with the print agent working (see `PRINT_AGENT.md`).
+1. **Agent 1.4.0 or later** (1.5.0 for offline stock, 1.6.0 for the Send note, voids and moves) with the print agent working (see `PRINT_AGENT.md`).
 2. **A name and a certificate for the agent PC.** The POS web app is served over HTTPS, so browsers only talk to an HTTPS agent with a certificate they trust. Choose one:
    - **Recommended: a public DNS name pointing to the PC's LAN address**, for example `pos-agent.yourvenue.rw → 192.168.1.10`, with a certificate from a public CA obtained by DNS challenge (for example Let's Encrypt with your DNS provider). Devices trust it with no set-up.
    - **Or: your own certificate authority.** Install its root certificate on every tablet and phone. This works, but each device must be done by hand.
@@ -188,7 +190,9 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
 
 **Cash:** cashiers tap **Take cash**, type the cash received, and give the change shown. The receipt prints.
 
-**Not possible offline:** MoMo or card, voiding a sent item, discounts, splitting a bill, refunds, closing your shift or the day. Write it down and do it when the internet is back.
+**Void and Move:** a sent item can be voided (reason; "back to stock / wasted" only for an item with counted stock) as long as the order has no bill; the CANCEL ticket prints. **Move to another table** takes a free table and a reason.
+
+**Not possible offline:** MoMo or card, voiding an item already on a bill, discounts, splitting a bill, refunds, closing your shift or the day. Write it down and do it when the internet is back.
 
 **When the internet is back:** the screen says so. Finish what you are doing, tap **Return to the normal POS**, and sign in again.
 
@@ -197,7 +201,8 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
 ## 7. Limits, stated plainly
 
 - **Same table on two devices offline:** both devices go through the same agent, so they share one order. If the cloud and the venue both opened the same table during an outage (for example a phone on mobile data), that becomes a `table_busy` conflict for a manager.
-- **Offline bills only for orders without a bill.** Changing an existing bill (new items after billing, discounts, splits) needs the cloud.
+- **Offline bills only for orders without a bill.** Changing an existing bill (new items after billing, discounts, splits, voids of billed items) needs the cloud.
+- **Offline voids and moves** are replayed through the same services as online (`VoidService`, `OrderService::transfer`). A void by someone who lost `orders.void_sent` during the outage becomes a `permission` conflict. A move to a table that someone opened in the cloud during the outage becomes a `pos_transfer_table_busy` conflict: the two orders are never merged; a manager decides. A CANCEL ticket printed at the venue is recorded as printed and never printed again.
 - **Cash only from a till shift opened online.** Shifts cannot be opened or closed offline.
 - **Order and bill numbers are provisional offline** (`L1`, `OFFLINE-xxxx`). The cloud gives the final numbers at sync.
 - **Printed means accepted by the printer.** Raw TCP printing cannot confirm that paper came out (same as online).

@@ -23,7 +23,7 @@ The example rows in the templates are only examples. Replace them all.
 | 6 | **Venue agent (print service):** create the print service, install the agent on the venue PC (see `PRINT_AGENT.md`) | Printers → Print service | Installer | The agent shows **online** |
 | 7 | **Families, items and departments:** fill `pili-menu.csv` (count the drinks first; leave the quantity empty for anything not counted yet) → Set-up import → **Check** → fix → **Import**. Or type them in **Products**. New departments are created without a printer: choose each department's printer in **Products → Departments** | Set-up import, then Products | Manager | Every item shows the right price; every department has a printer |
 | 8 | **Tables and floor:** add tables (a range such as T1–T20 at once) with their area and seats | Tables | Manager | — |
-| 9 | **Stock:** check the levels of the counted items. Dishes are not counted | Stock | Manager | Stock → Levels shows each drink and packaged product |
+| 9 | **Stock:** check the levels of the counted items. Usually drinks and packaged products; any item can be counted | Stock | Manager | Stock → Levels shows each counted item |
 | 10 | **Roles and permissions:** check the starter roles (Waiter, Cashier, Bartender, Manager) and adjust them. Give the reports and stock permissions only to those who need them. Only roles with **Access the back office** can switch to the back office (Manager by default) | Roles | Owner | — |
 | 11 | **Users:** create each person from the staff planning sheet: name, username, role, language. Each person types their own PIN on the device | Users | Owner / manager | Each person signs in once |
 | 12 | **Table assignments:** give tables to waiters | Assign tables | Manager | A waiter sees only their tables |
@@ -31,7 +31,7 @@ The example rows in the templates are only examples. Replace them all.
 | 14 | **Prices that change:** happy hours, events, promotions | Pricing | Manager | The preview shows the right prices |
 | 15 | **Payment providers:** MTN MoMo and Pesapal credentials go into the **server environment**, never into the app (see `PAYMENT_PROVIDERS.md`). Until they are set and tested in the sandbox, MoMo and card payments are confirmed by hand | Server (installer) | Installer + Owner | A sandbox payment; nothing live before go-live approval |
 | 16 | **Offline service (optional):** the venue agent LAN service and its certificate (see `OFFLINE_OPERATION.md` §4) | Venue PC + Settings | Installer | The unplug-the-router drill |
-| 17 | **Rehearsal:** a full practice service with training orders, then a day close. Delete nothing: practice orders are voided or paid, and the practice day is closed | Everywhere | Everyone | Follow `launch/PILOT_ACCEPTANCE.md` |
+| 17 | **Rehearsal:** a full practice service with training orders, then a day close. Delete nothing: practice orders are voided or paid, and the practice day is closed | Everywhere | Everyone | Follow `launch/PILOT_ACCEPTANCE.md` parts A to I |
 
 **Not before rehearsing:** do not take real customers' orders before step 17 is done and signed off.
 
@@ -55,4 +55,4 @@ The example rows in the templates are only examples. Replace them all.
 
 ## Starting again
 
-Starting the database again (a fresh, empty venue) is an installer task. It is only for a venue that has **never** served real customers on the system, and it needs the Owner's written approval and a backup first (`launch/DEPLOYMENT.md` §4). Once real service has started, nothing is deleted. Corrections are always new records.
+Starting the database again (a fresh, empty venue) is an installer task. It is only for a venue that has **never** served real customers on the system, and it needs the Owner's written approval and a backup first (`launch/DEPLOYMENT.md` §5). Once real service has started, nothing is deleted. Corrections are always new records.

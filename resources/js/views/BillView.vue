@@ -306,6 +306,7 @@ async function failPayment() {
                 :amendment="data.amendment"
                 :bill="amendedBill"
                 :reasons="data.void_reasons"
+                :stock-line-ids="data.stock_line_ids ?? []"
                 :currency="data.settings.currency"
                 :busy="busy"
                 :errors="errors"

@@ -137,13 +137,15 @@ Nothing is ever edited or deleted to correct a mistake. Every correction is a **
 
 A void removes units of a line that has already gone to the kitchen or bar.
 
-- **Required:** `orders.void_sent`, a void reason (from Settings), a quantity, and what happens to the goods: **back to stock** or **wasted**. An optional note.
+- **Required:** `orders.void_sent`, a quantity and a reason: one from Settings, or typed by the staff member when none fits ("Other reason", 3–80 characters; `void_reason_id` is then empty and the typed text is the reason). An optional note.
+- **Back to stock / wasted** is asked, and required by the server, **only when the line took counted stock** when it was sent (it has `sale` stock movements; the order shows `has_stock` per line). For anything else the disposition is left empty: nothing moves in the stock, and reports show it as **No counted stock**.
+- **Before confirming**, the screen lists what will happen: the amount removed, the CANCEL ticket (or the cancelled ticket), a new bill version if it is on an unpaid bill, the stock effect, and that the void is recorded with name, time and reason and cannot be undone.
 - **Partial quantities** are allowed. A void can never exceed the units still standing (`order_items.voided_qty ≤ qty`, checked under a row lock and by a CHECK constraint). A second attempt at the same units is refused.
 - **The original line is never changed** except its `voided_qty` counter, which only grows. Each void is its own row in `order_item_voids`, with the price, reason name, disposition and amount frozen at that moment.
 - **Bills:** units come off the part not yet billed first. Then they come off an **open** bill, which is reissued as a new version (the old one stays `superseded`). Money already paid on it carries over (see *Lineage credit*). A unit on a **paid** bill cannot be voided directly: the answer is *void_needs_amendment* — correct the paid bill instead.
 - **Kitchen and bar:** if the original ticket has not printed yet and every unit on it is voided, the ticket is cancelled. Otherwise a **CANCEL - DO NOT MAKE** ticket prints on the department's printer (agent 1.2.0, payload type `void`).
 - **Whole order voided:** when every sent unit is voided and no bill holds money, the order becomes `void` and the table is freed.
-- **Stock:** the disposition is recorded now. Stock movements are applied from phase 8.
+- **Stock:** see `STOCK.md` §6.
 - **Idempotent:** the same `client_uuid` returns the same void.
 
 ## Reversing a payment
@@ -173,7 +175,7 @@ So when a voided item reissues a part-paid bill, the earlier payment still count
 
 1. **Start.** Someone with `orders.amend_paid` presses *Correct this bill* and gives a reason. An `order_amendments` row opens (only one per order at a time), the order becomes `amending` (it does not hold the table), and a **new version** of the bill is made with origin `amendment`. The paid version becomes `superseded`. Its payments and receipt stay exactly as they were.
 2. **Change.**
-   - **Remove units:** this is a void (reason + back to stock / wasted), linked to the amendment.
+   - **Remove units:** this is a void (reason, and back to stock / wasted for counted stock), linked to the amendment.
    - **Add a forgotten item:** a new line linked to the amendment, sent to the kitchen or bar as usual. A price different from the menu needs `pricing.override`.
 3. **Settle the difference** through the normal screens:
    - new total higher: take a payment as usual;
@@ -202,7 +204,7 @@ An open amendment blocks the day close.
   - `refunds_due` = MoMo/card reversals not yet marked refunded.
 - **Cash drawers:** every shift that took or gave back cash that day, with expected, counted and difference.
 - **Promotions** (phase 6, corrected in 4b): what price rules cost the venue (menu price − price charged). Not income, not owed by sponsors.
-- **Voids:** count, value back to stock, value wasted. Plus *corrections today*: voids, payments and reversals made today on earlier days' orders, so they are visible without being counted twice in sales.
+- **Voids:** count, value back to stock, value wasted, value without counted stock. Plus *corrections today*: voids, payments and reversals made today on earlier days' orders, so they are visible without being counted twice in sales.
 
 **Reconciliation** — independent checks; any failure blocks the close:
 

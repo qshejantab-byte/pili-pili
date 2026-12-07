@@ -18,6 +18,7 @@ use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\StockItem;
 use App\Models\User;
+use App\Models\VoidReason;
 use App\Services\Orders\OrderPresenter;
 use App\Services\Orders\PriceResolver;
 use App\Support\BusinessDay;
@@ -30,7 +31,7 @@ use Carbon\CarbonImmutable;
  * What the venue agent keeps so the venue can work through an internet outage (POS_REBUILD_PLAN.md §2.1):
  * settings, active users (PIN hashes and effective permissions, never plain PINs), registered devices, tables
  * and assignments, the menu with prices computed here by PriceResolver for the next 72 hours, printers and
- * routing, open till shifts, and the open orders with their bills.
+ * routing, open till shifts, void reasons, and the open orders with their bills.
  *
  * Users who are switched off are simply absent, so the agent refuses them once it has this snapshot.
  */
@@ -68,6 +69,7 @@ final class OfflineSnapshot
             'menu' => $this->menu($now),
             'stock' => $this->stock(),
             'shifts' => Shift::query()->where('status', 'open')->get(['id', 'user_id', 'opening_float'])->values(),
+            'void_reasons' => VoidReason::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])->values(),
             'orders' => Order::query()->whereIn('status', ['open', 'billed'])->orderBy('id')->get()->map(fn (Order $o) => [
                 ...OrderPresenter::present($o),
                 'bills' => Bill::query()->where('order_id', $o->id)->whereIn('status', ['open', 'paid'])->with('lines')->orderBy('id')->get()->map(fn (Bill $b) => [

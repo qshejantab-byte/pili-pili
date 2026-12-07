@@ -140,6 +140,7 @@ final class DayCloseService
             'voids' => [
                 'return_to_stock' => (int) $voids->where('disposition', 'return_to_stock')->sum('amount'),
                 'waste' => (int) $voids->where('disposition', 'waste')->sum('amount'),
+                'no_stock' => (int) $voids->whereNull('disposition')->sum('amount'), // items without counted stock
                 'count' => $voids->count(),
             ],
             'corrections_today' => [

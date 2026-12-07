@@ -3,7 +3,7 @@
 The full rules are in `../STOCK.md`, which includes a one-page summary in §1. This page is the routine.
 
 ## Once, at set-up
-1. **What is counted:** only items sold as they are (drinks, packaged products). Dishes are not counted. In **Products**, open the item and tick **Count the stock of this item**, or fill the stock columns of `pili-menu.csv`.
+1. **What is counted:** the items you choose. Usually those sold as they are (drinks, packaged products), but any item can be counted. In **Products**, open the item and tick **Count the stock of this item**, or fill the stock columns of `pili-menu.csv`.
 2. **First count:** count the shelves and type each quantity there. Anything not counted shows **Not counted yet**.
 3. **Alert level:** the quantity at which you want to reorder.
 
@@ -22,9 +22,10 @@ If the app says *"The stock level changed while you were entering this"*, someth
 ## What changes stock automatically
 | Event | Stock |
 |---|---|
-| Items **sent** to the kitchen or bar | 1 taken off per item sent |
+| Items **sent** to the kitchen or bar | The amount in **Each item sold uses** is taken off (1 unless you changed it: 50 ml, 0.25 kg…) |
 | A sent item voided **back to stock** | Put back |
 | A sent item voided **wasted** | Not put back; recorded as waste |
+| A sent item **without counted stock** voided | Nothing (the app does not ask) |
 | Bills, payments, receipts | Nothing |
 
 ## Mistakes

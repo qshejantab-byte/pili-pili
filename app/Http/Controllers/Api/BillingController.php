@@ -12,6 +12,7 @@ use App\Models\PaymentReversal;
 use App\Models\Printer;
 use App\Models\PrintJob;
 use App\Models\Setting;
+use App\Models\StockMovement;
 use App\Models\VoidReason;
 use App\Services\AccessGuard;
 use App\Services\Billing\BillCalculator;
@@ -244,6 +245,8 @@ class BillingController extends Controller
                 'id' => $amendment->id, 'reason' => $amendment->reason, 'original_total' => $amendment->original_total,
                 'original_bill_id' => $amendment->original_bill_id,
             ] : null,
+            // Sent lines that took counted stock: removing their units asks "back to stock or wasted?".
+            'stock_line_ids' => StockMovement::query()->where('order_id', $order->id)->where('type', 'sale')->distinct()->pluck('order_item_id'),
             'void_reasons' => VoidReason::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'cashier_printers' => Printer::query()->where('is_cashier', true)->where('active', true)->orderBy('name')->get(['id', 'name']),
             'shift' => $shift ? ['id' => $shift->id, 'opened_at' => $shift->opened_at->toIso8601String()] : null,

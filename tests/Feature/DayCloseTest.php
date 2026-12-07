@@ -73,7 +73,7 @@ class DayCloseTest extends TestCase
             'paid' => 14_850 + 4_455, 'outstanding' => 0,
         ], $report['sales']);
         $this->assertSame([14_850, 4_455, 0], [$report['money']['by_method']['cash']['received'], $report['money']['by_method']['momo']['received'], $report['money']['reversed']]);
-        $this->assertSame(['return_to_stock' => 0, 'waste' => 1_500, 'count' => 1], $report['voids']);
+        $this->assertSame(['return_to_stock' => 0, 'waste' => 0, 'no_stock' => 1_500, 'count' => 1], $report['voids'], 'the item has no counted stock');
         $this->assertTrue($report['reconciliation']['ok'], implode('; ', $report['reconciliation']['problems']));
         $this->assertSame(['open_shifts'], $report['blockers'], 'the supervisor\'s drawer is still open');
 

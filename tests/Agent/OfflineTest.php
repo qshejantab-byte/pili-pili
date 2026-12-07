@@ -527,6 +527,191 @@ class OfflineTest extends TestCase
         $this->assertSame([], $this->store->stockUsedSinceSnapshot());
     }
 
+    // ── 2026-12-07: Send note, voids of sent items and table moves offline ──
+
+    /** @return list<array<string, mixed>> local print payloads, oldest first */
+    private function jobPayloads(): array
+    {
+        return array_map(fn ($p) => json_decode($p, true), $this->store->db->query('SELECT payload FROM local_jobs ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    private function lastOperation(): array
+    {
+        $op = $this->store->db->query('SELECT type, payload FROM outbox ORDER BY seq DESC LIMIT 1')->fetch(\PDO::FETCH_ASSOC);
+
+        return [$op['type'], json_decode($op['payload'], true)];
+    }
+
+    /** Ana may also void sent items and move orders; the venue has two void reasons. */
+    private function correctionsSnapshot(bool $stock = false): array
+    {
+        $ana = ['tables.view_all', 'orders.create', 'orders.edit_draft', 'orders.void_draft', 'orders.send', 'orders.void_sent', 'orders.transfer', 'bills.print', 'stock.view'];
+        $snapshot = $stock ? $this->stockSnapshot() : $this->snapshot();
+        $snapshot['users'][0]['permissions'] = $ana;
+        $snapshot['void_reasons'] = [['id' => 1, 'name' => 'Spilled'], ['id' => 2, 'name' => 'Customer changed mind']];
+
+        return $snapshot;
+    }
+
+    public function test_the_note_for_the_whole_send_prints_on_every_ticket_offline(): void
+    {
+        $this->store->saveSnapshot($this->snapshot());
+        $pos = $this->pos();
+        $order = $pos->openOrder($this->user(1), 5, 10, $pos->uuid());
+        $pos->addLine($this->user(1), 5, $order['key'], 100, 1, null, $pos->uuid());
+        $pos->send($this->user(1), 5, $order['key'], $pos->uuid(), '  Serve together ');
+
+        $this->assertSame('Serve together', $this->jobPayloads()[0]['note']);
+        $this->assertSame(['order.send', 'Serve together'], [$this->lastOperation()[0], $this->lastOperation()[1]['note']]);
+    }
+
+    public function test_sent_items_are_voided_offline_with_a_reason_a_cancel_ticket_and_the_stock_choice_only_for_counted_stock(): void
+    {
+        $this->store->saveSnapshot($this->correctionsSnapshot(stock: true)); // Brochette uses 200 g of beef
+        $key = $this->sentOrder(); // 2 Brochette sent
+        $pos = $this->pos();
+        $line = $this->store->order($key)['lines'][0];
+        $this->assertTrue($line['has_stock']);
+        $refused = function (array $in, string $field) use ($pos, $key, $line) {
+            try {
+                $pos->voidSent($this->user(1), 5, $key, $line['key'], $in, $pos->uuid());
+                $this->fail("Accepted without a valid {$field}.");
+            } catch (OfflineError $e) {
+                $this->assertSame([422, $field], [$e->status, $e->field]);
+            }
+        };
+        $refused(['qty' => 1, 'void_reason_id' => 1], 'disposition');
+        $refused(['qty' => 1, 'reason_text' => 'no', 'disposition' => 'waste'], 'void_reason_id');
+        $refused(['qty' => 1, 'void_reason_id' => 99, 'disposition' => 'waste'], 'void_reason_id');
+        $refused(['qty' => 3, 'void_reason_id' => 1, 'disposition' => 'waste'], 'qty');
+
+        $uuid = $pos->uuid();
+        $doc = $pos->voidSent($this->user(1), 5, $key, $line['key'], ['qty' => 1, 'void_reason_id' => 1, 'disposition' => 'return_to_stock', 'note' => 'Table 1 asked'], $uuid);
+        $pos->voidSent($this->user(1), 5, $key, $line['key'], ['qty' => 1, 'void_reason_id' => 1, 'disposition' => 'return_to_stock'], $uuid); // device retry
+        $this->assertSame([1, 3500], [$doc['lines'][0]['qty'], $doc['total']]);
+        [$type, $payload] = $this->lastOperation();
+        $this->assertSame(['order.void_sent', 1, 1, null, 'return_to_stock', 'Table 1 asked'], [$type, $payload['qty'], $payload['void_reason_id'], $payload['reason_text'], $payload['disposition'], $payload['note']]);
+        $cancel = $this->jobPayloads()[1];
+        $this->assertSame(['void', [['qty' => 1, 'name' => 'Brochette']], 'Spilled', 'Ana'], [$cancel['type'], $cancel['lines'], $cancel['reason'], $cancel['voided_by']]);
+        $this->assertSame('0.2', $pos->stock($this->user(1))['items'][0]['used_offline'], '400 g used, 200 g back to stock');
+
+        // The last one, with a typed reason; then the line is gone.
+        $doc = $pos->voidSent($this->user(1), 5, $key, $line['key'], ['qty' => 1, 'reason_text' => 'Dropped by the guest', 'disposition' => 'waste'], $pos->uuid());
+        $this->assertSame([[], 'void'], [$doc['lines'], $doc['status']], 'nothing left: the order closes, like in the cloud');
+        $this->assertSame('free', array_column($pos->tables($this->user(1)), 'status', 'name')['T1']);
+        try {
+            $pos->addLine($this->user(1), 5, $key, 100, 1, null, $pos->uuid());
+            $this->fail('The cloud would refuse items on a closed order.');
+        } catch (OfflineError $e) {
+            $this->assertSame('order_closed', $e->codeName);
+        }
+        $this->assertSame([null, 'Dropped by the guest'], [$this->lastOperation()[1]['void_reason_id'], $this->lastOperation()[1]['reason_text']]);
+        $this->assertSame('0.2', $pos->stock($this->user(1))['items'][0]['used_offline'], 'waste: the stock already left');
+    }
+
+    public function test_a_cancel_ticket_printed_offline_is_reported_to_the_cloud_so_it_never_prints_twice(): void
+    {
+        $kitchen = $this->printer();
+        $snapshot = $this->correctionsSnapshot();
+        $snapshot['printers'] = $this->snapshot($kitchen->port)['printers'];
+        $this->store->saveSnapshot($snapshot);
+        $this->cloud->offline = true;
+        $agent = $this->agent();
+        $agent->start();
+        $key = $this->sentOrder();
+        $pos = $this->pos();
+        $line = $pos->order($this->user(1), $key)['lines'][0]['key'];
+        $pos->voidSent($this->user(1), 5, $key, $line, ['qty' => 1, 'void_reason_id' => 1], $pos->uuid());
+        $sync = new Sync($this->cloud, $this->store, new Logger(null));
+
+        $this->cloud->offline = false;
+        $sync->push();
+        $this->assertNotContains('order.void_sent', array_column(array_merge(...$this->cloud->pushed), 'type'), 'the void waits until its ticket was tried');
+
+        $this->cloud->offline = true;
+        for ($i = 0; $i < 3; $i++) {
+            $agent->tick();
+        }
+        $this->assertCount(2, $kitchen->received(), 'the order ticket and the CANCEL ticket');
+        $this->cloud->offline = false;
+        $this->store->db->exec('UPDATE outbox SET next_try_at = 0');
+        $sync->push();
+        $void = array_values(array_filter(array_merge(...$this->cloud->pushed), fn ($op) => $op['type'] === 'order.void_sent'));
+        $this->assertSame([1], $void[0]['payload']['printed_printer_ids']);
+    }
+
+    public function test_a_void_offline_needs_the_permission_a_sent_line_and_no_bill(): void
+    {
+        $this->store->saveSnapshot($this->correctionsSnapshot());
+        $key = $this->sentOrder();
+        $pos = $this->pos();
+        $line = $this->store->order($key)['lines'][0];
+        $this->assertFalse($line['has_stock'], 'no stock data: nothing to choose');
+        $attempt = function (array $user, string $code) use ($pos, $key, $line) {
+            try {
+                $pos->voidSent($user, 5, $key, $line['key'], ['qty' => 1, 'void_reason_id' => 2], $pos->uuid());
+                $this->fail("Expected {$code}");
+            } catch (OfflineError $e) {
+                $this->assertSame($code, $e->codeName);
+            }
+        };
+        $attempt($this->user(2), 'forbidden'); // Ben may not void
+
+        $pos->bill($this->user(1), 5, $key, $pos->uuid());
+        $attempt($this->user(1), 'void_needs_internet');
+        $this->assertNotContains('order.void_sent', array_column($this->store->recentOperations(), 'type'));
+    }
+
+    public function test_an_order_moves_to_a_free_table_offline_and_is_never_merged(): void
+    {
+        $this->store->saveSnapshot($this->correctionsSnapshot());
+        $key = $this->sentOrder(); // on T1
+        $pos = $this->pos();
+        try {
+            $pos->transfer($this->user(1), 5, $key, 11, 'no', $pos->uuid());
+            $this->fail('A reason is needed.');
+        } catch (OfflineError $e) {
+            $this->assertSame('reason', $e->field);
+        }
+
+        $doc = $pos->transfer($this->user(1), 5, $key, 11, 'Guests moved inside', $pos->uuid());
+        $this->assertSame('T2', $doc['table']['name']);
+        $status = array_column($pos->tables($this->user(1)), 'status', 'name');
+        $this->assertSame(['T1' => 'free', 'T2' => 'open'], $status);
+        [$type, $payload] = $this->lastOperation();
+        $this->assertSame(['order.transfer', 11, 10, 'Guests moved inside'], [$type, $payload['table_id'], $payload['from_table_id'], $payload['reason']]);
+        $this->assertSame([], array_filter($this->jobPayloads(), fn ($p) => $p['type'] !== 'order'), 'no ticket prints for a move');
+
+        $other = $pos->openOrder($this->user(1), 5, 10, $pos->uuid());
+        try {
+            $pos->transfer($this->user(1), 5, $key, 10, 'Back outside', $pos->uuid());
+            $this->fail('T1 has an order now.');
+        } catch (OfflineError $e) {
+            $this->assertSame('transfer_table_busy', $e->codeName);
+        }
+        $this->assertSame(10, $this->store->order($other['key'])['table']['id']);
+    }
+
+    public function test_the_lan_service_offers_the_send_note_voids_reasons_and_moves(): void
+    {
+        $this->store->saveSnapshot($this->correctionsSnapshot());
+        $lan = $this->lan();
+        $token = $this->call($lan, 'POST', '/v1/login', ['username' => 'ana', 'pin' => '1234'])[1]['token'];
+        $uuid = fn () => $this->pos()->uuid();
+        $this->assertSame(['Spilled', 'Customer changed mind'], array_column($this->call($lan, 'GET', '/v1/void-reasons', [], $token)[1]['data'], 'name'));
+
+        $order = $this->call($lan, 'POST', '/v1/tables/10/order', ['uuid' => $uuid()], $token)[1];
+        $this->call($lan, 'POST', "/v1/orders/{$order['key']}/lines", ['item_id' => 100, 'qty' => 2, 'uuid' => $uuid()], $token);
+        $this->assertSame(422, $this->call($lan, 'POST', "/v1/orders/{$order['key']}/send", ['note' => str_repeat('x', 201), 'uuid' => $uuid()], $token)[0]);
+        [$status, $sent] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/send", ['note' => 'Serve together', 'uuid' => $uuid()], $token);
+        $this->assertSame(201, $status);
+
+        [$status, $doc] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/lines/{$sent['lines'][0]['key']}/void", ['qty' => 1, 'reason_text' => 'Too slow', 'uuid' => $uuid()], $token);
+        $this->assertSame([201, 1], [$status, $doc['lines'][0]['qty']]);
+        [$status, $doc] = $this->call($lan, 'POST', "/v1/orders/{$order['key']}/transfer", ['table_id' => 11, 'reason' => 'Moved inside', 'uuid' => $uuid()], $token);
+        $this->assertSame([200, 'T2'], [$status, $doc['table']['name']]);
+    }
+
     public function test_networks_are_matched_by_cidr(): void
     {
         $this->assertTrue(Network::allowed('192.168.1.40', Network::DEFAULT_ALLOWED));

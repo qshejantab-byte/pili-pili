@@ -2,16 +2,17 @@
 
 > Go-live, production deployment and live payments need the Owner's **separate written approval**. This list shows when the system is ready to ask for it.
 
-Status as of the end of Phase 9 (development). ✅ = done and verified, ⏳ = to do before go-live, ❗ = blocker.
+Status as of 2026-12-07 (end of development, before venue acceptance). Passing automated tests does **not** make the system ready for production: sections 2 to 5 decide that. ✅ = done and verified, ⏳ = to do before go-live, ❗ = blocker.
 
 ## 1. Software
 | Item | Status |
 |---|---|
-| All phases 0–9 built and tested automatically (backend, agent, frontend) | ✅ |
+| The planned scope and the owner feedback round of 2026-12-07 built and tested automatically (backend, agent, frontend) | ✅ |
 | End-to-end runs with the real agent processes, simulated printers and browsers | ✅ |
 | Reports reconcile with the day close (tests) | ✅ |
 | English and French | ✅ |
-| Layouts at 1440, 1024, 768, 430 and 390 px | ✅ |
+| Layouts at 1440, 1024, 768, 430 and 390 px in a desktop browser (not on real devices) | ✅ |
+| Screens evaluated with restaurant staff (`USABILITY_REVIEW.md`) | ⏳ |
 | Security checks: permissions on the server; no plaintext PINs or secrets in code; audits clean | ✅ |
 
 ## 2. Hardware and network (never verified by the development team)
@@ -47,9 +48,10 @@ Status as of the end of Phase 9 (development). ✅ = done and verified, ⏳ = to
 | Pilot accepted (`PILOT_ACCEPTANCE.md`) | ⏳ |
 
 ## 6. Known limits to accept or plan around
-- Moving an order works only to a **free** table; orders are never merged (owner decision). Moves need the internet (not offline).
+- Moving an order works only to a **free** table; orders are never merged (owner decision).
 - Stock never blocks a sale; low stock is only an alert.
-- Offline: no MoMo/card, voids of sent items, discounts, splits or refunds; stock entries wait for the internet.
+- Offline service needs the venue PC, the Wi-Fi and the printers to be working. If one of them is down, use paper.
+- Offline: no MoMo/card, voids of items already on a bill, discounts, splits, refunds, corrections of paid bills, opening or closing a shift, day close or back office (products, prices, stock entries, users, reports).
 - Reports print from the browser (A4 / PDF); there is no scheduled e-mail of reports.
 - The venue agent PC holds PIN hashes for offline sign-in: protect it (BitLocker, locked room).
 

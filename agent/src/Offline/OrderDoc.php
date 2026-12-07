@@ -4,9 +4,9 @@ namespace PiliAgent\Offline;
 
 /**
  * The venue's copy of one order, as a plain array:
- *   key, id (cloud id or null), uuid (offline orders), number, business_date, status open|billed|paid,
+ *   key, id (cloud id or null), uuid (offline orders), number, business_date, status open|billed|paid|void,
  *   table {id, name, area}, waiter {id, name}, opened_at, sends (number of sends so far),
- *   lines [{key, id, uuid, client_uuid (cloud lines), item_id, item_name, department_id, qty, note, base_price, unit_price, price_rule_id, sponsor_id, pricing, status draft|sent}],
+ *   lines [{key, id, uuid, client_uuid (cloud lines), item_id, item_name, department_id, qty, note, base_price, unit_price, price_rule_id, sponsor_id, pricing, status draft|sent, has_stock}],
  *   bills [{key, id, uuid, number, label, status open|paid, subtotal, service_charge, service_charge_bp, total, paid, balance, has_pending, offline, lines}]
  *
  * A record made at the venue is referred to by its uuid, a cloud record by its id; ref() gives what the cloud
@@ -24,7 +24,7 @@ final class OrderDoc
             'lines' => array_map(fn (array $l) => [
                 'key' => 'c'.$l['id'], 'id' => $l['id'], 'uuid' => null, 'client_uuid' => $l['client_uuid'] ?? null, 'item_id' => $l['item_id'], 'item_name' => $l['item_name'],
                 'department_id' => $l['department_id'], 'qty' => (int) $l['active_qty'], 'note' => $l['note'], 'base_price' => $l['base_price'],
-                'unit_price' => $l['unit_price'], 'price_rule' => $l['price_rule'] ?? null, 'status' => $l['status'],
+                'unit_price' => $l['unit_price'], 'price_rule' => $l['price_rule'] ?? null, 'status' => $l['status'], 'has_stock' => (bool) ($l['has_stock'] ?? false),
             ], array_values(array_filter($o['lines'], fn ($l) => (int) $l['active_qty'] > 0))),
             'bills' => array_map(fn (array $b) => [
                 'key' => 'c'.$b['id'], 'id' => $b['id'], 'uuid' => null, 'number' => $b['number'], 'label' => $b['label'], 'status' => $b['status'],

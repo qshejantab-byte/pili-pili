@@ -11,6 +11,7 @@ const { api, state } = vi.hoisted(() => {
 });
 vi.mock('../../resources/js/api', () => ({ ApiError: class extends Error {}, api }));
 
+const { toast, toasts } = await import('../../resources/js/composables/feedback');
 const { default: VoidDialog } = await import('../../resources/js/components/corrections/VoidDialog.vue');
 const { default: ReverseDialog } = await import('../../resources/js/components/corrections/ReverseDialog.vue');
 const { default: AmendmentPanel } = await import('../../resources/js/components/corrections/AmendmentPanel.vue');
@@ -32,19 +33,64 @@ beforeEach(() => {
 });
 
 describe('VoidDialog', () => {
-    it('needs a reason and a stock choice, and shows the consequence first', async () => {
-        const wrapper = mountAs(VoidDialog, [], { props: { line: { id: 4, item_name: 'Primus', active_qty: 3, unit_price: 1500 }, reasons: [{ id: 1, name: 'Spilled' }] } });
+    it('is never covered by the "done" message of the action before it; errors stay', async () => {
+        toast('Sent.');
+        toast('Printer offline', 'bad');
+        const wrapper = mountAs(VoidDialog, [], { props: { line: { id: 4, item_name: 'Primus', active_qty: 1, unit_price: 1500 }, reasons: [] } });
         await flush();
-        expect(document.body.textContent).toContain('Removes 1 × Primus (1,500 RWF)');
+        expect(toasts.map((x) => x.text)).toEqual(['Printer offline']);
+        wrapper.unmount();
+    });
+
+    it('for an item with counted stock, needs a reason and where the goods go, and lists what will happen', async () => {
+        const wrapper = mountAs(VoidDialog, [], { props: { line: { id: 4, item_name: 'Primus', active_qty: 3, unit_price: 1500, has_stock: true }, reasons: [{ id: 1, name: 'Spilled' }] } });
+        await flush();
+        const consequences = () => document.querySelector('[data-test="void-consequences"]').textContent;
+        expect(consequences()).toContain('Removes 1 × Primus (1,500 RWF)');
+        expect(consequences()).toContain('CANCEL ticket');
+        expect(consequences()).toContain('cannot be undone');
+        expect(consequences()).toContain('Choose where the goods go');
         expect(dialogButton('Void 1').disabled).toBe(true);
 
         document.querySelector('[aria-label="One more"]').click();
         dialogButton('Spilled').click();
-        dialogButton('Wasted').click();
         await flush();
-        expect(document.body.textContent).toContain('Removes 2 × Primus (3,000 RWF)');
+        expect(dialogButton('Void 2').disabled).toBe(true); // still no stock choice
+        dialogButton('Back to stock').click();
+        await flush();
+        expect(consequences()).toContain('Removes 2 × Primus (3,000 RWF)');
+        expect(consequences()).toContain('2 go back to the stock.');
         dialogButton('Void 2').click();
-        expect(wrapper.emitted('confirm')[0][0]).toEqual({ qty: 2, void_reason_id: 1, disposition: 'waste', note: null });
+        expect(wrapper.emitted('confirm')[0][0]).toEqual({ qty: 2, void_reason_id: 1, reason_text: null, disposition: 'return_to_stock', note: null });
+        wrapper.unmount();
+    });
+
+    it('does not ask about stock for a dish without counted stock, and takes a typed reason', async () => {
+        const wrapper = mountAs(VoidDialog, [], { props: { line: { id: 5, item_name: 'Brochette', active_qty: 1, unit_price: 3500, has_stock: false }, reasons: [{ id: 1, name: 'Spilled' }] } });
+        await flush();
+        expect(document.querySelector('[data-test="void-disposition"]')).toBeNull();
+        expect(document.querySelector('[data-test="void-consequences"]').textContent).toContain('the stock does not change');
+
+        document.querySelector('[data-test="void-other-reason"]').click();
+        await flush();
+        const input = document.querySelector('[data-test="void-reason-text"]');
+        input.value = 'ok';
+        input.dispatchEvent(new Event('input'));
+        await flush();
+        expect(dialogButton('Void 1').disabled).toBe(true); // 3 characters at least
+        input.value = 'Dropped by the guest';
+        input.dispatchEvent(new Event('input'));
+        await flush();
+        dialogButton('Void 1').click();
+        expect(wrapper.emitted('confirm')[0][0]).toEqual({ qty: 1, void_reason_id: null, reason_text: 'Dropped by the guest', disposition: null, note: null });
+        wrapper.unmount();
+    });
+
+    it('with no reason in Settings, the reason is typed straight away', async () => {
+        const wrapper = mountAs(VoidDialog, [], { props: { line: { id: 6, item_name: 'Cake', active_qty: 1, unit_price: 2000 }, reasons: [] } });
+        await flush();
+        expect(document.body.textContent).toContain('No reason is listed in Settings');
+        expect(document.querySelector('[data-test="void-reason-text"]')).not.toBeNull();
         wrapper.unmount();
     });
 });

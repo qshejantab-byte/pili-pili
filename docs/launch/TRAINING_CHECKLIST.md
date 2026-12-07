@@ -12,7 +12,8 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Knows what to do when the screen says **No connection** (`guides/OFFLINE_GUIDE.md`)
 
 ## Waiter (`guides/WAITER_GUIDE.md`)
-- [ ] Opens their table, chooses a family, adds items, changes quantities, adds a note
+- [ ] Opens their table, chooses a family, adds items, changes quantities, adds a note to one item
+- [ ] Adds a note for the whole order above **Send**, and finds it on the tickets
 - [ ] Removes an item **before** sending
 - [ ] **Sends**, and checks that the ticket printed in the right place (kitchen/bar)
 - [ ] Adds items later and sends again (only the new ones print)
@@ -33,7 +34,10 @@ One sheet per person. The trainer ticks each item after the person has **done it
 ## Manager (`guides/OWNER_MANAGER_GUIDE.md`)
 - [ ] Switches between front office and back office with the button at the top right
 - [ ] Assigns tables
-- [ ] Voids a sent item, choosing **back to stock** or **wasted**, with a reason
+- [ ] Voids a sent item: reads **What will happen**, gives a reason from the list, then one typed with **Other reason**
+- [ ] Knows why **back to stock / wasted** is asked for some items only (counted stock)
+- [ ] Moves an order to a free table with a reason; knows orders are never merged
+- [ ] With the internet unplugged: voids a sent item and moves an order; knows that a billed order must wait
 - [ ] Gives a discount with a reason
 - [ ] Confirms a MoMo/card payment only after checking it arrived; marks a failed one
 - [ ] Reverses a payment; marks a MoMo refund as refunded with its reference
@@ -47,7 +51,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Receives a delivery (with the delivery note reference)
 - [ ] Records waste with a reason
 - [ ] Counts an item and confirms the difference
-- [ ] Turns on **Count the stock of this item** for a drink in Products, with its quantity and alert level
+- [ ] Turns on **Count the stock of this item** for a drink in Products, with its unit, quantity, alert level and what each item sold uses
 
 ## Printers (`guides/PRINTER_TROUBLESHOOTING.md`)
 - [ ] Changes a paper roll

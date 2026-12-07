@@ -7,13 +7,15 @@ How it works, set-up and recovery details: `../OFFLINE_OPERATION.md`. This page 
 - sign in with your PIN;
 - tables;
 - adding and changing items;
-- **Send**, with tickets printing at the venue;
+- **Send**, with tickets printing at the venue, and the optional note for the kitchen and bar;
+- **Void** of a sent item, while the order has no bill yet (the CANCEL ticket prints);
+- **Move to another table** (a free one, with a reason);
 - **Print bill**, for an order with no bill yet;
 - **Cash**, for cashiers whose shift was opened online.
 
 **Waits for the internet:**
 - MoMo and card;
-- cancelling sent items;
+- cancelling items that are already on a bill;
 - discounts and splits;
 - refunds and bill corrections;
 - opening or closing a shift;
@@ -24,7 +26,7 @@ How it works, set-up and recovery details: `../OFFLINE_OPERATION.md`. This page 
 1. The screen shows **No connection** and a **Work offline** button. Tap it.
 2. Sign in with your usual username and PIN.
 3. Work as usual. Tickets and bills print and show **OFFLINE**. Order numbers start with **L** (L1, L2…), and bills are numbered **OFFLINE-xxxx**. The final numbers come when the internet is back.
-4. Write on paper anything that must wait: a MoMo payment the customer wants to make, a discount, a cancelled item.
+4. Write on paper anything that must wait: a MoMo payment the customer wants to make, a discount, an item to cancel after the bill was printed.
 5. When the internet is back, the screen says so. Finish what you are doing, tap **Return to the normal POS**, and sign in again.
 6. Do what you wrote on paper.
 

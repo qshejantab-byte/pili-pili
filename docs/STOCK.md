@@ -39,7 +39,7 @@ Contents:
 | Count the shelf | **Count** → the quantity you counted. The screen shows the difference with the system. Tick the confirmation, give a reason, save. If something was sent while you were counting, the app asks you to look again. |
 
 - Stock leaves **when items are sent** to the kitchen or bar, never at billing or payment.
-- Cancelling a sent item asks **back to stock** or **wasted**: choose what really happened.
+- Cancelling a sent item **with counted stock** asks **back to stock** or **wasted**: choose what really happened. For other items nothing is asked and no stock moves.
 - **Low** and **Out** items appear at the top of the home screen.
 - Nothing in the history can be edited or deleted. A mistake is corrected with a new adjustment or count.
 
@@ -123,7 +123,7 @@ Stock items are locked in id order, so two Sends touching the same items cannot 
 
 ## 6. Voids and waste
 
-The void dialog of Phase 5 already asks **back to stock** or **wasted**. Phase 8 acts on it:
+The void dialog asks **back to stock** or **wasted** only when the line took counted stock at Send (it has `sale` movements); the server then requires the answer. A line without them has no disposition and moves nothing. With counted stock:
 
 - **Back to stock** gives back `(what the line took ÷ units sent) × units voided`, taken from the line's **own sale movements**. It is never computed from today's recipe. Example: 5 brochettes × 200 g = 1 000 g taken; voiding 2 gives back 400 g, so 600 g is used.
 - **Wasted** records a `waste` movement of −400 g with **no balance change**: the stock left when the items were sent. The waste report shows it, and the level is not deducted twice.
@@ -246,7 +246,7 @@ The same rule applies to any movement dated before a later count.
 |---|---|
 | "Not counted yet" | Do a first count (**First count** button). |
 | Level is negative | Sends happened beyond what was counted or received. Count the shelf. |
-| A dish does not reduce stock | Check its recipe on the Recipes tab. A dish without a recipe uses nothing. |
+| An item does not reduce stock | In **Products**, open it: **Count the stock of this item** must be ticked, with the right "Each item sold uses". |
 | "The stock level changed while you were entering this" | Something was sent or received during your count. Close, check the new level, count again. |
 | Report says some levels do not match their history | Run `php85 artisan stock:check`. Nobody may edit `stock_items.balance` by hand; restore from backup or post a correcting count, and investigate in the audit log. |
 | An offline Send is a Sync issue with "invalid" | The recipe version it names does not belong to that item (an old agent or edited data). A manager reviews it in Sync issues. |

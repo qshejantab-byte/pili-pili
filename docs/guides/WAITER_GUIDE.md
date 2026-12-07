@@ -28,12 +28,12 @@ Before **Send**, you can change or remove items freely. **After Send**, only a p
 - **Opened a table by mistake** (nothing sent)? Use **Cancel this order**.
 
 ## When the internet is down
-The screen shows **No connection** and a **Work offline** button. Tap it, sign in with your PIN, and keep working: tables, items, **Send** and **Print bill** work. Order numbers start with **L** until the internet is back. Full details: `OFFLINE_GUIDE.md`.
+The screen shows **No connection** and a **Work offline** button. Tap it, sign in with your PIN, and keep working: tables, items, **Send** (with its note) and **Print bill** work. People with the permission can also void a sent item while the order has no bill, and move an order to a free table. Order numbers start with **L** until the internet is back. Full details: `OFFLINE_GUIDE.md`.
 
 ## If something goes wrong
 | Problem | Do this |
 |---|---|
 | A ticket did not print | Tell the manager. They see it in **Print status** and can print it elsewhere. Do not press Send again. |
 | "This table is not assigned to you" | Ask the manager to assign it. |
-| You sent the wrong item | Tell the manager at once (cancel with a reason: back to stock or wasted). |
+| You sent the wrong item | Tell the manager at once (they cancel it with a reason; the kitchen or bar gets a CANCEL ticket). |
 | The app says your PIN is locked | Wait 15 minutes, or ask a manager to unlock you. |

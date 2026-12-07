@@ -173,6 +173,80 @@ describe('OfflineView', () => {
         wrapper.unmount();
     });
 
+    it('sends with a note, voids a sent item with the same dialog as online, and moves the order to a free table', async () => {
+        const calls = [];
+        let order = { ...snapshotOrder, sends: 1, total: 4500, draft_count: 1, lines: [
+            { key: 'l-1', item_name: 'Primus', qty: 3, unit_price: 1500, status: 'sent', has_stock: true },
+            { key: 'l-2', item_name: 'Brochette', qty: 1, unit_price: 3500, status: 'draft' },
+        ] };
+        vi.stubGlobal('fetch', vi.fn((url, init) => {
+            const path = url.replace('https://agent.test:8443', '');
+            const body = init.body ? JSON.parse(init.body) : undefined;
+            calls.push([init.method, path, body]);
+            if (path === '/v1/health') return respond(200, { ok: true, version: '1.5.2', pending: 0, failed: 0, jobs: {}, printers: [] });
+            if (path === '/v1/login') return respond(200, { token: 'a'.repeat(64), user: { id: 1, name: 'Ana', locale: 'en', is_owner: false, permissions: ['orders.create', 'orders.send', 'orders.void_sent', 'orders.transfer', 'bills.print'], has_open_shift: false } });
+            if (path === '/v1/tables') return respond(200, { data: [{ id: 10, name: 'T1', area: null, can_serve: true, status: 'open', order: { key: 'o-1', number: 'L1', total: 4500 } }, { id: 11, name: 'T2', area: null, can_serve: true, status: 'free', order: null }], business_date: '2026-12-01' });
+            if (path === '/v1/menu') return respond(200, { data: [] });
+            if (path === '/v1/orders/o-1') return respond(200, order);
+            if (path === '/v1/orders/o-1/send') {
+                order = { ...order, lines: order.lines.map((l) => ({ ...l, status: 'sent' })), draft_count: 0 };
+                return respond(201, order);
+            }
+            if (path === '/v1/void-reasons') return respond(200, { data: [{ id: 1, name: 'Spilled' }] });
+            if (path === '/v1/orders/o-1/lines/l-1/void') {
+                order = { ...order, lines: order.lines.map((l) => (l.key === 'l-1' ? { ...l, qty: l.qty - body.qty } : l)) };
+                return respond(201, order);
+            }
+            if (path === '/v1/orders/o-1/transfer') {
+                order = { ...order, table: { id: 11, name: 'T2', area: null } };
+                return respond(200, order);
+            }
+            return respond(404, { code: 'not_available_offline' });
+        }));
+
+        markUnreachable();
+        const wrapper = mountAs(OfflineView, []);
+        for (let i = 0; i < 5; i++) await flush();
+        await wrapper.find('#off-username').setValue('ana');
+        wrapper.findComponent({ name: 'PinPad' }).vm.$emit('update:modelValue', '1234');
+        await flush();
+        await wrapper.find('form').trigger('submit');
+        for (let i = 0; i < 5; i++) await flush();
+        await wrapper.find('[data-test="table-T1"]').trigger('click');
+        for (let i = 0; i < 3; i++) await flush();
+
+        await wrapper.find('[data-test="send-note"]').setValue('Serve together');
+        await wrapper.find('[data-test="send"]').trigger('click');
+        for (let i = 0; i < 3; i++) await flush();
+        expect(calls.find(([, p]) => p === '/v1/orders/o-1/send')[2].note).toBe('Serve together');
+
+        await wrapper.find('[data-test="void-Primus"]').trigger('click');
+        for (let i = 0; i < 3; i++) await flush();
+        const dialogButton = (text) => [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.includes(text));
+        expect(document.querySelector('[data-test="void-disposition"]')).not.toBeNull(); // Primus has counted stock
+        dialogButton('Spilled').click();
+        dialogButton('Back to stock').click();
+        await flush();
+        dialogButton('Void 1').click();
+        for (let i = 0; i < 3; i++) await flush();
+        const voidCall = calls.find(([, p]) => p === '/v1/orders/o-1/lines/l-1/void')[2];
+        expect([voidCall.qty, voidCall.void_reason_id, voidCall.disposition]).toEqual([1, 1, 'return_to_stock']);
+        expect(wrapper.find('[data-test="line-Primus"]').text()).toContain('2 × Primus');
+
+        await wrapper.find('[data-test="move"]').trigger('click');
+        for (let i = 0; i < 3; i++) await flush();
+        document.querySelector('[data-test="move-T2"]').click();
+        const reason = document.querySelector('[data-test="move-reason"]');
+        reason.value = 'Guests moved inside';
+        reason.dispatchEvent(new Event('input'));
+        await flush();
+        document.querySelector('#off-move').requestSubmit();
+        for (let i = 0; i < 3; i++) await flush();
+        expect(calls.find(([, p]) => p === '/v1/orders/o-1/transfer')[2]).toMatchObject({ table_id: 11, reason: 'Guests moved inside' });
+        expect(wrapper.text()).toContain('T2 · Order L1');
+        wrapper.unmount();
+    });
+
     it('says when this device is not set up for offline service', async () => {
         kv.clear();
         const wrapper = mountAs(OfflineView, []);

@@ -47,7 +47,8 @@ class VoidTest extends TestCase
         $line->refresh();
         $this->assertSame([2, 1, 1], [$line->qty, $line->voided_qty, $line->activeQty()], 'the sent line keeps its quantity');
         $void = OrderItemVoid::sole();
-        $this->assertSame(['Brochette', 1, 3_500, 3_500, 'Customer changed mind', 'Too slow', 'waste', $this->supervisor->id, $this->kitchen->id],
+        // Brochette has no counted stock: "wasted" is not recorded for it (nothing moves in the stock).
+        $this->assertSame(['Brochette', 1, 3_500, 3_500, 'Customer changed mind', 'Too slow', null, $this->supervisor->id, $this->kitchen->id],
             [$void->item_name, $void->qty, $void->unit_price, $void->amount, $void->reason, $void->note, $void->disposition, $void->voided_by, $void->department_id]);
         $log = AuditLog::where('action', 'order_item.voided_sent')->sole();
         $this->assertEquals(['voided_qty' => 0, 'active_qty' => 2], $log->before);
@@ -118,8 +119,21 @@ class VoidTest extends TestCase
         $this->voidLine($this->orderId, $line->id, 1, ['void_reason_id' => $this->spilled->id])->assertJsonValidationErrors('void_reason_id');
         $this->voidLine($this->orderId, $line->id, 1, ['disposition' => 'eaten'])->assertJsonValidationErrors('disposition');
         $this->postJson("/api/orders/{$this->orderId}/items/{$line->id}/void", ['client_uuid' => (string) Str::uuid(), 'qty' => 1])
-            ->assertJsonValidationErrors(['void_reason_id', 'disposition']);
+            ->assertJsonValidationErrors(['void_reason_id']);
+        $this->voidLine($this->orderId, $line->id, 1, ['void_reason_id' => null, 'reason_text' => 'ok'])->assertJsonValidationErrors('reason_text');
         $this->assertSame(0, OrderItemVoid::count());
+    }
+
+    public function test_a_staff_member_can_type_the_reason_when_none_in_the_list_fits(): void
+    {
+        $line = $this->line('Cake');
+        $this->actingAs($this->supervisor)->voidLine($this->orderId, $line->id, 1, ['void_reason_id' => null, 'reason_text' => ' Dropped by the guest ', 'disposition' => null])->assertCreated();
+
+        $void = OrderItemVoid::sole();
+        $this->assertSame([null, 'Dropped by the guest', null], [$void->void_reason_id, $void->reason, $void->disposition]);
+        $this->assertSame('Dropped by the guest', PrintJob::find($void->print_job_id)->payload['reason'], 'the CANCEL ticket says why');
+        $log = AuditLog::where('action', 'order_item.voided_sent')->sole();
+        $this->assertTrue($log->after['typed_reason']);
     }
 
     public function test_voiding_sent_items_needs_the_permission_and_access_to_the_table(): void

@@ -92,7 +92,8 @@ return [
         'variance_note' => 'The drawer is off by :variance. Explain why in the note.',
     ],
     'voids' => [
-        'reason_required' => 'Choose a reason.',
+        'reason_required' => 'Choose a reason, or type one (3 to 80 characters).',
+        'disposition_required' => 'This item has counted stock: choose Back to stock or Wasted.',
         'qty_too_big' => 'At most :max can be voided.',
     ],
     'amendments' => [

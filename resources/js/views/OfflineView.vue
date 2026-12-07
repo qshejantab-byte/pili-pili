@@ -1,9 +1,10 @@
 <script setup>
-import { ArrowLeft, Banknote, CloudOff, LogOut, Minus, Plus, Printer, Send, Trash2 } from 'lucide-vue-next';
+import { ArrowLeft, ArrowRightLeft, Banknote, CloudOff, LogOut, Minus, Plus, Printer, Send, Trash2 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BaseModal from '../components/BaseModal.vue';
 import ConnectionStatus from '../components/ConnectionStatus.vue';
+import VoidDialog from '../components/corrections/VoidDialog.vue';
 import PinPad from '../components/PinPad.vue';
 import AuthShell from '../components/ui/AuthShell.vue';
 import ToastHost from '../components/ui/ToastHost.vue';
@@ -145,7 +146,11 @@ const setQty = (line, qty) => (qty < 1
     ? applyChange({ method: 'POST', url: `${base()}/lines/${line.key}/remove` }, {})
     : applyChange({ method: 'PATCH', url: `${base()}/lines/${line.key}` }, { qty }));
 const remove = (line) => applyChange({ method: 'POST', url: `${base()}/lines/${line.key}/remove` }, {});
-const send = () => applyChange({ method: 'POST', url: `${base()}/send` }, {}, t('offline.sentToast'));
+const sendNote = ref('');
+async function send() {
+    const doc = await applyChange({ method: 'POST', url: `${base()}/send` }, { note: sendNote.value || null }, t('offline.sentToast'));
+    if (doc) sendNote.value = '';
+}
 const bill = () => applyChange({ method: 'POST', url: `${base()}/bill` }, {}, t('offline.billToast'));
 
 function startPay(b) {
@@ -159,8 +164,55 @@ async function pay() {
     if (doc) paying.value = null;
 }
 
+/** Void of sent units (orders.void_sent), only while the order has no bill. Same dialog and rules as online. */
+const voiding = ref(null);
+const voidReasons = ref([]);
+const voidErrors = ref({});
+let voidUuid = null;
+let voidLine = null;
+const canVoid = computed(() => can('orders.void_sent') && order.value?.status === 'open' && !order.value?.bills.length);
+async function openVoid(line) {
+    voidErrors.value = {};
+    error.value = null;
+    // The request id is kept only to retry the same line after a lost answer: another line is another void.
+    if (voidLine !== line.key) voidUuid = null;
+    voidLine = line.key;
+    if (!voidReasons.value.length) voidReasons.value = (await act(() => agentRequest('GET', '/v1/void-reasons')))?.data ?? [];
+    voiding.value = { id: line.key, item_name: line.item_name, active_qty: line.qty, unit_price: line.unit_price, has_stock: !!line.has_stock };
+}
+async function confirmVoid(body) {
+    voidUuid ??= uuid();
+    voidErrors.value = {};
+    const doc = await act(() => agentRequest('POST', `${base()}/lines/${voiding.value.id}/void`, { ...body, uuid: voidUuid }));
+    if (doc) {
+        order.value = doc;
+        voiding.value = null;
+        voidUuid = null;
+        toast(t('offline.voidedToast'), 'ok');
+        if (doc.status === 'void') await back(); // everything was voided: the order is closed and the table is free
+    }
+}
+
+/** Move to a free table (orders.transfer). No ticket prints; the cloud records it when it syncs. */
+const moving = ref(false);
+const moveTable = ref(null);
+const moveReason = ref('');
+const freeTables = computed(() => sortedTables.value.filter((tb) => tb.status === 'free' && tb.can_serve && tb.id !== order.value?.table.id));
+async function startMove() {
+    await act(refreshTables);
+    moveTable.value = null;
+    moveReason.value = '';
+    moving.value = true;
+}
+async function move() {
+    const to = freeTables.value.find((tb) => tb.id === moveTable.value);
+    const doc = await applyChange({ method: 'POST', url: `${base()}/transfer` }, { table_id: moveTable.value, reason: moveReason.value }, t('offline.movedToast', { table: to?.name ?? '' }));
+    if (doc) moving.value = false;
+}
+
 async function back() {
     order.value = null;
+    sendNote.value = '';
     error.value = null;
     await act(refreshTables);
 }
@@ -320,7 +372,10 @@ watch(() => agent.reachable, (now) => {
                                 <button type="button" class="btn-icon btn-secondary" :aria-label="t('offline.more')" :disabled="busy || !can('orders.edit_draft')" @click="setQty(l, l.qty + 1)"><Plus class="size-4" /></button>
                                 <button type="button" class="btn-icon btn-danger-soft" :aria-label="t('offline.remove')" :disabled="busy || !can('orders.void_draft')" @click="remove(l)"><Trash2 class="size-4" /></button>
                             </template>
-                            <span v-else class="num text-sm">{{ money(l.qty * l.unit_price) }}</span>
+                            <template v-else>
+                                <span class="num text-sm">{{ money(l.qty * l.unit_price) }}</span>
+                                <button v-if="canVoid" type="button" class="btn-danger-soft btn-sm min-h-9 px-2.5" :data-test="`void-${l.item_name}`" :aria-label="t('offline.voidItem', { name: l.item_name })" :disabled="busy" @click="openVoid(l)">{{ t('offline.void') }}</button>
+                            </template>
                         </li>
                     </ul>
                     <div class="mt-3 flex justify-between border-t border-line pt-3 font-semibold">
@@ -339,6 +394,11 @@ watch(() => agent.reachable, (now) => {
                         <p v-if="b.status === 'open' && can('payments.take') && !user.has_open_shift" class="mt-1 text-xs text-amber-800">{{ t('offline.noShift') }}</p>
                     </div>
 
+                    <p v-if="can('orders.void_sent') && order.bills.length && order.lines.some((l) => l.status === 'sent')" class="mt-2 text-xs text-stone-500">{{ t('offline.voidNeedsBill') }}</p>
+                    <div v-if="drafts && can('orders.send')" class="mt-4">
+                        <label for="off-send-note" class="label">{{ t('offline.sendNote') }}</label>
+                        <input id="off-send-note" v-model.trim="sendNote" class="field" maxlength="200" data-test="send-note" :placeholder="t('offline.sendNotePlaceholder')">
+                    </div>
                     <div class="mt-4 grid grid-cols-2 gap-2">
                         <button type="button" class="btn-brand" :disabled="busy || !drafts || !can('orders.send')" data-test="send" @click="send">
                             <Send class="size-4" aria-hidden="true" />{{ t('offline.send') }}<span v-if="drafts"> ({{ drafts }})</span>
@@ -347,6 +407,9 @@ watch(() => agent.reachable, (now) => {
                             <Printer class="size-4" aria-hidden="true" />{{ t('offline.bill') }}
                         </button>
                     </div>
+                    <button v-if="can('orders.transfer') && ['open', 'billed'].includes(order.status)" type="button" class="btn-ghost btn-sm mt-2 w-full" data-test="move" :disabled="busy" @click="startMove">
+                        <ArrowRightLeft class="size-4" aria-hidden="true" />{{ t('offline.move') }}
+                    </button>
                 </aside>
             </section>
         </div>
@@ -368,6 +431,28 @@ watch(() => agent.reachable, (now) => {
             <template #footer>
                 <button type="button" class="btn-secondary" @click="paying = null">{{ t('common.cancel') }}</button>
                 <button type="submit" form="off-pay" class="btn-brand" :disabled="busy || !amount || tendered < amount">{{ t('offline.confirmPay') }}</button>
+            </template>
+        </BaseModal>
+        <VoidDialog v-if="voiding" :line="voiding" :reasons="voidReasons" :busy="busy" :errors="voidErrors" :message="error" @close="voiding = null" @confirm="confirmVoid" />
+
+        <BaseModal v-if="moving" :title="t('offline.moveTitle', { number: order?.number })" size="sm" @close="moving = false">
+            <form id="off-move" class="space-y-4" novalidate @submit.prevent="move">
+                <fieldset>
+                    <legend class="label">{{ t('offline.moveTo') }}</legend>
+                    <div v-if="freeTables.length" class="flex flex-wrap gap-2">
+                        <button v-for="tb in freeTables" :key="tb.id" type="button" class="chip min-h-11" :aria-pressed="moveTable === tb.id" :data-test="`move-${tb.name}`" @click="moveTable = tb.id">{{ tb.name }}</button>
+                    </div>
+                    <p v-else class="text-sm text-stone-600">{{ t('offline.moveNone') }}</p>
+                </fieldset>
+                <div>
+                    <label for="off-move-reason" class="label">{{ t('offline.moveReason') }}</label>
+                    <input id="off-move-reason" v-model.trim="moveReason" class="field" maxlength="255" data-test="move-reason" :placeholder="t('offline.moveReasonPlaceholder')">
+                </div>
+                <p v-if="error" class="alert-bad text-sm" role="alert">{{ error }}</p>
+            </form>
+            <template #footer>
+                <button type="button" class="btn-secondary" @click="moving = false">{{ t('common.cancel') }}</button>
+                <button type="submit" form="off-move" class="btn-brand" :disabled="busy || !moveTable || moveReason.length < 3">{{ t('offline.moveConfirm') }}</button>
             </template>
         </BaseModal>
         <ToastHost />

@@ -2,6 +2,7 @@
 import { X } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { clearDoneToasts } from '../composables/feedback';
 
 /**
  * Dialog: a bottom sheet on phones, a centred panel from tablets up. Escape and the backdrop close it, focus
@@ -49,6 +50,7 @@ function onKey(e) {
 }
 
 onMounted(async () => {
+    clearDoneToasts();
     previous = document.activeElement;
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';

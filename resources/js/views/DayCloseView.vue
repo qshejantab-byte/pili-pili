@@ -228,13 +228,13 @@ async function addNote() {
                 <div class="panel">
                     <div class="panel-head"><h2 class="section-title">{{ t('dayClose.voidsTitle') }}</h2></div>
                     <div class="space-y-2 p-4 text-sm sm:px-5">
-                        <p>{{ t('dayClose.voidsSummary', { n: report.voids.count, stock: money(report.voids.return_to_stock), waste: money(report.voids.waste) }) }}</p>
+                        <p>{{ t('dayClose.voidsSummary', { n: report.voids.count, stock: money(report.voids.return_to_stock), waste: money(report.voids.waste), none: money(report.voids.no_stock ?? 0) }) }}</p>
                         <p v-if="report.corrections_today.voids || report.corrections_today.reversals_on_earlier_orders || report.corrections_today.payments_on_earlier_orders" class="text-stone-600">
                             {{ t('dayClose.earlierCorrections', { voids: money(report.corrections_today.voids), reversals: money(report.corrections_today.reversals_on_earlier_orders), payments: money(report.corrections_today.payments_on_earlier_orders) }) }}
                         </p>
                         <button v-if="auth.can('reports.voids', 'reports.dayclose', 'dayclose.approve')" type="button" class="btn-ghost btn-sm -ml-2" :aria-expanded="showCorrections" @click="loadCorrections">{{ showCorrections ? t('dayClose.hideDetails') : t('dayClose.showDetails') }}</button>
                         <ul v-if="showCorrections && corrections" class="divide-y divide-line/70 rounded-xl border border-line">
-                            <li v-for="v in corrections.voids" :key="`v${v.id}`" class="px-3 py-2">{{ v.qty }} × {{ v.item_name }} · {{ money(v.amount) }} · {{ v.reason }} · {{ t(`voids.disposition.${v.disposition}`) }} · {{ v.by }}</li>
+                            <li v-for="v in corrections.voids" :key="`v${v.id}`" class="px-3 py-2">{{ v.qty }} × {{ v.item_name }} · {{ money(v.amount) }} · {{ v.reason }} · {{ v.disposition ? t(`voids.disposition.${v.disposition}`) : t('reports.values.no_stock') }} · {{ v.by }}</li>
                             <li v-for="r in corrections.reversals" :key="`r${r.id}`" class="px-3 py-2">{{ t('reversals.line', { method: t(`billing.methods.${r.method}`), amount: money(r.amount) }) }} · {{ r.reason }} · {{ t(`reversals.status.${r.refund_status}`) }} · {{ r.by }}</li>
                         </ul>
                     </div>

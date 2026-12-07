@@ -78,6 +78,10 @@ final class OfflineStore
                 op_seq INTEGER NOT NULL, stock_item_id INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
                 PRIMARY KEY (op_seq, stock_item_id)
             );
+            CREATE TABLE IF NOT EXISTS stock_returned (
+                op_seq INTEGER NOT NULL, stock_item_id INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+                PRIMARY KEY (op_seq, stock_item_id)
+            );
         SQL);
     }
 
@@ -281,19 +285,35 @@ final class OfflineStore
         }
     }
 
+    /** What an offline void gave back to the stock ("back to stock"), in the same transaction as the void. */
+    public function addStockReturn(int $opSeq, array $returned): void
+    {
+        $insert = $this->db->prepare('INSERT INTO stock_returned (op_seq, stock_item_id, quantity) VALUES (?, ?, ?)');
+        foreach ($returned as $stockItemId => $quantity) {
+            $insert->execute([$opSeq, $stockItemId, $quantity]);
+        }
+    }
+
     /**
      * Stock used at the venue that the last snapshot's levels do not include yet: Sends the cloud has not applied,
-     * and Sends applied after that snapshot was taken.
+     * and Sends applied after that snapshot was taken, minus what offline voids gave back the same way.
      *
      * @return array<int, int> stock item id => quantity
      */
     public function stockUsedSinceSnapshot(): array
     {
-        $stmt = $this->db->prepare("SELECT u.stock_item_id, SUM(u.quantity) FROM stock_used u JOIN outbox o ON o.seq = u.op_seq
-            WHERE o.status != 'applied' OR o.done_at > ? GROUP BY u.stock_item_id");
-        $stmt->execute([(float) ($this->get('snapshot_at') ?? 0)]);
+        $since = (float) ($this->get('snapshot_at') ?? 0);
+        $total = [];
+        foreach (['stock_used' => 1, 'stock_returned' => -1] as $table => $sign) {
+            $stmt = $this->db->prepare("SELECT u.stock_item_id, SUM(u.quantity) FROM {$table} u JOIN outbox o ON o.seq = u.op_seq
+                WHERE o.status != 'applied' OR o.done_at > ? GROUP BY u.stock_item_id");
+            $stmt->execute([$since]);
+            foreach ($stmt->fetchAll(PDO::FETCH_KEY_PAIR) as $id => $quantity) {
+                $total[(int) $id] = ($total[(int) $id] ?? 0) + $sign * (int) $quantity;
+            }
+        }
 
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+        return $total;
     }
 
     /** @return list<array<string, mixed>> */

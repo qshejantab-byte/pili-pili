@@ -123,9 +123,11 @@ class CorrectionController extends Controller
         return $request->validate([
             'client_uuid' => ['required', 'uuid'],
             'qty' => ['required', 'integer', 'min:1', 'max:999'],
-            'void_reason_id' => ['required', 'integer'],
+            'void_reason_id' => ['nullable', 'integer', 'required_without:reason_text'],
+            'reason_text' => ['nullable', 'string', 'min:3', 'max:80'],
             'note' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'disposition' => ['required', Rule::in(['return_to_stock', 'waste'])],
+            // Required only for an item with counted stock: VoidService checks it.
+            'disposition' => ['nullable', Rule::in(['return_to_stock', 'waste'])],
         ]);
     }
 

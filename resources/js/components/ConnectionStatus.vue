@@ -37,8 +37,8 @@ const jobsWaiting = computed(() => (h.value.jobs?.queued ?? 0) + (h.value.jobs?.
 </script>
 
 <template>
-    <button v-if="visible" type="button" class="badge cursor-pointer" :class="classes" :aria-label="label" data-test="connection" @click="open = true">
-        <component :is="icon" class="size-3.5" :class="state === 'syncing' && 'animate-spin'" aria-hidden="true" />
+    <button v-if="visible" type="button" class="badge min-w-0 shrink cursor-pointer" :class="classes" :aria-label="label" data-test="connection" @click="open = true">
+        <component :is="icon" class="size-3.5 shrink-0" :class="state === 'syncing' && 'animate-spin'" aria-hidden="true" />
         <span class="max-w-[14rem] truncate">{{ label }}</span>
     </button>
 

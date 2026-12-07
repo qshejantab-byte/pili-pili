@@ -133,7 +133,8 @@ class ReportsTest extends TestCase
         $this->assertSame(0, $this->card($electronic, 'confirmed_without_reference'));
 
         $voids = $this->report('voids');
-        $this->assertSame([(int) OrderItemVoid::sum('amount'), 1_500], [$this->card($voids, 'voided'), $this->card($voids, 'wasted')]);
+        $this->assertSame([(int) OrderItemVoid::sum('amount'), 0], [$this->card($voids, 'voided'), $this->card($voids, 'wasted')], 'nothing with counted stock was wasted');
+        $this->assertSame('no_stock', $this->table($voids, 'voids')['rows'][0]['disposition']);
         $this->assertSame($this->supervisor->name, $this->table($voids, 'voids')['rows'][0]['by']);
     }
 

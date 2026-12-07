@@ -18,6 +18,7 @@ use App\Services\Billing\PaymentService;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\PriceResolver;
 use App\Services\Orders\TableAccess;
+use App\Services\Orders\VoidService;
 use App\Support\BusinessDay;
 use App\Support\ReplayContext;
 use Carbon\CarbonImmutable;
@@ -42,11 +43,13 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 final class OfflineReplay
 {
-    public const TYPES = ['order.open', 'order.add_line', 'order.update_line', 'order.remove_line', 'order.send', 'bill.create', 'payment.cash', 'auth.login', 'auth.login_failed'];
+    public const TYPES = ['order.open', 'order.add_line', 'order.update_line', 'order.remove_line', 'order.send', 'order.void_sent', 'order.transfer',
+        'bill.create', 'payment.cash', 'auth.login', 'auth.login_failed'];
 
     private const PERMISSION = [
         'order.open' => 'orders.create', 'order.add_line' => 'orders.create', 'order.update_line' => 'orders.edit_draft',
-        'order.remove_line' => 'orders.void_draft', 'order.send' => 'orders.send', 'bill.create' => 'bills.print', 'payment.cash' => 'payments.take',
+        'order.remove_line' => 'orders.void_draft', 'order.send' => 'orders.send', 'order.void_sent' => 'orders.void_sent', 'order.transfer' => 'orders.transfer',
+        'bill.create' => 'bills.print', 'payment.cash' => 'payments.take',
     ];
 
     /** Conflicts a manager may override ("apply anyway"): the sale happened at the venue. */
@@ -59,6 +62,7 @@ final class OfflineReplay
         private readonly TableAccess $access,
         private readonly PriceResolver $prices,
         private readonly AuditLogger $audit,
+        private readonly VoidService $voids,
     ) {}
 
     /**
@@ -188,6 +192,8 @@ final class OfflineReplay
                 'order.update_line' => $this->updateLine($user, $p),
                 'order.remove_line' => $this->removeLine($user, $p),
                 'order.send' => $this->send($user, $p, $notes),
+                'order.void_sent' => $this->voidSent($user, $p, $check),
+                'order.transfer' => $this->transfer($user, $p, $check),
                 'bill.create' => $this->createBill($user, $p),
                 'payment.cash' => $this->payCash($user, $p),
             };
@@ -268,9 +274,41 @@ final class OfflineReplay
                 $notes[] = "Stock for {$line->item_name} used the recipe in force offline; the recipe has changed since.";
             }
         }
-        [$batch] = $this->orders->send($user, $order, (string) ($p['send_uuid'] ?? ''), $recipes);
+        $note = is_string($p['note'] ?? null) ? mb_substr(trim($p['note']), 0, 200) : null;
+        [$batch] = $this->orders->send($user, $order, (string) ($p['send_uuid'] ?? ''), $recipes, $note);
 
         return ['order_id' => $order->id, 'batch_id' => $batch->id];
+    }
+
+    /** A void of sent units made at the venue: the same rules as online (reason, stock choice only for counted stock). */
+    private function voidSent(User $user, array $p, callable $check): array
+    {
+        $line = $this->line($p['line'] ?? []);
+        $order = Order::findOrFail($line->order_id);
+        $data = Validator::validate($p, [
+            'void_uuid' => ['required', 'uuid'], 'qty' => ['required', 'integer', 'min:1', 'max:999'],
+            'void_reason_id' => ['nullable', 'integer'], 'reason_text' => ['nullable', 'string', 'max:80'],
+            'note' => ['nullable', 'string', 'max:255'], 'disposition' => ['nullable', Rule::in(['return_to_stock', 'waste'])],
+        ]);
+        $check('table_access', $this->access->canWork($user, $order), "{$user->name} no longer serves this table.");
+        [$void] = $this->voids->voidSent($user, $order, $line, [...$data, 'client_uuid' => $data['void_uuid']]);
+
+        return ['order_id' => $order->id, 'void_id' => $void->id];
+    }
+
+    /**
+     * A move to a free table made at the venue. If someone opened that table in the cloud during the outage the
+     * move is a conflict (orders are never merged); a manager decides.
+     */
+    private function transfer(User $user, array $p, callable $check): array
+    {
+        $order = $this->order($p['order'] ?? []);
+        $to = DiningTable::find($p['table_id'] ?? 0) ?? throw new OfflineConflict('missing_reference', 'The table no longer exists.');
+        $data = Validator::validate($p, ['transfer_uuid' => ['required', 'uuid'], 'reason' => ['required', 'string', 'min:3', 'max:255']]);
+        $check('table_access', $this->access->canWork($user, $order) && $this->access->canServe($user, $to), "{$user->name} no longer serves one of the tables.");
+        $this->orders->transfer($user, $order, $to, trim($data['reason']), $data['transfer_uuid']);
+
+        return ['order_id' => $order->id, 'table_id' => $to->id];
     }
 
     private function createBill(User $user, array $p): array

@@ -19,6 +19,11 @@ export function dismissToast(id) {
     if (i >= 0) toasts.splice(i, 1);
 }
 
+/** A dialog opens: finished "done" messages must not cover its text or its buttons. Errors stay. */
+export function clearDoneToasts() {
+    toasts.filter((x) => x.tone !== 'bad').forEach((x) => dismissToast(x.id));
+}
+
 export const confirmState = ref(null);
 
 /**
