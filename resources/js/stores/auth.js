@@ -27,6 +27,11 @@ export const useAuthStore = defineStore('auth', () => {
         user.value = null;
         permissions.value = [];
         endedReason.value = reason;
+        try {
+            sessionStorage.removeItem('pos.office'); // the next person starts in the front office
+        } catch {
+            /* storage unavailable */
+        }
     }
 
     /** UI hint only. The server refuses anything not allowed. */
@@ -74,9 +79,17 @@ export const useAuthStore = defineStore('auth', () => {
         apply(await api.put('/auth/locale', { locale }));
     }
 
-    /** Where to land after login: waiters go straight to their tables. */
+    /**
+     * Where to land: always the front office first (owner decision), on the first front-office screen this person
+     * may use. Someone with no front-office screen at all lands in the back office, or on their account.
+     */
     function homeRoute() {
-        return can('tables.view_all', 'tables.view_assigned') ? 'service' : 'home';
+        const front = [
+            ['service', ['tables.view_all', 'tables.view_assigned']], ['shift', ['shifts.open_own', 'shifts.close_own', 'shifts.view_all']],
+            ['pending-payments', ['payments.confirm', 'payments.reverse']], ['print-status', ['printers.manage', 'printers.view_health']],
+        ].find(([, perms]) => can(...perms));
+        if (front) return front[0];
+        return can('backoffice.access') ? 'home' : 'account';
     }
 
     async function refresh() {

@@ -26,7 +26,7 @@ The example rows in the templates are only examples. Replace them all.
 | 7 | **Departments and the menu:** fill `pili-menu.csv` → Set-up import → *Menu items* → **Check** → fix → **Import**. New departments are created without a printer: choose each department's printer in **Menu → Departments** | Set-up import, then Menu | Manager | Every item shows the right price; every department has a printer |
 | 8 | **Tables and floor:** add tables (a range such as T1–T20 at once) with their area and seats | Tables | Manager | — |
 | 9 | **Stock:** fill `pili-stock.csv` (count the shelves first; leave the quantity empty for anything not counted yet) → import. Then `pili-recipes.csv` → import | Set-up import, then Stock | Manager | Stock → Levels shows each item; Recipes shows what each dish uses |
-| 10 | **Roles and permissions:** check the starter roles (Waiter, Cashier, Bartender, Manager) and adjust them. Give the reports and stock permissions only to those who need them | Roles | Owner | — |
+| 10 | **Roles and permissions:** check the starter roles (Waiter, Cashier, Bartender, Manager) and adjust them. Give the reports and stock permissions only to those who need them. Only roles with **Access the back office** can switch to the back office (Manager by default) | Roles | Owner | — |
 | 11 | **Users:** create each person from the staff planning sheet: name, username, role, language. Each person types their own PIN on the device | Users | Owner / manager | Each person signs in once |
 | 12 | **Table assignments:** give tables to waiters | Assign tables | Manager | A waiter sees only their tables |
 | 13 | **Void reasons:** check the list (for example "Customer changed mind", "Spilled", "Wrong order") | Settings → Void reasons | Owner | — |

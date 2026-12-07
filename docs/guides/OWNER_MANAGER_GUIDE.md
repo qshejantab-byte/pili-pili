@@ -2,10 +2,23 @@
 
 The Owner controls everything, including who may do what. Managers do what their role allows. Set-up of a new venue: `../SETUP.md`.
 
+## Front office and back office
+The app has two offices, on the same live data:
+
+| Office | For | Screens |
+|---|---|---|
+| **Front office** (Salle) | Running the service | Tables, orders and bills, Till shift, Electronic payments (confirm MoMo/card), Print status |
+| **Back office** (Gestion) | Managing the business | Overview, Day close, Reports, Sync issues, Stock, Pricing, Menu, Floor plan, Assign tables, Printers, Users, Roles, Audit log, Set-up import, Settings |
+
+- **After sign-in, everyone starts in the front office.** The button at the top right switches between the two. On a phone it is in the top bar.
+- **Only people with "Access the back office" see the switch.** The Owner always has it, and the Manager role has it by default. To let another role into the back office (for example a storekeeper), tick it for that role in **Roles**. Waiters and cashiers stay in the front office.
+- **Each office shows only its own screens.** Problems that need attention during service, such as a failed ticket, still appear as a banner in the front office.
+- **Server checks are unchanged:** each back-office action still needs its own permission (for example, reports need a reports permission).
+
 ## Every day
 
 **Before service**
-- **Home:** check the attention list. Look for:
+- **Overview** (back office): check the attention list. Look for:
   - printers down;
   - the print service offline;
   - an earlier day not closed;

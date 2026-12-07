@@ -22,7 +22,7 @@ final class PermissionCatalog
         'stock' => ['stock.view', 'stock.manage', 'stock.recipes', 'stock.receive', 'stock.adjust', 'stock.count'],
         'printers' => ['printers.manage', 'printers.view_health'],
         'reports' => ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.print', 'reports.dayclose', 'reports.stock', 'reports.payments'],
-        'admin' => ['users.manage', 'roles.manage', 'settings.manage', 'audit.view'],
+        'admin' => ['users.manage', 'roles.manage', 'settings.manage', 'audit.view', 'backoffice.access'],
     ];
 
     /**
@@ -38,7 +38,7 @@ final class PermissionCatalog
             'tables.view_all', 'tables.assign', 'tables.transfer', 'orders.create', 'orders.edit_draft', 'orders.send',
             'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all',
             'pricing.apply_discount', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'payments.confirm', 'shifts.view_all',
-            'stock.view', 'printers.view_health', 'reports.sales', 'reports.department', 'reports.voids', 'reports.dayclose', 'reports.payments',
+            'stock.view', 'printers.view_health', 'reports.sales', 'reports.department', 'reports.voids', 'reports.dayclose', 'reports.payments', 'backoffice.access',
         ],
     ];
 

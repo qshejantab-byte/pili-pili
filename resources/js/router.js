@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { officeOf } from './office';
 import { useAuthStore } from './stores/auth';
 
 const routes = [
@@ -45,10 +46,12 @@ router.beforeEach((to) => {
 
     if (to.meta.offline) return true;
     if (auth.needsSetup) return to.name === 'setup' ? true : { name: 'setup' };
-    if (to.name === 'setup') return { name: auth.isAuthenticated ? 'home' : 'login' };
-    if (to.meta.public) return auth.isAuthenticated ? { name: 'home' } : true;
+    if (to.name === 'setup') return { name: auth.isAuthenticated ? auth.homeRoute() : 'login' };
+    if (to.meta.public) return auth.isAuthenticated ? { name: auth.homeRoute() } : true;
     if (!auth.isAuthenticated) return { name: 'login' };
-    if (to.meta.permission && !auth.can(...to.meta.permission)) return { name: 'home' };
+    // The back office only with "Access back office"; everyone else stays in the front office.
+    if (officeOf(to.name) === 'back' && !auth.can('backoffice.access')) return { name: auth.homeRoute() };
+    if (to.meta.permission && !auth.can(...to.meta.permission)) return { name: auth.homeRoute() };
 
     return true;
 });

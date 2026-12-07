@@ -31,6 +31,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Takes cash offline
 
 ## Manager (`guides/OWNER_MANAGER_GUIDE.md`)
+- [ ] Switches between front office and back office with the button at the top right
 - [ ] Assigns tables
 - [ ] Voids a sent item, choosing **back to stock** or **wasted**, with a reason
 - [ ] Gives a discount with a reason

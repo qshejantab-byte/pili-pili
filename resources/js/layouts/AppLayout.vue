@@ -8,12 +8,14 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ConnectionStatus from '../components/ConnectionStatus.vue';
 import LocaleSwitch from '../components/LocaleSwitch.vue';
+import OfficeSwitch from '../components/OfficeSwitch.vue';
 import ConfirmHost from '../components/ui/ConfirmHost.vue';
 import ToastHost from '../components/ui/ToastHost.vue';
 import { api } from '../api';
 import { online } from '../composables/connection';
 import { toast } from '../composables/feedback';
 import { agent } from '../offline/agent';
+import { officeOf } from '../office';
 import { useAuthStore } from '../stores/auth';
 
 const { t } = useI18n();
@@ -22,25 +24,44 @@ const router = useRouter();
 const route = useRoute();
 const drawer = ref(false);
 
-const groups = computed(() => [
+// Front office (running the service) and back office (managing the business): see ../office.js.
+// "My account" belongs to both, so the office stays the one the person was in.
+// Remembered for this browser tab only (a reload on My account keeps the office); signing in always starts in the
+// front office, because login opens a front-office screen.
+const readOffice = () => { try { return sessionStorage.getItem('pos.office'); } catch { return null; } };
+const lastOffice = ref(readOffice() === 'back' ? 'back' : 'front');
+watch(() => route.name, (name) => {
+    lastOffice.value = officeOf(name) ?? lastOffice.value;
+    try { sessionStorage.setItem('pos.office', lastOffice.value); } catch { /* storage unavailable */ }
+}, { immediate: true });
+const office = computed(() => officeOf(route.name) ?? lastOffice.value);
+
+const frontGroups = () => [
     {
-        key: 'service',
+        key: 'front',
         links: [
-            { name: 'home', label: t('nav.home'), icon: House },
             { name: 'service', label: t('nav.service'), icon: LayoutGrid, perm: ['tables.view_all', 'tables.view_assigned'], also: ['order', 'bill'] },
             { name: 'shift', label: t('nav.shift'), icon: Wallet, perm: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] },
             { name: 'pending-payments', label: t('nav.electronic'), icon: BadgeCheck, perm: ['payments.confirm', 'payments.reverse'] },
+            { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },
+        ],
+    },
+];
+const backGroups = () => [
+    {
+        key: 'overview',
+        links: [
+            { name: 'home', label: t('nav.home'), icon: House },
+            { name: 'day-close', label: t('nav.dayClose'), icon: CalendarCheck2, perm: ['reports.dayclose', 'dayclose.approve'] },
+            { name: 'reports', label: t('nav.reports'), icon: ChartColumn, perm: ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.payments', 'reports.print', 'reports.dayclose'] },
+            { name: 'sync-issues', label: t('nav.syncIssues'), icon: RefreshCw, perm: ['dayclose.approve', 'audit.view'] },
         ],
     },
     {
-        key: 'control',
+        key: 'business',
         links: [
-            { name: 'day-close', label: t('nav.dayClose'), icon: CalendarCheck2, perm: ['reports.dayclose', 'dayclose.approve'] },
             { name: 'stock', label: t('nav.stock'), icon: Package, perm: ['stock.view', 'stock.manage', 'stock.receive', 'stock.adjust', 'stock.count', 'stock.recipes', 'reports.stock'] },
             { name: 'pricing', label: t('nav.pricing'), icon: Tag, perm: ['prices.manage', 'events.manage', 'sponsors.manage'] },
-            { name: 'reports', label: t('nav.reports'), icon: ChartColumn, perm: ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.payments', 'reports.print', 'reports.dayclose'] },
-            { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },
-            { name: 'sync-issues', label: t('nav.syncIssues'), icon: RefreshCw, perm: ['dayclose.approve', 'audit.view'] },
         ],
     },
     {
@@ -57,12 +78,14 @@ const groups = computed(() => [
             { name: 'settings', label: t('nav.settings'), icon: Settings, perm: ['settings.manage'] },
         ],
     },
-].map((g) => ({ ...g, links: g.links.filter((l) => !l.perm || auth.can(...l.perm)) })).filter((g) => g.links.length));
+];
+const groups = computed(() => (office.value === 'back' && auth.can('backoffice.access') ? backGroups() : frontGroups())
+    .map((g) => ({ ...g, links: g.links.filter((l) => !l.perm || auth.can(...l.perm)) })).filter((g) => g.links.length));
 
 const allLinks = computed(() => groups.value.flatMap((g) => g.links));
 const isActive = (l) => route.name === l.name || (l.also ?? []).includes(route.name);
-// Phones: the four most used destinations; the rest are one tap away in "More".
-const tabs = computed(() => allLinks.value.filter((l) => ['home', 'service', 'shift', 'pending-payments', 'day-close'].includes(l.name)).slice(0, 3));
+// Phones: the first three places of the current office; the rest are one tap away in "More".
+const tabs = computed(() => allLinks.value.slice(0, 3));
 const inService = computed(() => ['order', 'bill'].includes(route.name));
 const initials = computed(() => (auth.user?.name || '?').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase());
 const roleName = computed(() => (auth.user?.is_owner ? t('home.owner') : (auth.user?.role?.name || t('home.noRole'))));
@@ -89,7 +112,7 @@ const printingProblem = computed(() => {
 
 // Phase 7: offline work that needs a manager's decision, or is still on its way from the venue.
 const sync = ref(null);
-const canSeeSync = computed(() => auth.can('dayclose.approve', 'audit.view'));
+const canSeeSync = computed(() => auth.can('backoffice.access') && auth.can('dayclose.approve', 'audit.view'));
 const syncProblem = computed(() => {
     if (!sync.value) return null;
     if (sync.value.conflicts) return t('sync.alert', { n: sync.value.conflicts });
@@ -125,16 +148,17 @@ async function logout() {
             <span class="grid size-9 place-items-center rounded-[0.625rem] bg-brand-600 text-sm font-bold shadow-(--shadow-ember)" aria-hidden="true">P</span>
             <span class="min-w-0 flex-1 truncate font-semibold tracking-tight">{{ auth.settings.venue_name }}</span>
             <ConnectionStatus dark />
-            <RouterLink :to="{ name: 'account' }" class="grid size-11 place-items-center rounded-full bg-white/10 text-xs font-semibold ring-1 ring-white/15" :aria-label="t('nav.account')">{{ initials }}</RouterLink>
+            <OfficeSwitch :office="office" dark compact />
+            <RouterLink :to="{ name: 'account' }" class="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold ring-1 ring-white/15" :aria-label="t('nav.account')">{{ initials }}</RouterLink>
         </header>
 
         <!-- ── Tablet rail / desktop sidebar: the login panel's night, lit by its ember glow ── -->
         <nav class="print:hidden! surface-night sticky top-0 z-30 hidden h-dvh shrink-0 flex-col text-night-300 md:flex md:w-[5.5rem] xl:w-[16.5rem]" :aria-label="t('nav.toggle')">
-            <RouterLink :to="{ name: 'home' }" class="flex h-[4.25rem] shrink-0 items-center gap-3 px-6 xl:px-5" :title="auth.settings.venue_name">
+            <RouterLink :to="{ name: office === 'back' ? 'home' : auth.homeRoute() }" class="flex h-[4.25rem] shrink-0 items-center gap-3 px-6 xl:px-5" :title="auth.settings.venue_name">
                 <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-base font-bold text-white shadow-(--shadow-ember)" aria-hidden="true">P</span>
                 <span class="hidden min-w-0 xl:block">
                     <span class="block truncate text-[0.9375rem] font-semibold tracking-tight text-white">{{ auth.settings.venue_name }}</span>
-                    <span class="block text-xs text-night-400">PILI POS</span>
+                    <span class="block text-xs font-medium" :class="office === 'back' ? 'text-brand-300' : 'text-night-400'" data-test="office-label">{{ t(`nav.office.${office}`) }}</span>
                 </span>
             </RouterLink>
             <div class="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-color:rgb(255_255_255/0.18)_transparent] [scrollbar-width:thin]">
@@ -182,7 +206,10 @@ async function logout() {
                 <RouterLink v-if="agent.reachable" :to="{ name: 'offline' }" class="btn-brand btn-sm shrink-0" data-test="work-offline">{{ t('offline.work') }}</RouterLink>
             </div>
             <main class="mx-auto w-full max-w-[90rem] px-4 pt-6 pb-32 sm:px-6 md:px-8 md:pt-8 md:pb-10 xl:px-10" :class="inService && 'pb-36'">
-                <div class="-mt-3 mb-2 hidden justify-end md:flex xl:hidden print:hidden!"><ConnectionStatus /></div>
+                <div v-if="!inService" class="-mt-2 mb-4 hidden items-center justify-end gap-3 md:flex print:hidden!">
+                    <span class="xl:hidden"><ConnectionStatus /></span>
+                    <OfficeSwitch :office="office" />
+                </div>
                 <RouterLink
                     v-if="printingProblem && !['print-status', 'home'].includes(route.name)"
                     :to="{ name: 'print-status' }"
@@ -236,6 +263,7 @@ async function logout() {
                         </div>
                         <button type="button" class="btn-ghost btn-icon" :aria-label="t('common.close')" @click="drawer = false"><X class="size-5" aria-hidden="true" /></button>
                     </div>
+                    <div v-if="auth.can('backoffice.access')" class="px-5 pt-4"><OfficeSwitch :office="office" /></div>
                     <div v-for="g in groups" :key="g.key" class="px-3 pt-4">
                         <p class="eyebrow mb-1 px-3">{{ t(`nav.groups.${g.key}`) }}</p>
                         <RouterLink v-for="l in g.links" :key="l.name" :to="{ name: l.name }" class="flex min-h-12 items-center gap-3 rounded-xl px-3 font-medium" :class="isActive(l) ? 'bg-brand-50 text-brand-800' : 'text-stone-800 active:bg-stone-100'">

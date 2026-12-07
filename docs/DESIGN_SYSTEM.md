@@ -75,6 +75,11 @@ The login page is the reference. Its visual DNA, used everywhere after sign-in:
 **Icons:** Lucide only (`lucide-vue-next`), 16 to 20 px in text, 20 to 24 px in navigation, `aria-hidden` when next to a label.
 
 ## 5. Layout and navigation
+- **Two offices:**
+  - **front office** (running the service) and **back office** (managing the business), listed in `resources/js/office.js`;
+  - the navigation shows only the current office's screens;
+  - the switch (`OfficeSwitch`) sits at the top right, or in the phone top bar, for people with `backoffice.access`;
+  - signing in always opens the front office.
 - **Navigation:**
   - **Tablet and desktop:** a night rail with permission-filtered groups (Service, Control, Set-up). On wide screens it shows labels; at tablet size it shows icons with titles. The active page has a lit ember edge.
   - **Phones:** a dark floating dock with the three most used places, plus **More**, which opens everything else.
