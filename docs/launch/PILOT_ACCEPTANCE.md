@@ -35,7 +35,7 @@
 - [ ] Paper fallback at the till (order pads, calculator, receipt book)
 
 ## B. Printers (each physical printer)
-Fill one column per printer. Details: `../PRINT_AGENT.md`.
+Follow `VENUE_TEST_PACKAGE.md` and record each printer in `VENUE_TEST_RESULTS.md`; then fill one column per printer here.
 
 | # | Check | Kitchen | Bar | Till | Other |
 |---|---|---|---|---|---|

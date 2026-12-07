@@ -63,10 +63,11 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 
 **Limitations (honest):**
 
-1. **"Printed" means "the printer accepted the data."** Raw port-9100 printing has no confirmation that paper actually came out. A paper jam, an open cover or an empty roll *after* the printer accepted the data cannot be detected. Paper-out is detected **before** printing on printers that answer the ESC/POS status request (`DLE EOT 4`); many do, but not all.
-2. **A stopped agent can cause one duplicate.** If the PC loses power or the agent is killed *while sending a ticket*, nobody can know whether it came out. The agent reports it as failed, and the retry is printed with **"RETRY - CHECK FOR A DUPLICATE"** so staff can throw away a duplicate. We prefer a possible duplicate to a lost order.
+1. **"Printed" means "the printer accepted the data."** Raw port-9100 printing has no confirmation that paper actually came out. A paper jam, an open cover or an empty roll *after* the printer accepted the data cannot be detected. Paper-out is noticed by the check made every 15 seconds, on printers that answer the ESC/POS status request (`DLE EOT 4`); many do, but not all. New tickets then go to the backup printer. Without a working backup the ticket is still sent to the printer that is out of paper.
+2. **A stopped agent can cause one duplicate.** If the PC loses power or the agent is killed *while sending a ticket*, nobody can know whether it came out. The agent reports it as failed, and the retry is printed with **"RETRY - CHECK FOR A DUPLICATE"** so staff can throw away a duplicate. This mark is on order tickets only: a repeated bill, receipt or CANCEL ticket has none. We prefer a possible duplicate to a lost order.
 3. **A dead ticket that later turns out to have printed.** This is very rare. The server records it ("printed late" in the audit log). If it had already been sent to the backup, two copies exist.
-4. **Internet down.** Printing needs the server. With the internet down, tickets wait on the server and print when the connection returns. Ordering and printing during an outage over the venue network alone is phase 7 (offline mode).
+4. **Internet down.** Tickets already on the server wait there and print when the connection returns. New orders print during the outage only with the offline service installed ([OFFLINE_OPERATION.md](OFFLINE_OPERATION.md)).
+5. **Backup with another paper width.** A ticket moved to its backup keeps the line length of the original printer. Use a backup with the same paper width.
 
 ## 4. Recovery: what to do when…
 
@@ -80,7 +81,7 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 | Text is cut off or there are wide margins | The paper width setting does not match the printer. |
 | The venue PC was replaced | Install on the new PC with a **new** print service, then *Remove access* for the old one in *Printers → Print services*. |
 | The key (config.json) leaked or was lost | *Remove access* for that print service; it stops at once. Create a new one and replace `config.json`. |
-| Update the agent | Copy the new `agent` folder over the old one, keeping `config.json` and `data\`. The supervisor restarts it within 5 seconds, or restart the task. |
+| Update the agent | Stop the tasks first, back up, replace the program files, start again: [launch/VENUE_TEST_PACKAGE.md](launch/VENUE_TEST_PACKAGE.md) §4, with the rollback. A running agent does not notice new files by itself. |
 | Remove the agent | `powershell -ExecutionPolicy Bypass -File install\uninstall-agent.ps1` (keeps `config.json` and `data\`). |
 
 Useful commands, run in `C:\pili-agent`:

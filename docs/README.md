@@ -16,6 +16,8 @@
 | [SETUP.md](SETUP.md) | Clean set-up sequence and the CSV templates |
 | [launch/TRAINING_CHECKLIST.md](launch/TRAINING_CHECKLIST.md) | One sheet per person |
 | [launch/USABILITY_REVIEW.md](launch/USABILITY_REVIEW.md) | The screens to evaluate with real staff, and how |
+| [launch/VENUE_TEST_PACKAGE.md](launch/VENUE_TEST_PACKAGE.md) | Parts A and B at the venue: information to confirm, printer requirements and tests, agent upgrade and rollback |
+| [launch/VENUE_TEST_RESULTS.md](launch/VENUE_TEST_RESULTS.md) | The results sheets (Pass / Fail / Not tested) |
 | [launch/PILOT_ACCEPTANCE.md](launch/PILOT_ACCEPTANCE.md) | Venue acceptance: printers, devices, Wi-Fi, outage, payments, backup, training, rehearsal, pilot, sign-off |
 | [launch/GO_LIVE_READINESS.md](launch/GO_LIVE_READINESS.md) | What must be true before asking for go-live |
 | [launch/DEPLOYMENT.md](launch/DEPLOYMENT.md) | Deployment, backups, updates and rollback |

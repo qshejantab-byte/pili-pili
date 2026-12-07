@@ -106,8 +106,8 @@ There are no queue workers: the app does not queue jobs. Sessions, cache and the
 Any sales recorded after that backup are lost by a restore, which is why updates happen with the venue closed. If service already happened on the new version, do not restore: fix forward and contact support.
 
 **Venue agent:**
-- copy the new `agent` folder over the old one, keeping `config.json` and `data\`;
-- roll back by copying the old folder back.
+- follow `VENUE_TEST_PACKAGE.md` §4 (stop, back up, replace the program files, verify);
+- roll back the program files only, never `data\`.
 
 ## 5. Starting again (empty system)
 

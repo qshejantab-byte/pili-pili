@@ -48,3 +48,6 @@ Thumbs.db
 /agent/config.json
 /agent/data/
 /storage/fake-printers/
+
+# Printable venue test package and agent archive (built from git)
+/storage/venue-package/
