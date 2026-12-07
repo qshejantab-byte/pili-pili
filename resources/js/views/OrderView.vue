@@ -1,12 +1,13 @@
 <script setup>
 import {
-    ArrowLeft, Ban, Check, ChefHat, CircleAlert, Clock3, Minus, PencilLine, Plus, Printer, Receipt, RotateCcw, Search, Send, Tag, Trash2, X,
+    ArrowLeft, ArrowRightLeft, Ban, Check, ChefHat, CircleAlert, Clock3, Minus, PencilLine, Plus, Printer, Receipt, RotateCcw, Search, Send, Tag, Trash2, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import BaseModal from '../components/BaseModal.vue';
 import VoidDialog from '../components/corrections/VoidDialog.vue';
+import TransferDialog from '../components/orders/TransferDialog.vue';
 import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
 import { api, ApiError } from '../api';
 import { confirmAction, toast } from '../composables/feedback';
@@ -246,6 +247,15 @@ async function cancelOrder() {
 
 const jobIcon = { queued: Clock3, sending: Printer, printed: Check, dead: CircleAlert, cancelled: Ban };
 const jobTone = { queued: 'badge-neutral', sending: 'badge-info', printed: 'badge-ok', dead: 'badge-bad', cancelled: 'badge-neutral' };
+// Moving the order to a free table (orders.transfer).
+const moving = ref(false);
+function moved(result) {
+    order.value = result;
+    moving.value = false;
+    toast(t('transfer.done', { table: result.table.name }));
+}
+const movedFrom = computed(() => order.value?.transfers?.at(-1)?.from ?? null);
+
 const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok', amending: 'badge-pending', void: 'badge-neutral' };
 </script>
 
@@ -261,10 +271,14 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                 <p class="mt-0.5 flex items-center gap-2 text-sm text-stone-600">
                     <span class="truncate">{{ order.waiter.name }}</span>
                     <span :class="statusTone[order.status]">{{ t(`order.status.${order.status}`) }}</span>
+                    <span v-if="movedFrom" class="hidden items-center gap-1 text-stone-500 sm:inline-flex" data-test="moved-from"><ArrowRightLeft class="size-3.5" aria-hidden="true" />{{ t('transfer.from', { table: movedFrom }) }}</span>
                     <span v-if="pending" class="inline-flex items-center gap-1 text-stone-500" role="status"><LoadingSpinner />{{ t('order.saving') }}</span>
                 </p>
             </div>
             <div v-else class="flex-1"><LoadingSpinner /></div>
+            <button v-if="order && can('orders.transfer') && ['open', 'billed'].includes(order.status)" type="button" class="btn-secondary btn-icon shrink-0 sm:px-4" :aria-label="t('transfer.move')" data-test="move-order" @click="moving = true">
+                <ArrowRightLeft class="size-5" aria-hidden="true" /><span class="hidden sm:inline">{{ t('transfer.move') }}</span>
+            </button>
             <RouterLink v-if="order && canBill && (hasSent || order.status !== 'open')" :to="{ name: 'bill', params: { id: orderId } }" class="btn-primary shrink-0">
                 <Receipt class="size-5" aria-hidden="true" /><span class="hidden sm:inline">{{ t('order.billAndPay') }}</span><span class="sm:hidden">{{ t('billing.title') }}</span>
             </RouterLink>
@@ -443,6 +457,8 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                 <button type="submit" form="line-editor" class="btn-primary" :disabled="!editing.qty || Number(editing.qty) < 1">{{ t('common.save') }}</button>
             </template>
         </BaseModal>
+
+        <TransferDialog v-if="moving && order" :order="order" @close="moving = false" @moved="moved" />
 
         <VoidDialog
             v-if="voiding"

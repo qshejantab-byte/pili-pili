@@ -21,6 +21,7 @@ final class OrderPresenter
             'batches.user:id,name',
             'batches.printJobs' => fn ($q) => $q->orderBy('id'),
             'batches.printJobs.printer:id,name',
+            'transfers.fromTable:id,name', 'transfers.toTable:id,name', 'transfers.user:id,name',
         ]);
 
         $lines = $order->lines;
@@ -52,6 +53,10 @@ final class OrderPresenter
                 'status' => $l->status,
                 'send_batch_id' => $l->send_batch_id,
                 'client_uuid' => $l->client_uuid,
+            ])->values(),
+            // Moves to another table (who, when, why); the order keeps everything else.
+            'transfers' => $order->transfers->map(fn ($m) => [
+                'from' => $m->fromTable->name, 'to' => $m->toTable->name, 'by' => $m->user->name, 'reason' => $m->reason, 'at' => $m->created_at->toIso8601String(),
             ])->values(),
             'batches' => $order->batches->map(fn (SendBatch $b) => [
                 'id' => $b->id,

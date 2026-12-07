@@ -1005,4 +1005,12 @@ export default {
         file: 'Fichier (CSV)', check: 'Vérifier le fichier', import: 'Importer {n} lignes', ok: 'Aucun problème dans {n} lignes.', problems: 'Corrigez ces problèmes, puis vérifiez à nouveau :',
         row: 'Ligne {row}', warnings: 'À noter', done: 'Importé : {n} lignes.', preview: 'Premières lignes',
     },
+    transfer: {
+        move: 'Déplacer', title: 'Déplacer {table} vers une autre table', pick: 'Choisissez une table libre', choose: 'Choisissez une table',
+        note: 'Les articles, les prix, l’addition et les paiements suivent la commande. Rien n’est réimprimé et le stock ne change pas.',
+        none: 'Aucune table libre que vous pouvez servir pour le moment. Une table occupée ne peut pas recevoir cette commande : les commandes ne sont jamais fusionnées.',
+        reason: 'Raison', reasonPlaceholder: 'ex. Les clients sont passés à l’intérieur',
+        quick: { moved: 'Clients déplacés', bigger: 'Besoin d’une plus grande table', reservation: 'Table réservée' },
+        confirm: 'Déplacer vers {table}', done: 'Commande déplacée vers {table}.', from: 'Venue de {table}',
+    },
 };

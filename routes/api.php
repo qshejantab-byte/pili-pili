@@ -209,6 +209,7 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::post('/orders/{order}/send', [OrderController::class, 'send'])->middleware('permission:orders.send');
     Route::post('/orders/{order}/batches/{batch}/reprint', [OrderController::class, 'reprint'])->middleware('permission:orders.reprint');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('permission:orders.void_draft');
+    Route::post('/orders/{order}/transfer', [OrderController::class, 'transfer'])->middleware(['permission:orders.transfer', 'throttle:30,1']);
 
     Route::get('/print-jobs', [PrintJobController::class, 'index'])->middleware('permission:printers.manage|printers.view_health');
 

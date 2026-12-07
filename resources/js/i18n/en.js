@@ -1004,4 +1004,12 @@ export default {
         file: 'File (CSV)', check: 'Check the file', import: 'Import {n} rows', ok: 'No problem found in {n} rows.', problems: 'Fix these problems, then check again:',
         row: 'Row {row}', warnings: 'Please note', done: 'Imported: {n} rows.', preview: 'First rows',
     },
+    transfer: {
+        move: 'Move', title: 'Move {table} to another table', pick: 'Choose a free table', choose: 'Choose a table',
+        note: 'Items, prices, the bill and payments move with the order. Nothing is printed again and stock is not touched.',
+        none: 'No free table you can serve right now. An occupied table cannot take this order: orders are never merged.',
+        reason: 'Reason', reasonPlaceholder: 'e.g. Customers moved inside',
+        quick: { moved: 'Customers moved', bigger: 'Bigger table needed', reservation: 'Table needed for a reservation' },
+        confirm: 'Move to {table}', done: 'Order moved to {table}.', from: 'Moved from {table}',
+    },
 };

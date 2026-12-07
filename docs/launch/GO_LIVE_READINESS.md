@@ -47,7 +47,7 @@ Status as of the end of Phase 9 (development). ✅ = done and verified, ⏳ = to
 | Pilot accepted (`PILOT_ACCEPTANCE.md`) | ⏳ |
 
 ## 6. Known limits to accept or plan around
-- Moving an order to another table is not available (the `orders.transfer` permission has no screen yet). Keep the order on its first table.
+- Moving an order works only to a **free** table; orders are never merged (owner decision). Moves need the internet (not offline).
 - Stock never blocks a sale; low stock is only an alert.
 - Offline: no MoMo/card, voids of sent items, discounts, splits or refunds; stock entries wait for the internet.
 - Reports print from the browser (A4 / PDF); there is no scheduled e-mail of reports.

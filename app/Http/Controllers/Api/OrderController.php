@@ -107,6 +107,22 @@ class OrderController extends Controller
         ], 201);
     }
 
+    /** Moves the order to a free table (orders.transfer). An occupied table is refused; orders are never merged. */
+    public function transfer(Request $request, Order $order): JsonResponse
+    {
+        $data = $request->validate([
+            'table_id' => ['required', 'integer', 'exists:dining_tables,id'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+            'client_uuid' => ['required', 'uuid'],
+        ]);
+        $to = DiningTable::findOrFail($data['table_id']);
+        $this->access->assertWork($request->user(), $order);
+        $this->access->assertServe($request->user(), $to);
+        $this->orders->transfer($request->user(), $order, $to, trim($data['reason']), $data['client_uuid']);
+
+        return response()->json(OrderPresenter::present($order->refresh()));
+    }
+
     public function cancel(Request $request, Order $order): JsonResponse
     {
         $this->access->assertWork($request->user(), $order);

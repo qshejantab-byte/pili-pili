@@ -21,7 +21,7 @@ Before **Send**, you can change or remove items freely. **After Send**, only a p
 2. The customer pays the cashier (or you, if your role allows taking payments).
 
 ## Good habits
-- **One order per table.** If the customers move to another table, keep serving them on the **original** table's order. Moving an order to another table is not available in this version. Do not open a second order for the same customers.
+- **One order per table.** If the customers move to another table, a person with the "Move orders" permission taps **Move** on the order, picks a **free** table and gives a reason. Everything moves with the order (items, bill, payments); nothing is printed again. A table that already has an order cannot take another one: orders are never merged. Never open a second order for the same customers.
 - **Send** as soon as the customer has ordered: the kitchen only knows what is sent.
 - **A ticket says "COPY":** it is a reprint. **"RETRY - CHECK FOR A DUPLICATE":** check the kitchen did not already get it.
 - **Opened a table by mistake** (nothing sent)? Use **Cancel this order**.

@@ -52,6 +52,11 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function transfers(): HasMany
+    {
+        return $this->hasMany(OrderTransfer::class)->orderBy('id');
+    }
+
     public function batches(): HasMany
     {
         return $this->hasMany(SendBatch::class);

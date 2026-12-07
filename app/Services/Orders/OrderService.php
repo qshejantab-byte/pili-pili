@@ -8,6 +8,7 @@ use App\Models\DiningTable;
 use App\Models\Item;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderTransfer;
 use App\Models\Printer;
 use App\Models\PrintJob;
 use App\Models\SendBatch;
@@ -336,6 +337,64 @@ final class OrderService
 
             return $created;
         });
+    }
+
+    /**
+     * Moves an open (or billed, not yet paid) order to another table. The destination must be active and free:
+     * a table that already has an active order is refused, never merged. Only the order's table changes:
+     * items, prices, bills, payments, tickets, stock and history stay exactly as they are. No ticket is printed.
+     * Both tables are locked (in id order, so two moves cannot deadlock); the database's one-active-order-per-table
+     * index is the final guard against two moves to the same table at once.
+     */
+    public function transfer(User $actor, Order $order, DiningTable $to, string $reason, string $clientUuid): Order
+    {
+        if ($done = OrderTransfer::where('client_uuid', $clientUuid)->first()) {
+            if ($done->order_id !== $order->id || $done->to_table_id !== $to->id) {
+                throw PosConflict::because('duplicate_request');
+            }
+
+            return $order->refresh(); // the same request again (double tap, lost answer)
+        }
+
+        try {
+            return DB::transaction(function () use ($actor, $order, $to, $reason, $clientUuid) {
+                $fromId = Order::query()->whereKey($order->id)->value('dining_table_id');
+                $tables = DiningTable::query()->whereKey([$fromId, $to->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+                if ($order->dining_table_id !== $fromId) {
+                    throw PosConflict::because('try_again'); // moved by someone else meanwhile
+                }
+                [$from, $to] = [$tables[$fromId], $tables[$to->id]];
+
+                if (! in_array($order->status, Order::ACTIVE_STATUSES, true)) {
+                    throw PosConflict::because('transfer_not_active');
+                }
+                if ($from->id === $to->id) {
+                    throw PosConflict::because('transfer_same_table');
+                }
+                if (! $to->active) {
+                    throw PosConflict::because('table_inactive');
+                }
+                if ($to->activeOrder()->exists()) {
+                    throw PosConflict::because('transfer_table_busy', ['table' => $to->name]);
+                }
+
+                $order->forceFill(['dining_table_id' => $to->id])->save();
+                $to->forceFill(['status' => $from->status === 'free' ? 'occupied' : $from->status])->save();
+                $from->forceFill(['status' => 'free'])->save();
+                $transfer = OrderTransfer::create([
+                    'order_id' => $order->id, 'from_table_id' => $from->id, 'to_table_id' => $to->id, 'user_id' => $actor->id,
+                    'reason' => $reason, 'business_date' => BusinessDay::today(), 'client_uuid' => $clientUuid,
+                ]);
+                $this->audit->record('order.transferred', $order, ['table' => $from->name, 'dining_table_id' => $from->id],
+                    ['table' => $to->name, 'dining_table_id' => $to->id], ['reason' => $reason, 'transfer_id' => $transfer->id]);
+
+                return $order;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another device put an order on that table at the same moment (the one-order-per-table index).
+            throw PosConflict::because('transfer_table_busy', ['table' => $to->name]);
+        }
     }
 
     /** Closes an order that never sent anything (opened by mistake), freeing the table. */

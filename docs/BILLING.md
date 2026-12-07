@@ -270,3 +270,18 @@ MTN MoMo and Pesapal plug into the existing flow: `PaymentService` stays the onl
 | Resolve an incident | `payments.confirm` |
 
 **Audit actions:** `payment.provider_requested`, `payment.provider_refused`, `payment.provider_unreachable`, `payment.provider_verified`, `payment.confirmed` (source provider), `payment.failed`, `payment.refund_requested`, `payment.refund_failed`, `payment.refunded`, `payment.incident_opened`, `payment.incident_resolved`.
+
+
+## Moving an order to another table (orders.transfer)
+
+Owner decision: **an order moves only to a free table; a table that already has an open order is refused. Orders are never merged.**
+
+- **Who:** `orders.transfer`, plus access to both tables: `tables.view_all`, or both assigned to the person. The order keeps its waiter.
+- **What can move:** an open order, or a billed one not yet paid. A paid or cancelled order cannot.
+- **What moves:** only the order's table. Items, prices, promotions, bills, payments, sent tickets, stock movements and audit history stay exactly as they were. No ticket prints and no stock is deducted.
+- **The record:** each move is a permanent `order_transfers` row (from, to, who, when, reason, business day) plus an `order.transferred` audit entry. The order screen shows "Moved from T1".
+- **Safety:**
+  - both tables and the order are locked in one transaction (tables in id order, so two moves cannot deadlock);
+  - the database's one-active-order-per-table index is the final guard: two moves to the same table at the same instant give exactly one success (verified with two real processes);
+  - a retried request (same id) moves once.
+- **Offline:** moves need the internet, because the venue agent has no move. Offline work refers to orders by id, never by table, so work on a moved order still syncs. If, during an outage, the cloud moves an order onto a table and someone opens that same table offline at the venue, the offline order becomes the existing `table_busy` sync conflict for a manager. It is never merged.
