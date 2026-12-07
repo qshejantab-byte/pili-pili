@@ -47,7 +47,8 @@ const can = (key) => auth.can(key);
 // A billed order still takes items: the server reopens it and the next bill is a new version.
 const isOpen = computed(() => ['open', 'billed'].includes(order.value?.status));
 const canBill = computed(() => auth.can('bills.print', 'bills.reprint', 'payments.take', 'payments.confirm', 'orders.view_all'));
-const categories = computed(() => menus.value.flatMap((m) => m.categories.map((c) => ({ ...c, menuName: m.name }))));
+// Families (categories): the waiter picks a family, then its items.
+const categories = computed(() => menus.value.flatMap((m) => m.categories));
 const category = computed(() => categories.value.find((c) => c.id === categoryId.value) ?? null);
 const shownItems = computed(() => {
     const q = search.value.trim().toLowerCase();
@@ -56,6 +57,7 @@ const shownItems = computed(() => {
 });
 const drafts = computed(() => order.value?.lines.filter((l) => l.status === 'draft') ?? []);
 const draftQty = computed(() => Object.fromEntries(drafts.value.reduce((m, l) => m.set(l.item_id, (m.get(l.item_id) ?? 0) + l.qty), new Map())));
+const familyDraft = (family) => family.items.reduce((n, i) => n + (draftQty.value[i.id] ?? 0), 0);
 const draftTotal = computed(() => drafts.value.reduce((sum, l) => sum + l.qty * l.unit_price, 0));
 const sentBatches = computed(() => (order.value?.batches ?? []).map((b) => ({
     ...b,
@@ -92,7 +94,7 @@ async function loadMenu() {
     if (!can('orders.create')) return;
     const m = await api.get('/pos/menu');
     menus.value = m.data;
-    if (!categories.value.some((c) => c.id === categoryId.value)) categoryId.value = categories.value[0]?.id ?? null;
+    if (!categories.value.some((c) => c.id === categoryId.value)) categoryId.value = null;
 }
 
 const queue = createSerialQueue({
@@ -290,19 +292,7 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
             <p v-if="order?.status === 'billed'" class="alert-info mb-3">{{ t('order.billedHint') }}</p>
         </div>
 
-        <div v-if="order" class="grid grid-cols-1 gap-4 px-4 pb-4 sm:px-6 md:grid-cols-[minmax(0,1fr)_19rem] md:px-8 lg:grid-cols-[minmax(0,1fr)_23rem] xl:grid-cols-[12rem_minmax(0,1fr)_24rem]">
-            <!-- ── Categories (wide screens: a rail) ── -->
-            <nav v-if="can('orders.create') && isOpen && categories.length" class="hidden xl:block" :aria-label="t('menu.categories')">
-                <ul class="sticky top-24 space-y-1">
-                    <li v-for="c in categories" :key="c.id">
-                        <button type="button" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3.5 text-left text-[0.9375rem] font-medium transition-colors" :class="c.id === categoryId && !search.trim() ? 'surface-night text-white shadow-(--shadow-raise)' : 'text-stone-700 hover:bg-stone-900/5'" :aria-pressed="c.id === categoryId && !search.trim()" @click="categoryId = c.id; search = ''">
-                            <span class="truncate">{{ c.name }}</span>
-                            <span class="num rounded-full px-1.5 text-xs" :class="c.id === categoryId && !search.trim() ? 'bg-brand-600 text-white' : 'text-stone-600'">{{ c.items.length }}</span>
-                        </button>
-                    </li>
-                </ul>
-            </nav>
-
+        <div v-if="order" class="grid grid-cols-1 gap-4 px-4 pb-4 sm:px-6 md:grid-cols-[minmax(0,1fr)_19rem] md:px-8 lg:grid-cols-[minmax(0,1fr)_23rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
             <!-- ── Menu ── -->
             <div v-if="can('orders.create') && isOpen" class="min-w-0 space-y-3" :class="pane === 'menu' ? 'block' : 'hidden md:block'">
                 <div class="relative">
@@ -310,11 +300,34 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                     <Search class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-stone-400" aria-hidden="true" />
                     <input id="osearch" v-model="search" type="search" class="field pl-10" :placeholder="t('menu.searchPlaceholder')" autocomplete="off">
                 </div>
-                <div v-if="!search.trim()" class="scroll-row xl:hidden">
-                    <button v-for="c in categories" :key="c.id" type="button" class="chip" :aria-pressed="c.id === categoryId" @click="categoryId = c.id">{{ c.name }}</button>
-                </div>
                 <p v-if="!categories.length" class="alert-neutral">{{ t('order.menuEmpty') }}</p>
                 <p v-else-if="search.trim() && !shownItems.length" class="text-stone-600">{{ t('menu.noResults') }}</p>
+
+                <!-- Step 1: the families -->
+                <template v-if="!search.trim() && !category && categories.length">
+                    <h2 class="section-title">{{ t('order.chooseFamily') }}</h2>
+                    <ul class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" data-test="families">
+                        <li v-for="c in categories" :key="c.id">
+                            <button
+                                type="button"
+                                class="surface-night relative flex min-h-[5.5rem] w-full flex-col justify-between gap-1 rounded-2xl p-3.5 text-left text-white shadow-(--shadow-card) transition-transform duration-150 select-none active:scale-[0.97]"
+                                @click="categoryId = c.id"
+                            >
+                                <span class="pr-7 text-base leading-snug font-semibold tracking-tight [overflow-wrap:break-word]">{{ c.name }}</span>
+                                <span class="text-sm text-night-400">{{ t('order.itemsN', c.items.length) }}</span>
+                                <span v-if="familyDraft(c)" class="num absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white" :aria-label="t('order.inTicket', { n: familyDraft(c) })">{{ familyDraft(c) }}</span>
+                            </button>
+                        </li>
+                    </ul>
+                </template>
+
+                <!-- Step 2: the items of the family -->
+                <div v-if="!search.trim() && category" class="flex items-center gap-2">
+                    <button type="button" class="btn-secondary btn-sm min-h-11" data-test="back-to-families" @click="categoryId = null">
+                        <ArrowLeft class="size-4" aria-hidden="true" />{{ t('order.allFamilies') }}
+                    </button>
+                    <h2 class="section-title truncate text-lg">{{ category.name }}</h2>
+                </div>
                 <ul class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     <li v-for="item in shownItems" :key="item.id">
                         <button

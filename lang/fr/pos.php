@@ -139,6 +139,9 @@ return [
             'mobile_money_full_only' => 'les paiements mobile money via Pesapal ne se remboursent qu\'en totalité.',
         ],
     ],
+    'products' => [
+        'unit_locked' => 'L’unité ne peut plus changer : ce produit a déjà un historique de stock.',
+    ],
     'stock' => [
         'quantity_invalid' => 'Saisissez une quantité valide.',
         'too_precise' => 'Cette quantité a trop de décimales pour cette unité.',
@@ -156,13 +159,9 @@ return [
         'name' => 'Obligatoire, 80 caractères au plus.',
         'price' => 'Saisissez le prix en RWF sans décimales, par exemple 3500.',
         'duplicate_row' => 'Identique à la ligne :row.',
-        'item_exists' => 'Cet article existe déjà dans ce menu et cette catégorie.',
-        'stock_exists' => 'Un article de stock porte déjà ce nom.',
-        'new_department' => 'Le département « :name » sera créé sans imprimante. Choisissez son imprimante dans Menu → Départements.',
+        'item_exists' => 'Cet article existe déjà dans cette famille.',
+        'new_department' => 'Le département « :name » sera créé sans imprimante. Choisissez son imprimante dans Produits → Départements.',
         'not_counted' => '« :name » n\'a pas de quantité de départ : il apparaîtra comme pas encore compté.',
         'unit' => 'Unité inconnue. Utilisez : :units.',
-        'no_menu_item' => 'Aucun article du menu ne porte ce nom. Importez d\'abord le menu.',
-        'ambiguous_item' => 'Plusieurs articles du menu portent ce nom. Renommez-en un dans Menu d\'abord.',
-        'no_stock_item' => 'Aucun article de stock actif ne porte ce nom. Importez d\'abord les articles de stock.',
     ],
 ];

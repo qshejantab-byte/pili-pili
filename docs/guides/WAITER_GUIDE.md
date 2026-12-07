@@ -9,7 +9,7 @@ Keep this near the service station. Training takes about 30 minutes, including p
 
 ## Taking an order
 1. Tap the **table**. A new order opens, or the one already there.
-2. Tap the **items**. Use **+ / −** to change the quantity.
+2. Tap a **family** (Beers, Grills…), then tap the **items**. **Families** takes you back to the list of families. Use **+ / −** to change the quantity.
 3. Add a **Note** for the kitchen or bar (for example "no onions", "well done").
 4. Check the order with the customer, then tap **Send**. The tickets print in the kitchen, bar or pastry. The items are now **sent**: the stock is counted and they can no longer be changed by you.
 5. More items later? Add them and tap **Send** again: only the new items go out.

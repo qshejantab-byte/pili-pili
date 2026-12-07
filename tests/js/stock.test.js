@@ -5,7 +5,6 @@ import { convert, fromMicro, toMicro } from '../../resources/js/stock';
 
 /** Dialogs are teleported to <body>: find their fields there. */
 const inDialog = (selector) => new DOMWrapper(document.querySelector(selector));
-const allInDialog = (selector) => [...document.querySelectorAll(selector)];
 
 const UNITS = { g: { kind: 'mass', factor: 1 }, kg: { kind: 'mass', factor: 1000 }, l: { kind: 'volume', factor: 1000 }, ml: { kind: 'volume', factor: 1 }, bottle: { kind: 'bottle', factor: 1 } };
 const item = (over) => ({ id: 1, name: 'Beef', unit: 'kg', units: ['g', 'kg'], active: true, balance: '9.5', balance_base: '9500.000', min_level: '3', status: 'ok', counted_at: '2026-12-01T10:00:00+02:00', last_movement_at: null, ...over });
@@ -23,7 +22,6 @@ vi.mock('../../resources/js/api', () => ({
 const { api } = await import('../../resources/js/api');
 const { default: StockView } = await import('../../resources/js/views/StockView.vue');
 const { default: StockMoveDialog } = await import('../../resources/js/components/stock/StockMoveDialog.vue');
-const { default: RecipesPanel } = await import('../../resources/js/components/stock/RecipesPanel.vue');
 const { default: StockReport } = await import('../../resources/js/components/stock/StockReport.vue');
 
 beforeEach(() => {
@@ -53,7 +51,6 @@ describe('StockView', () => {
         expect(wrapper.find('[data-test="receive-Beef"]').exists()).toBe(true);
         expect(wrapper.find('[data-test="count-Beef"]').exists()).toBe(false);
         expect(wrapper.find('[data-test="adjust-Beef"]').exists()).toBe(false);
-        expect(wrapper.find('[data-test="new-stock-item"]').exists()).toBe(false);
         expect(wrapper.find('[data-test="tab-report"]').exists()).toBe(false);
 
         await wrapper.findAll('.chip')[1].trigger('click'); // low or out
@@ -68,8 +65,8 @@ describe('StockView', () => {
         expect(wrapper.find('[data-test="opening-Salt"]').exists()).toBe(true);
         expect(wrapper.find('[data-test="count-Beef"]').exists()).toBe(true);
         expect(wrapper.find('[data-test="waste-Beef"]').exists()).toBe(true);
-        expect(wrapper.find('[data-test="new-stock-item"]').exists()).toBe(true);
         expect(wrapper.find('[data-test="tab-report"]').exists()).toBe(true);
+        expect(wrapper.find('[data-test="tab-recipes"]').exists()).toBe(false, 'stock is set on each product, not in recipes');
         wrapper.unmount();
     });
 
@@ -115,29 +112,6 @@ describe('StockMoveDialog', () => {
         await flush();
         const [first, second] = api.post.mock.calls.map((c) => c[1].client_uuid);
         expect(second).toBe(first);
-        wrapper.unmount();
-    });
-});
-
-describe('RecipesPanel', () => {
-    it('edits a recipe with units of the right kind and saves the lines', async () => {
-        api.get.mockImplementation((url) => Promise.resolve(url === '/recipes'
-            ? { items: [{ id: 100, name: 'Brochette', category: 'Mains', active: true, recipe: null }] }
-            : { current_id: null, versions: [] }));
-        api.put.mockResolvedValue({ recipe: { id: 9, version: 1, lines: [] } });
-        const wrapper = mountAs(RecipesPanel, ['stock.recipes'], { props: { stock: ITEMS, units: UNITS } });
-        await flush();
-        expect(wrapper.text()).toContain('No recipe: uses no stock');
-        await wrapper.find('[data-test="recipe-Brochette"]').trigger('click');
-        await flush();
-        await inDialog('[data-test="recipe-add-line"]').trigger('click');
-        await inDialog('#rl-item-0').setValue('1');
-        expect(allInDialog('#rl-unit-0 option').map((o) => o.value)).toEqual(['g', 'kg']);
-        await inDialog('#rl-unit-0').setValue('g');
-        await inDialog('#rl-qty-0').setValue('200');
-        await inDialog('#recipe-form').trigger('submit');
-        await flush();
-        expect(api.put).toHaveBeenCalledWith('/recipes/100', { lines: [{ stock_item_id: 1, quantity: '200', unit: 'g' }] });
         wrapper.unmount();
     });
 });

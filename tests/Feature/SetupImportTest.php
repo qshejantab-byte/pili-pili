@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Category;
 use App\Models\Department;
 use App\Models\Item;
 use App\Models\Menu;
@@ -13,7 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
-/** Phase 9: first set-up from the PILI CSV templates: checked row by row, all or nothing, never overwriting. */
+/** First set-up from the PILI products template (families, items, stock): checked row by row, all or nothing, never overwriting. */
 class SetupImportTest extends TestCase
 {
     use RefreshDatabase;
@@ -28,68 +29,69 @@ class SetupImportTest extends TestCase
         $this->actingAs($this->boss);
     }
 
-    private function upload(string $kind, string $csv, string $mode = 'import'): TestResponse
+    private function upload(string $csv, string $mode = 'import'): TestResponse
     {
-        return $this->post("/api/setup-import/{$kind}", ['mode' => $mode, 'file' => UploadedFile::fake()->createWithContent("{$kind}.csv", $csv)], ['Accept' => 'application/json']);
+        return $this->post('/api/setup-import/menu', ['mode' => $mode, 'file' => UploadedFile::fake()->createWithContent('products.csv', $csv)], ['Accept' => 'application/json']);
     }
 
-    private function template(string $name): string
+    private function template(): string
     {
-        return file_get_contents(public_path("templates/pili-{$name}.csv"));
+        return file_get_contents(public_path('templates/pili-menu.csv'));
     }
 
-    public function test_the_three_templates_import_in_order_on_a_clean_venue(): void
+    public function test_the_template_imports_families_items_and_their_stock_on_a_clean_venue(): void
     {
-        $check = $this->upload('menu', $this->template('menu'), 'check')->assertOk()->assertJsonPath('valid', true)->assertJsonPath('rows', 5);
-        $this->assertCount(2, $check->json('warnings'), 'Kitchen and Bar are new departments without a printer');
+        $check = $this->upload($this->template(), 'check')->assertOk()->assertJsonPath('valid', true)->assertJsonPath('rows', 5);
+        $this->assertCount(3, $check->json('warnings'), 'Kitchen and Bar are new departments; Fanta is not counted yet');
         $this->assertSame(0, Item::count(), 'checking creates nothing');
 
-        $this->upload('menu', $this->template('menu'))->assertOk()->assertJsonPath('imported', true);
-        $this->assertSame(['Drinks', 'Food'], Menu::orderBy('name')->pluck('name')->all());
+        $this->upload($this->template())->assertOk()->assertJsonPath('imported', true);
+        $this->assertSame(['Mains', 'Desserts', 'Beer', 'Soft drinks'], Category::orderBy('sort_order')->pluck('name')->all());
+        $this->assertSame(1, Menu::count());
         $this->assertSame(5, Item::count());
         $this->assertSame(3500, Item::where('name', 'Beef brochette')->value('base_price'));
         $this->assertNull(Department::where('name', 'Kitchen')->value('printer_id'));
+        $this->assertFalse(Item::where('name', 'Isombe')->value('track_stock'), 'dishes have no stock');
 
-        $this->upload('stock', $this->template('stock'))->assertOk()->assertJsonPath('imported', true);
-        $this->assertSame('10000.000', StockItem::where('name', 'Beef')->value('balance'));
-        $this->assertSame('unknown', StockItem::where('name', 'Salt')->first()->status());
-
-        $this->upload('recipes', $this->template('recipes'))->assertOk()->assertJsonPath('imported', true);
-        $this->assertSame(3, Item::where('name', 'Beef brochette')->first()->recipe->lines()->count());
-        $this->assertTrue(Item::where('name', 'Fanta')->value('track_stock'));
+        $primus = Item::where('name', 'Primus 72cl')->first();
+        $this->assertTrue($primus->track_stock);
+        $this->assertSame('48.000', $primus->stockItem->balance);
+        $this->assertSame('unknown', Item::where('name', 'Fanta')->first()->stockItem->status());
         $this->assertNotNull(AuditLog::where('action', 'setup.import_menu')->first());
     }
 
     public function test_one_bad_row_means_nothing_is_created_and_every_problem_is_listed(): void
     {
-        $csv = "menu;category;item;department;price\nFood;Mains;Brochette;Kitchen;3 500\nFood;Mains;Brochette;Kitchen;3500\nFood;Mains;;Kitchen;abc\n";
-        $res = $this->upload('menu', $csv)->assertOk()->assertJsonPath('valid', false)->assertJsonPath('imported', false);
-        $this->assertSame([[3, 'item'], [4, 'item'], [4, 'price']], array_map(fn ($e) => [$e['row'], $e['column']], $res->json('errors')));
+        $csv = 'family;item;department;price;stock_unit;stock_quantity
+Mains;Brochette;Kitchen;3 500;;
+Mains;Brochette;Kitchen;3500;;
+Mains;;Kitchen;abc;;
+Beer;Primus;Bar;1500;kg;
+Beer;Mutzig;Bar;1500;bottle;many
+';
+        $res = $this->upload($csv)->assertOk()->assertJsonPath('valid', false)->assertJsonPath('imported', false);
+        $this->assertSame([[3, 'item'], [4, 'item'], [4, 'price'], [5, 'stock_unit'], [6, 'stock_quantity']], array_map(fn ($e) => [$e['row'], $e['column']], $res->json('errors')));
         $this->assertSame(0, Item::count());
-        $this->assertSame(0, Menu::count());
+        $this->assertSame(0, StockItem::count());
 
-        $this->upload('menu', "name,price\nx,1\n")->assertJsonPath('errors.0.message', 'The first line must name the columns: menu, category, item, department, price.');
-        $this->upload('stock', "name,unit,min_level,opening\nBeef,crate,,\nOil,l,-1,abc\n")->assertJsonPath('valid', false)->assertJsonCount(3, 'errors');
-        $this->upload('recipes', "menu_item,stock_item,quantity,unit\nNothing,Beef,200,g\n")->assertJsonPath('errors.0.column', 'menu_item');
+        $this->upload('name,price
+x,1
+')->assertJsonPath('errors.0.message', 'The first line must name the columns: family, item, department, price.');
     }
 
-    public function test_existing_records_are_never_overwritten(): void
+    public function test_existing_items_are_never_overwritten(): void
     {
-        $this->upload('menu', $this->template('menu'))->assertJsonPath('imported', true);
-        $this->upload('menu', $this->template('menu'))->assertJsonPath('valid', false)->assertJsonCount(5, 'errors');
+        $this->upload($this->template())->assertJsonPath('imported', true);
+        $this->upload($this->template())->assertJsonPath('valid', false)->assertJsonCount(5, 'errors');
         $this->assertSame(5, Item::count());
-        $this->upload('stock', $this->template('stock'))->assertJsonPath('imported', true);
-        $this->upload('stock', $this->template('stock'))->assertJsonPath('valid', false);
-        $this->assertSame(5, StockItem::count());
+        $this->assertSame(2, StockItem::count());
     }
 
-    public function test_each_file_needs_its_permissions(): void
+    public function test_the_import_needs_menu_prices_and_stock_permissions(): void
     {
-        $this->actingAs($this->userWith(['menu.manage'], 'Menu only'));
-        $this->upload('menu', $this->template('menu'))->assertForbidden();
-        $this->upload('stock', $this->template('stock'))->assertForbidden();
-        $this->actingAs($this->userWith(['stock.manage'], 'Stock only'));
-        $this->upload('stock', $this->template('stock'))->assertOk();
-        $this->upload('recipes', $this->template('recipes'))->assertForbidden();
+        $this->actingAs($this->userWith(['menu.manage', 'prices.manage'], 'No stock'));
+        $this->upload($this->template())->assertForbidden();
+        $this->actingAs($this->userWith(['menu.manage', 'prices.manage', 'stock.manage'], 'Set-up'));
+        $this->upload($this->template(), 'check')->assertOk();
     }
 }

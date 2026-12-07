@@ -222,7 +222,7 @@ const targetOptions = computed(() => {
     const q = targetSearch.value.trim().toLowerCase();
     const list = e.target === 'item'
         ? targets.value.items.map((i) => ({ id: i.id, name: i.name, hint: money(i.base_price), active: i.active }))
-        : targets.value.categories.map((c) => ({ id: c.id, name: c.name, hint: `${c.menu?.name ?? ''} · ${t('menu.itemsCount', c.items_count)}`, active: c.active }));
+        : targets.value.categories.map((c) => ({ id: c.id, name: c.name, hint: t('menu.itemsCount', c.items_count), active: c.active }));
     return list.filter((o) => !q || o.name.toLowerCase().includes(q)).slice(0, 60);
 });
 const selectedTarget = computed(() => {

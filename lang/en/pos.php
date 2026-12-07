@@ -139,6 +139,9 @@ return [
             'mobile_money_full_only' => 'mobile-money payments through Pesapal can only be refunded in full.',
         ],
     ],
+    'products' => [
+        'unit_locked' => 'The unit cannot change: this product already has stock history.',
+    ],
     'stock' => [
         'quantity_invalid' => 'Enter a valid quantity.',
         'too_precise' => 'This quantity has too many decimals for this unit.',
@@ -156,13 +159,9 @@ return [
         'name' => 'Required, at most 80 characters.',
         'price' => 'Enter the price as a whole number of RWF, for example 3500.',
         'duplicate_row' => 'Same as row :row.',
-        'item_exists' => 'This item is already on that menu and category.',
-        'stock_exists' => 'A stock item with this name already exists.',
-        'new_department' => 'Department ":name" will be created without a printer. Choose its printer in Menu → Departments.',
-        'not_counted' => '":name" has no opening quantity: it will show as not counted yet.',
+        'item_exists' => 'This item is already in that family.',
+        'new_department' => 'Department ":name" will be created without a printer. Choose its printer in Products → Departments.',
+        'not_counted' => '":name" has no quantity in stock: it will show as not counted yet.',
         'unit' => 'Unknown unit. Use one of: :units.',
-        'no_menu_item' => 'No menu item has this name. Import the menu first.',
-        'ambiguous_item' => 'Several menu items have this name. Rename one in Menu first.',
-        'no_stock_item' => 'No active stock item has this name. Import the stock items first.',
     ],
 ];

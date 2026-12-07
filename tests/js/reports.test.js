@@ -63,12 +63,15 @@ describe('ReportsView', () => {
 describe('ImportView', () => {
     it('checks a file, lists every problem, and offers the import only for a clean file', async () => {
         api.post.mockResolvedValueOnce({ kind: 'menu', rows: 2, valid: false, imported: false, errors: [{ row: 3, column: 'price', message: 'Enter the price' }], warnings: [], preview: [] })
-            .mockResolvedValueOnce({ kind: 'menu', rows: 2, valid: true, imported: false, errors: [], warnings: ['Department "Bar" will be created without a printer.'], preview: [{ menu: 'Drinks', item: 'Primus' }] })
+            .mockResolvedValueOnce({ kind: 'menu', rows: 2, valid: true, imported: false, errors: [], warnings: ['Department "Bar" will be created without a printer.'], preview: [{ family: 'Beer', item: 'Primus' }] })
             .mockResolvedValueOnce({ kind: 'menu', rows: 2, valid: true, imported: true, errors: [], warnings: [], preview: [] });
-        const wrapper = mountAs(ImportView, ['menu.manage', 'prices.manage']);
-        expect(wrapper.findAll('[data-test^="import-"][data-test$="menu"], [data-test="import-stock"]').length).toBe(1);
+        const locked = mountAs(ImportView, ['menu.manage', 'prices.manage']);
+        expect(locked.find('[data-test="import-locked"]').exists()).toBe(true);
+        locked.unmount();
+        const wrapper = mountAs(ImportView, ['menu.manage', 'prices.manage', 'stock.manage']);
+        expect(wrapper.find('[data-test="import-locked"]').exists()).toBe(false);
         const input = wrapper.find('[data-test="import-file"]');
-        Object.defineProperty(input.element, 'files', { value: [new File(['menu,category'], 'menu.csv', { type: 'text/csv' })] });
+        Object.defineProperty(input.element, 'files', { value: [new File(['family,item'], 'products.csv', { type: 'text/csv' })] });
         await input.trigger('change');
 
         await wrapper.find('[data-test="import-check"]').trigger('click');

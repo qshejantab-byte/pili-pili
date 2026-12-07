@@ -19,7 +19,7 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 
 ## 2. Install (about 10 minutes)
 
-1. **Printers in PILI POS.** In *Printers*, add each printer with its IP address, port (usually 9100), paper width (58 / 80 / 112 mm) and backup printer. Link each department to its printer in *Menu → Departments*.
+1. **Printers in PILI POS.** In *Printers*, add each printer with its IP address, port (usually 9100), paper width (58 / 80 / 112 mm) and backup printer. Link each department to its printer in *Products → Departments*.
 2. **Create the print service.** In *Printers → Print services*, type a name (for example "Bar PC") and press *Add*. Copy the text that appears. **It is shown only once.**
 3. **Save the key.** On the venue PC, save that text as `C:\pili-agent\config.json`. See `config.example.json` for the optional settings.
 4. **Check by hand.** In a normal PowerShell window:

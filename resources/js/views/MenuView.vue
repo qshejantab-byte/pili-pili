@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Package, Plus, Printer } from 'lucide-vue-next';
 import { confirmAction } from '../composables/feedback';
 import BaseModal from '../components/BaseModal.vue';
 import ReorderButtons from '../components/ReorderButtons.vue';
@@ -10,6 +11,10 @@ import { useForm } from '../composables/useForm';
 import { formatMoney } from '../money';
 import { useAuthStore } from '../stores/auth';
 
+/**
+ * Products (back office): Families, then the items of each family with their price, department and, for items
+ * sold as they are (drinks, packaged products), their quantity in stock. Dishes have no stock.
+ */
 const { t, locale } = useI18n();
 const auth = useAuthStore();
 const { busy, errors, message, run } = useForm();
@@ -17,67 +22,66 @@ const { busy, errors, message, run } = useForm();
 // UI hints only: the server checks the same permissions.
 const canMenu = computed(() => auth.can('menu.manage'));
 const canPrice = computed(() => auth.can('prices.manage'));
+const canStock = computed(() => auth.can('stock.manage'));
 const canPrinters = computed(() => auth.can('printers.manage'));
 
+const STOCK_UNITS = ['bottle', 'pcs', 'pack', 'portion'];
+const STATUS_BADGE = { ok: 'badge-ok', low: 'badge-warn', out: 'badge-bad', unknown: 'badge-neutral' };
+
 const tab = ref('items');
-const menus = ref([]);
+const families = ref([]);
 const departments = ref([]);
 const printers = ref([]);
-const menuId = ref(null);
-const categoryId = ref(null);
+const familyId = ref(null);
 const search = ref('');
 const loaded = ref(false);
 
-const menu = computed(() => menus.value.find((m) => m.id === menuId.value) ?? null);
-const category = computed(() => menu.value?.categories.find((c) => c.id === categoryId.value) ?? null);
+const family = computed(() => families.value.find((f) => f.id === familyId.value) ?? null);
 const departmentName = (id) => departments.value.find((d) => d.id === id)?.name ?? '—';
 const money = (n) => formatMoney(n, auth.settings.currency || 'RWF', locale.value);
+const unit = (u) => t(`stock.units.${u}`);
 
 const searchResults = computed(() => {
     const q = search.value.trim().toLowerCase();
     if (!q) return [];
-    return menus.value.flatMap((m) => m.categories.flatMap((c) => c.items
-        .filter((i) => i.name.toLowerCase().includes(q))
-        .map((i) => ({ ...i, path: `${m.name} › ${c.name}` }))));
+    return families.value.flatMap((f) => f.items.filter((i) => i.name.toLowerCase().includes(q)).map((i) => ({ ...i, family: f.name })));
 });
 
 async function load() {
     const requests = [api.get('/menu'), api.get('/departments')];
     if (canMenu.value || canPrinters.value) requests.push(api.get('/printers'));
     const [tree, depts, prn] = await Promise.all(requests);
-    menus.value = tree.data;
+    // Families all live in one hidden menu; the list simply shows them all.
+    families.value = tree.data.flatMap((m) => m.categories);
     departments.value = depts.data;
     printers.value = prn?.data ?? [];
-
-    if (!menus.value.some((m) => m.id === menuId.value)) menuId.value = menus.value[0]?.id ?? null;
-    if (!menu.value?.categories.some((c) => c.id === categoryId.value)) categoryId.value = menu.value?.categories[0]?.id ?? null;
+    if (!family.value) familyId.value = families.value[0]?.id ?? null;
     loaded.value = true;
 }
 onMounted(() => run(load));
 
-function selectMenu(id) {
-    menuId.value = id;
-    categoryId.value = menu.value?.categories[0]?.id ?? null;
-}
-
 // ── Editors (one open at a time) ──
-const editor = ref(null); // { kind: 'menu'|'category'|'item'|'department', ...fields }
+const editor = ref(null); // { kind: 'family'|'item'|'department', ...fields }
 
-function openMenu(m = null) {
-    editor.value = { kind: 'menu', id: m?.id ?? null, name: m?.name ?? '', active: m?.active ?? true };
-}
-function openCategory(c = null) {
-    editor.value = { kind: 'category', id: c?.id ?? null, menu_id: c?.menu_id ?? menuId.value, name: c?.name ?? '', active: c?.active ?? true };
+function openFamily(f = null) {
+    editor.value = { kind: 'family', id: f?.id ?? null, name: f?.name ?? '', active: f?.active ?? true };
 }
 function openItem(i = null) {
     editor.value = {
         kind: 'item',
         id: i?.id ?? null,
-        category_id: i?.category_id ?? categoryId.value,
+        category_id: i?.category_id ?? familyId.value,
         department_id: i?.department_id ?? departments.value.find((d) => d.active)?.id ?? null,
         name: i?.name ?? '',
         base_price: i?.base_price ?? '',
         active: i?.active ?? true,
+        track: Boolean(i?.stock),
+        unit: i?.stock?.unit ?? 'bottle',
+        quantity: '',
+        min_level: i?.stock?.min_level ?? '',
+        balance: i?.stock?.balance ?? '',
+        // The quantity is typed once (new item, or never counted); after that it changes in Stock.
+        canSetQuantity: !i?.stock || i.stock.status === 'unknown',
     };
 }
 function openDepartment(d = null) {
@@ -90,22 +94,25 @@ const editorTitle = computed(() => {
     return e.id ? e.name : t(`menu.add.${e.kind}`);
 });
 
-const endpoints = { menu: '/menus', category: '/categories', item: '/items', department: '/departments' };
+const endpoints = { family: '/categories', item: '/items', department: '/departments' };
 
 function payload(e) {
-    switch (e.kind) {
-        case 'menu': return { name: e.name, active: e.active };
-        case 'category': return { menu_id: e.menu_id, name: e.name, active: e.active };
-        case 'item': return {
+    if (e.kind === 'family') return { name: e.name, active: e.active };
+    if (e.kind === 'item') {
+        const body = {
             category_id: e.category_id, department_id: e.department_id, name: e.name,
             base_price: e.base_price === '' ? null : Number(e.base_price), active: e.active,
         };
-        default: {
-            const body = { name: e.name, active: e.active };
-            if (canPrinters.value) body.printer_id = e.printer_id;
-            return body;
+        if (canStock.value) {
+            body.stock = e.track
+                ? { track: true, unit: e.unit, quantity: e.canSetQuantity ? String(e.quantity) : null, min_level: String(e.min_level ?? '') }
+                : { track: false };
         }
+        return body;
     }
+    const body = { name: e.name, active: e.active };
+    if (canPrinters.value) body.printer_id = e.printer_id;
+    return body;
 }
 
 async function save() {
@@ -115,15 +122,8 @@ async function save() {
     if (!saved) return;
     editor.value = null;
     await run(load);
-    if (e.kind === 'menu' && !e.id) selectMenu(saved.id);
-    if (e.kind === 'category') {
-        menuId.value = saved.menu_id;
-        categoryId.value = saved.id;
-    }
-    if (e.kind === 'item' && saved.category_id !== categoryId.value) {
-        menuId.value = menus.value.find((m) => m.categories.some((c) => c.id === saved.category_id))?.id ?? menuId.value;
-        categoryId.value = saved.category_id;
-    }
+    if (e.kind === 'family') familyId.value = saved.id;
+    if (e.kind === 'item') familyId.value = saved.category_id;
 }
 
 async function remove() {
@@ -137,9 +137,8 @@ async function remove() {
 }
 
 const reorder = {
-    menu: (i, d) => moveInList(menus.value, i, d, '/menus/order', run),
-    category: (i, d) => moveInList(menu.value.categories, i, d, `/menus/${menuId.value}/categories/order`, run),
-    item: (i, d) => moveInList(category.value.items, i, d, `/categories/${categoryId.value}/items/order`, run),
+    family: (i, d) => moveInList(families.value, i, d, `/menus/${family.value.menu_id}/categories/order`, run),
+    item: (i, d) => moveInList(family.value.items, i, d, `/categories/${familyId.value}/items/order`, run),
     department: (i, d) => moveInList(departments.value, i, d, '/departments/order', run),
 };
 </script>
@@ -147,18 +146,12 @@ const reorder = {
 <template>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="page-title">{{ t('menu.title') }}</h1>
-            <div role="tablist" class="inline-flex overflow-hidden rounded-lg ring-1 ring-stone-300">
-                <button
-                    v-for="name in ['items', 'departments']"
-                    :key="name"
-                    type="button"
-                    role="tab"
-                    class="min-h-11 px-4 font-semibold"
-                    :class="tab === name ? 'bg-stone-800 text-white' : 'bg-white text-stone-700'"
-                    :aria-selected="tab === name"
-                    @click="tab = name"
-                >
+            <div>
+                <h1 class="page-title">{{ t('menu.title') }}</h1>
+                <p class="text-stone-600">{{ t('menu.intro') }}</p>
+            </div>
+            <div class="segmented" role="group" :aria-label="t('menu.title')">
+                <button v-for="name in ['items', 'departments']" :key="name" type="button" class="segment" :aria-pressed="tab === name" @click="tab = name">
                     {{ t(`menu.tabs.${name}`) }}
                 </button>
             </div>
@@ -166,7 +159,7 @@ const reorder = {
         <p v-if="message && !editor" class="error-text" role="alert">{{ message }}</p>
         <p v-if="!loaded && !message" class="text-stone-600">{{ t('app.loading') }}</p>
 
-        <!-- ── Items ── -->
+        <!-- ── Families and their items ── -->
         <template v-if="loaded && tab === 'items'">
             <p v-if="!departments.length" class="alert-warn">
                 {{ t('menu.needDepartment') }}
@@ -183,7 +176,7 @@ const reorder = {
                         <button type="button" class="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" @click="openItem(i)">
                             <span>
                                 <span class="font-medium" :class="!i.active && 'text-stone-400 line-through'">{{ i.name }}</span>
-                                <span class="block text-sm text-stone-500">{{ i.path }}</span>
+                                <span class="block text-sm text-stone-500">{{ i.family }}</span>
                             </span>
                             <span class="font-semibold num">{{ money(i.base_price) }}</span>
                         </button>
@@ -191,86 +184,64 @@ const reorder = {
                 </ul>
             </div>
 
-            <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-                <!-- Menus and categories -->
-                <div class="min-w-0 space-y-4">
-                    <div class="card space-y-2 p-3 sm:p-4">
-                        <div class="flex items-center justify-between">
-                            <h2 class="section-title">{{ t('menu.menus') }}</h2>
-                            <button v-if="canMenu" type="button" class="btn-secondary btn-sm" @click="openMenu()">+ {{ t('common.add') }}</button>
-                        </div>
-                        <p v-if="!menus.length" class="text-sm text-stone-600">{{ t('menu.noMenus') }}</p>
-                        <ul class="flex gap-2 overflow-x-auto lg:flex-col">
-                            <li v-for="m in menus" :key="m.id" class="shrink-0">
-                                <button
-                                    type="button"
-                                    class="min-h-11 w-full rounded-lg px-3 text-left font-medium"
-                                    :class="[m.id === menuId ? 'bg-stone-900 text-white' : 'bg-stone-100 hover:bg-stone-200', !m.active && 'opacity-60']"
-                                    @click="selectMenu(m.id)"
-                                >
-                                    {{ m.name }}
-                                </button>
-                            </li>
-                        </ul>
-                        <div v-if="menu && canMenu" class="flex flex-wrap gap-2 pt-1">
-                            <button type="button" class="btn-secondary btn-sm" @click="openMenu(menu)">{{ t('common.edit') }}</button>
-                            <ReorderButtons
-                                :label="menu.name"
-                                :first="menus[0]?.id === menu.id"
-                                :last="menus.at(-1)?.id === menu.id"
-                                :disabled="busy"
-                                @move="reorder.menu(menus.indexOf(menu), $event)"
-                            />
-                        </div>
+            <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+                <!-- Families -->
+                <div class="card min-w-0 space-y-2 self-start p-3 sm:p-4" data-test="families">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="section-title">{{ t('menu.families') }}</h2>
+                        <button v-if="canMenu" type="button" class="btn-secondary btn-sm" data-test="add-family" @click="openFamily()">
+                            <Plus class="size-4" aria-hidden="true" /> {{ t('menu.add.family') }}
+                        </button>
                     </div>
-
-                    <div v-if="menu" class="card space-y-2 p-3 sm:p-4">
-                        <div class="flex items-center justify-between">
-                            <h2 class="section-title">{{ t('menu.categories') }}</h2>
-                            <button v-if="canMenu" type="button" class="btn-secondary btn-sm" @click="openCategory()">+ {{ t('common.add') }}</button>
-                        </div>
-                        <p v-if="!menu.categories.length" class="text-sm text-stone-600">{{ t('menu.noCategories') }}</p>
-                        <ul class="flex gap-2 overflow-x-auto lg:flex-col">
-                            <li v-for="c in menu.categories" :key="c.id" class="shrink-0">
-                                <button
-                                    type="button"
-                                    class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left font-medium"
-                                    :class="[c.id === categoryId ? 'bg-stone-900 text-white' : 'bg-stone-100 hover:bg-stone-200', !c.active && 'opacity-60']"
-                                    @click="categoryId = c.id"
-                                >
-                                    <span>{{ c.name }}</span>
-                                    <span class="text-sm opacity-75">{{ c.items.length }}</span>
-                                </button>
-                            </li>
-                        </ul>
-                        <div v-if="category && canMenu" class="flex flex-wrap gap-2 pt-1">
-                            <button type="button" class="btn-secondary btn-sm" @click="openCategory(category)">{{ t('common.edit') }}</button>
-                            <ReorderButtons
-                                :label="category.name"
-                                :first="menu.categories[0]?.id === category.id"
-                                :last="menu.categories.at(-1)?.id === category.id"
-                                :disabled="busy"
-                                @move="reorder.category(menu.categories.indexOf(category), $event)"
-                            />
-                        </div>
+                    <p v-if="!families.length" class="text-sm text-stone-600">{{ t('menu.noFamilies') }}</p>
+                    <ul class="flex gap-2 overflow-x-auto lg:flex-col">
+                        <li v-for="f in families" :key="f.id" class="shrink-0">
+                            <button
+                                type="button"
+                                class="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 text-left font-medium"
+                                :class="[f.id === familyId ? 'bg-stone-900 text-white' : 'bg-stone-100 hover:bg-stone-200', !f.active && 'opacity-60']"
+                                :aria-pressed="f.id === familyId"
+                                @click="familyId = f.id"
+                            >
+                                <span>{{ f.name }}</span>
+                                <span class="text-sm opacity-75">{{ f.items.length }}</span>
+                            </button>
+                        </li>
+                    </ul>
+                    <div v-if="family && canMenu" class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" class="btn-secondary btn-sm" @click="openFamily(family)">{{ t('menu.editFamily') }}</button>
+                        <ReorderButtons
+                            :label="family.name"
+                            :first="families[0]?.id === family.id"
+                            :last="families.at(-1)?.id === family.id"
+                            :disabled="busy"
+                            @move="reorder.family(families.indexOf(family), $event)"
+                        />
                     </div>
                 </div>
 
-                <!-- Items of the selected category -->
-                <div v-if="category" class="card min-w-0 space-y-3">
+                <!-- Items of the selected family -->
+                <div v-if="family" class="card min-w-0 space-y-3" data-test="family-items">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="section-title text-lg">{{ category.name }}</h2>
-                        <button v-if="canMenu && canPrice" type="button" class="btn-primary" :disabled="!departments.length" @click="openItem()">+ {{ t('menu.add.item') }}</button>
+                        <h2 class="section-title text-lg">{{ family.name }}</h2>
+                        <button v-if="canMenu && canPrice" type="button" class="btn-primary" data-test="add-item" :disabled="!departments.length" @click="openItem()">
+                            <Plus class="size-4" aria-hidden="true" /> {{ t('menu.add.item') }}
+                        </button>
                     </div>
                     <p v-if="canMenu && !canPrice" class="text-sm text-stone-600">{{ t('menu.addNeedsPrice') }}</p>
-                    <p v-if="!category.items.length" class="text-stone-600">{{ t('menu.noItems') }}</p>
+                    <p v-if="!family.items.length" class="text-stone-600">{{ t('menu.noItems') }}</p>
                     <ul class="divide-y divide-line/70">
-                        <li v-for="(i, index) in category.items" :key="i.id" class="flex items-center gap-2 py-2">
+                        <li v-for="(i, index) in family.items" :key="i.id" class="flex items-center gap-2 py-2">
                             <button type="button" class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-surface-2" @click="openItem(i)">
                                 <span class="min-w-0">
                                     <span class="block truncate font-medium" :class="!i.active && 'text-stone-400 line-through'">{{ i.name }}</span>
-                                    <span class="block text-sm text-stone-500">
-                                        {{ departmentName(i.department_id) }}<template v-if="i.track_stock"> · {{ t('menu.stockTracked') }}</template><template v-if="!i.active"> · {{ t('common.inactive') }}</template>
+                                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-500">
+                                        <span>{{ departmentName(i.department_id) }}</span>
+                                        <span v-if="!i.active">· {{ t('common.inactive') }}</span>
+                                        <span v-if="i.stock" :class="STATUS_BADGE[i.stock.status]" data-test="item-stock">
+                                            <Package class="size-3.5" aria-hidden="true" />
+                                            {{ i.stock.status === 'unknown' ? t('stock.status.unknown') : `${i.stock.balance} ${unit(i.stock.unit)}` }}
+                                        </span>
                                     </span>
                                 </span>
                                 <span class="shrink-0 font-semibold num">{{ money(i.base_price) }}</span>
@@ -279,7 +250,7 @@ const reorder = {
                                 v-if="canMenu"
                                 :label="i.name"
                                 :first="index === 0"
-                                :last="index === category.items.length - 1"
+                                :last="index === family.items.length - 1"
                                 :disabled="busy"
                                 @move="reorder.item(index, $event)"
                             />
@@ -293,7 +264,9 @@ const reorder = {
         <div v-if="loaded && tab === 'departments'" class="card space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-stone-600">{{ t('menu.departmentsIntro') }}</p>
-                <button v-if="canMenu" type="button" class="btn-primary" @click="openDepartment()">+ {{ t('menu.add.department') }}</button>
+                <button v-if="canMenu" type="button" class="btn-primary" @click="openDepartment()">
+                    <Plus class="size-4" aria-hidden="true" /> {{ t('menu.add.department') }}
+                </button>
             </div>
             <p v-if="!departments.length" class="text-stone-600">{{ t('menu.noDepartments') }}</p>
             <ul class="divide-y divide-line/70">
@@ -303,8 +276,8 @@ const reorder = {
                             <span class="block font-medium" :class="!d.active && 'text-stone-400 line-through'">{{ d.name }}</span>
                             <span class="block text-sm text-stone-500">{{ t('menu.itemsCount', d.items_count) }}</span>
                         </span>
-                        <span class="text-sm" :class="d.printer ? 'text-stone-700' : 'font-semibold text-amber-800'">
-                            🖨 {{ d.printer?.name ?? t('menu.noPrinter') }}
+                        <span class="inline-flex items-center gap-1.5 text-sm" :class="d.printer ? 'text-stone-700' : 'font-semibold text-amber-800'">
+                            <Printer class="size-4" aria-hidden="true" /> {{ d.printer?.name ?? t('menu.noPrinter') }}
                         </span>
                     </button>
                     <ReorderButtons
@@ -328,13 +301,6 @@ const reorder = {
                     <p v-if="errors.name" class="error-text">{{ errors.name }}</p>
                 </div>
 
-                <div v-if="editor.kind === 'category'">
-                    <label for="emenu" class="label">{{ t('menu.menu') }}</label>
-                    <select id="emenu" v-model="editor.menu_id" class="field">
-                        <option v-for="m in menus" :key="m.id" :value="m.id">{{ m.name }}</option>
-                    </select>
-                </div>
-
                 <template v-if="editor.kind === 'item'">
                     <div>
                         <label for="eprice" class="label">{{ t('menu.price', { currency: auth.settings.currency || 'RWF' }) }}</label>
@@ -344,11 +310,9 @@ const reorder = {
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
-                            <label for="ecat" class="label">{{ t('menu.category') }}</label>
+                            <label for="ecat" class="label">{{ t('menu.family') }}</label>
                             <select id="ecat" v-model="editor.category_id" class="field" :disabled="!canMenu">
-                                <optgroup v-for="m in menus" :key="m.id" :label="m.name">
-                                    <option v-for="c in m.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-                                </optgroup>
+                                <option v-for="f in families" :key="f.id" :value="f.id">{{ f.name }}</option>
                             </select>
                             <p v-if="errors.category_id" class="error-text">{{ errors.category_id }}</p>
                         </div>
@@ -360,7 +324,39 @@ const reorder = {
                             <p v-if="errors.department_id" class="error-text">{{ errors.department_id }}</p>
                         </div>
                     </div>
-                    <p class="hint">{{ t('menu.trackStock') }}</p>
+
+                    <!-- Stock: only for items sold as they are -->
+                    <fieldset class="space-y-3 rounded-xl border border-line p-3" :disabled="!canStock" data-test="stock-part">
+                        <label class="flex min-h-11 items-center gap-3">
+                            <input v-model="editor.track" type="checkbox" class="check" data-test="track-stock">
+                            <span>
+                                <span class="block font-medium">{{ t('menu.stock.track') }}</span>
+                                <span class="block text-sm text-stone-500">{{ t('menu.stock.trackHint') }}</span>
+                            </span>
+                        </label>
+                        <div v-if="editor.track" class="grid gap-3 sm:grid-cols-3">
+                            <div>
+                                <label for="eunit" class="label">{{ t('menu.stock.unit') }}</label>
+                                <select id="eunit" v-model="editor.unit" class="field">
+                                    <option v-for="u in STOCK_UNITS" :key="u" :value="u">{{ t(`stock.unitNames.${u}`) }}</option>
+                                </select>
+                                <p v-if="errors['stock.unit']" class="error-text">{{ errors['stock.unit'] }}</p>
+                            </div>
+                            <div>
+                                <label for="eqty" class="label">{{ t('menu.stock.quantity') }}</label>
+                                <input v-if="editor.canSetQuantity" id="eqty" v-model="editor.quantity" inputmode="decimal" class="field" data-test="stock-quantity">
+                                <p v-else id="eqty" class="field flex items-center bg-surface-2 font-semibold num">{{ editor.balance }} {{ unit(editor.unit) }}</p>
+                                <p v-if="errors['stock.quantity']" class="error-text">{{ errors['stock.quantity'] }}</p>
+                            </div>
+                            <div>
+                                <label for="emin" class="label">{{ t('menu.stock.alert') }}</label>
+                                <input id="emin" v-model="editor.min_level" inputmode="decimal" class="field">
+                                <p v-if="errors['stock.min_level']" class="error-text">{{ errors['stock.min_level'] }}</p>
+                            </div>
+                        </div>
+                        <p v-if="editor.track" class="hint">{{ editor.canSetQuantity ? t('menu.stock.quantityHint') : t('menu.stock.changeInStock') }}</p>
+                        <p v-if="!canStock" class="hint">{{ t('menu.stock.locked') }}</p>
+                    </fieldset>
                 </template>
 
                 <div v-if="editor.kind === 'department'">

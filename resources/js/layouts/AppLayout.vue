@@ -74,7 +74,7 @@ const backGroups = () => [
             { name: 'users', label: t('nav.users'), icon: Users, perm: ['users.manage'] },
             { name: 'roles', label: t('nav.roles'), icon: KeyRound, perm: ['roles.manage'] },
             { name: 'audit', label: t('nav.audit'), icon: ScrollText, perm: ['audit.view'] },
-            { name: 'import', label: t('nav.import'), icon: FileUp, perm: ['menu.manage', 'stock.manage', 'stock.recipes'] },
+            { name: 'import', label: t('nav.import'), icon: FileUp, perm: ['menu.manage'] },
             { name: 'settings', label: t('nav.settings'), icon: Settings, perm: ['settings.manage'] },
         ],
     },

@@ -26,7 +26,7 @@
 | [BILLING.md](BILLING.md) | Bills, payments, voids, reversals, amendments, shifts, day close |
 | [PRICING.md](PRICING.md) | Price rules, events, promotions |
 | [PAYMENT_PROVIDERS.md](PAYMENT_PROVIDERS.md) | MTN MoMo and Pesapal |
-| [STOCK.md](STOCK.md) | Stock, recipes and the ledger |
+| [STOCK.md](STOCK.md) | Stock of the products sold as they are, and the ledger |
 | [PRINT_AGENT.md](PRINT_AGENT.md) | The venue agent and printing |
 | [OFFLINE_OPERATION.md](OFFLINE_OPERATION.md) | Offline operation (technical) |
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | Interface conventions |

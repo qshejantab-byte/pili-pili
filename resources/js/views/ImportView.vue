@@ -1,6 +1,6 @@
 <script setup>
 import { CircleCheck, Download, FileUp } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import PageHeader from '../components/ui/PageHeader.vue';
 import { api } from '../api';
@@ -9,31 +9,23 @@ import { useForm } from '../composables/useForm';
 import { useAuthStore } from '../stores/auth';
 
 /**
- * First set-up from the PILI templates (Phase 9, docs/SETUP.md): menu, then stock, then recipes. Each file is
- * checked first (every problem listed, nothing created); the import creates everything at once, or nothing.
+ * First set-up from the PILI products template (docs/SETUP.md): families, items, prices and, for items sold as they
+ * are, their stock. The file is checked first (every problem listed, nothing created); the import creates
+ * everything at once, or nothing.
  */
 const { t } = useI18n();
 const auth = useAuthStore();
 const { busy, errors, message, run } = useForm();
-const KINDS = { menu: ['menu.manage', 'prices.manage'], stock: ['stock.manage'], recipes: ['stock.recipes'] };
-const kinds = computed(() => Object.keys(KINDS).filter((k) => KINDS[k].every((p) => auth.can(p))));
-const kind = ref(kinds.value[0]);
+const allowed = ['menu.manage', 'prices.manage', 'stock.manage'].every((p) => auth.can(p));
 const file = ref(null);
 const result = ref(null);
 const input = ref(null);
-
-function choose(k) {
-    kind.value = k;
-    file.value = null;
-    result.value = null;
-    if (input.value) input.value.value = '';
-}
 
 async function send(mode) {
     const body = new FormData();
     body.append('file', file.value);
     body.append('mode', mode);
-    const data = await run(() => api.post(`/setup-import/${kind.value}`, body));
+    const data = await run(() => api.post('/setup-import/menu', body));
     if (!data) return;
     result.value = data;
     if (data.imported) {
@@ -48,16 +40,11 @@ async function send(mode) {
     <section class="max-w-4xl">
         <PageHeader :title="t('import.title')" :subtitle="t('import.intro')" />
 
-        <div class="mb-5 grid gap-3 sm:grid-cols-3">
-            <button v-for="(k, i) in kinds" :key="k" type="button" class="panel p-4 text-left transition" :class="kind === k ? 'ring-2 ring-brand-500' : 'hover:ring-line-strong'" :data-test="`import-${k}`" @click="choose(k)">
-                <span class="eyebrow">{{ i + 1 }}</span>
-                <span class="block font-semibold">{{ t(`import.kinds.${k}`) }}</span>
-                <span class="mt-1 block text-sm text-stone-600">{{ t(`import.kindHints.${k}`) }}</span>
-            </button>
-        </div>
+        <p v-if="!allowed" class="alert-warn mb-4" data-test="import-locked">{{ t('import.locked') }}</p>
 
-        <div v-if="kind" class="panel space-y-4 p-4 sm:p-5">
-            <a :href="`/templates/pili-${kind}.csv`" download class="btn-secondary btn-sm"><Download class="size-4" aria-hidden="true" />{{ t('import.template') }}</a>
+        <div v-else class="panel space-y-4 p-4 sm:p-5">
+            <p class="text-sm text-stone-600">{{ t('import.columns') }}</p>
+            <a href="/templates/pili-menu.csv" download class="btn-secondary btn-sm"><Download class="size-4" aria-hidden="true" />{{ t('import.template') }}</a>
             <div>
                 <label for="import-file" class="label">{{ t('import.file') }}</label>
                 <input id="import-file" ref="input" type="file" accept=".csv,text/csv" class="field" data-test="import-file" @change="file = $event.target.files[0] ?? null; result = null">

@@ -15,7 +15,7 @@ The login page is the reference. Its visual DNA, used everywhere after sign-in:
 | Warm off-white space (`canvas #f5f3ef`) for the form | The work area: white surfaces on the canvas, separated by warm hairlines |
 | One ember button for the decisive action | `btn-brand`: Send, take a payment, create, import, close the day |
 
-**Where ember goes:** the decisive action of a screen, the current place (active navigation, selected category), and items already on the ticket. Never on every heading, icon or link. **Status colours never use the ember hue**, so a warning is never mistaken for the brand.
+**Where ember goes:** the decisive action of a screen, the current place (active navigation, selected family), and items already on the ticket. Never on every heading, icon or link. **Status colours never use the ember hue**, so a warning is never mistaken for the brand.
 
 ## 2. Tokens (`@theme` in `app.css`)
 
@@ -61,7 +61,7 @@ The login page is the reference. Its visual DNA, used everywhere after sign-in:
 | Night surface | `surface-night` |
 | Status | `badge-ok`, `-warn`, `-bad`, `-info`, `-pending`, `-neutral`, `-brand` |
 | Message | `alert-ok`, `-warn`, `-bad`, `-info`, `-neutral` (inline); `toast()` (after an action) |
-| Choice | `chip` (filters, categories), `segmented` + `segment` (two or three views) |
+| Choice | `chip` (filters), `segmented` + `segment` (two or three views) |
 | Table | `data-table`, wrapped in `overflow-x-auto`; numeric headers use `text-right!` |
 | Page header | `PageHeader` (title, subtitle, back link, actions) |
 | Key figure | `StatTile` |

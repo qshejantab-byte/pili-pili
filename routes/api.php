@@ -98,9 +98,8 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::post('/sync/operations/{operation}/resolve', [SyncIssueController::class, 'resolve'])->middleware('permission:dayclose.approve');
     Route::post('/sync/operations/{operation}/dismiss', [SyncIssueController::class, 'dismiss'])->middleware('permission:dayclose.approve');
 
-    // ── First set-up from the PILI CSV templates (phase 9); permissions per kind are checked in the controller ──
-    Route::post('/setup-import/{kind}', [SetupImportController::class, 'store'])->whereIn('kind', ['menu', 'stock', 'recipes'])
-        ->middleware(['permission:menu.manage|stock.manage|stock.recipes', 'throttle:30,1']);
+    // ── First set-up from the PILI products template (families, items, prices, stock) ──
+    Route::post('/setup-import/menu', [SetupImportController::class, 'store'])->middleware(['permission:menu.manage', 'throttle:30,1']);
 
     // ── Venue settings and void reasons ──
     Route::middleware('permission:settings.manage')->group(function () {

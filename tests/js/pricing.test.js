@@ -48,7 +48,7 @@ describe('PricingView', () => {
         const wrapper = mountAs(PricingView, ['prices.manage', 'events.manage', 'sponsors.manage']);
         await settle();
         expect(wrapper.text()).toContain('Happy hour');
-        expect(wrapper.text()).toContain('Category: Beer');
+        expect(wrapper.text()).toContain('Family: Beer');
         expect(wrapper.text()).toContain('Mon–Fri · 17:00–19:00');
         expect(wrapper.text()).toContain('−20 %');
         expect(wrapper.text()).toContain('Used on 12 lines');
@@ -77,7 +77,7 @@ describe('PricingView', () => {
         expect(document.body.textContent).toContain('1 item affected');
         expect(document.body.textContent).toContain('1,312 RWF');
         expect(document.body.textContent).toContain('"Happy hour" wins');
-        expect(document.body.textContent).toContain('item rules beat category rules');
+        expect(document.body.textContent).toContain('item rules beat family rules');
 
         inDialog('Save rule').click();
         await settle();

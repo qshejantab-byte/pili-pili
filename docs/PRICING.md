@@ -13,7 +13,7 @@ How PILI POS decides the price of an item, and the rules the code enforces. Plan
 
 A **price rule** has these parts:
 
-- **Target:** exactly one item **or** one category. The plan's model has no department targets.
+- **Target:** exactly one item **or** one family (a category in the code). The plan's model has no department targets.
 - **Schedule:** either an **event** (the rule applies while the event runs and is switched on), or a **weekly window**:
   - the ticked weekdays (bitmask, Mon = 1 … Sun = 64);
   - a start and end time; an end before the start means the window runs past midnight;

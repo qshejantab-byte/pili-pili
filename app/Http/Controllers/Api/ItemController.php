@@ -7,14 +7,17 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Item;
 use App\Services\AccessGuard;
+use App\Services\Stock\ProductStock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Menu items. Two separate permissions (plan §3.1):
- * - menu.manage: name, category, department, on/off, order. (Stock tracking follows the recipe, phase 8.)
- * - prices.manage: the base price. Creating an item sets a price, so it needs both.
+ * Items of a family. Separate permissions (plan §3.1):
+ * - menu.manage: name, family, department, on/off, order;
+ * - prices.manage: the base price (creating an item sets a price, so it needs both);
+ * - stock.manage: the stock part, for items sold as they are (quantity, unit, alert level; see ProductStock).
  */
 class ItemController extends Controller
 {
@@ -22,20 +25,31 @@ class ItemController extends Controller
 
     private const MENU_FIELDS = ['category_id', 'department_id', 'name', 'active'];
 
-    public function __construct(private readonly AccessGuard $guard) {}
+    public function __construct(private readonly AccessGuard $guard, private readonly ProductStock $stock) {}
 
     public function store(Request $request): JsonResponse
     {
         $this->guard->assertPermission($request->user(), 'prices.manage');
         $data = $request->validate($this->rules($request));
+        $stock = $this->stockPart($request, $data);
         $data['sort_order'] = (int) Item::where('category_id', $data['category_id'])->max('sort_order') + 1;
+        // One transaction: an item whose stock part is refused is not created either.
+        $item = DB::transaction(function () use ($request, $data, $stock) {
+            $item = $this->createRecord(Item::class, $data);
+            if ($stock !== null) {
+                $this->stock->apply($request->user(), $item, $stock);
+            }
 
-        return response()->json($this->createRecord(Item::class, $data), 201);
+            return $item;
+        });
+
+        return response()->json($item->refresh(), 201);
     }
 
     public function update(Request $request, Item $item): JsonResponse
     {
         $data = $request->validate($this->rules($request, $item));
+        $stock = $this->stockPart($request, $data);
         $actor = $request->user();
 
         $menuChanges = array_filter(
@@ -53,7 +67,17 @@ class ItemController extends Controller
             $data['sort_order'] = (int) Item::where('category_id', $data['category_id'])->max('sort_order') + 1;
         }
 
-        return response()->json($this->updateRecord($item, $data));
+        $item = DB::transaction(function () use ($actor, $item, $data, $stock) {
+            $item = $this->updateRecord($item, $data);
+            $this->stock->rename($item);
+            if ($stock !== null) {
+                $this->stock->apply($actor, $item, $stock);
+            }
+
+            return $item;
+        });
+
+        return response()->json($item->refresh());
     }
 
     public function destroy(Item $item): JsonResponse
@@ -81,6 +105,23 @@ class ItemController extends Controller
             ],
             'base_price' => [$required, 'integer', 'min:0', 'max:'.Item::MAX_PRICE],
             'active' => ['sometimes', 'boolean'],
+            'stock' => ['sometimes', 'array'],
+            'stock.track' => ['required_with:stock', 'boolean'],
+            'stock.unit' => ['nullable', Rule::in(ProductStock::UNITS)],
+            'stock.quantity' => ['nullable', 'string', 'max:20'],
+            'stock.min_level' => ['nullable', 'string', 'max:20'],
         ];
+    }
+
+    /** The stock part of the form (needs stock.manage), taken out of the item's own fields. */
+    private function stockPart(Request $request, array &$data): ?array
+    {
+        $stock = $data['stock'] ?? null;
+        unset($data['stock']);
+        if ($stock !== null) {
+            $this->guard->assertPermission($request->user(), 'stock.manage');
+        }
+
+        return $stock;
     }
 }

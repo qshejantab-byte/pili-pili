@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\ManagesRecords;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Menu;
+use App\Support\Qty;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -20,9 +21,22 @@ class MenuController extends Controller
     {
         $menus = Menu::query()
             ->with(['categories' => fn ($q) => $q->orderBy('sort_order')->orderBy('name'),
-                'categories.items' => fn ($q) => $q->orderBy('sort_order')->orderBy('name')])
+                'categories.items' => fn ($q) => $q->orderBy('sort_order')->orderBy('name'), 'categories.items.stockItem'])
             ->orderBy('sort_order')->orderBy('name')
             ->get();
+        // Each item says whether it counts its stock, and how much is left (items sold as they are).
+        foreach ($menus as $menu) {
+            foreach ($menu->categories as $category) {
+                foreach ($category->items as $item) {
+                    $s = $item->track_stock ? $item->stockItem : null;
+                    $item->setAttribute('stock', $s ? [
+                        'unit' => $s->unit, 'balance' => Qty::format($s->balanceMilli(), $s->unit), 'status' => $s->status(),
+                        'min_level' => $s->min_level === null ? null : Qty::format(Qty::fromDb($s->min_level), $s->unit),
+                    ] : null);
+                    $item->unsetRelation('stockItem');
+                }
+            }
+        }
 
         return response()->json(['data' => $menus]);
     }
@@ -53,6 +67,7 @@ class MenuController extends Controller
     public function storeCategory(Request $request): JsonResponse
     {
         $data = $request->validate($this->categoryRules($request));
+        $data['menu_id'] ??= Menu::defaultId(); // families are not grouped in menus any more
         $data['sort_order'] = (int) Category::where('menu_id', $data['menu_id'])->max('sort_order') + 1;
 
         return response()->json($this->createRecord(Category::class, $data), 201);
@@ -90,10 +105,10 @@ class MenuController extends Controller
     /** @return array<string, mixed> */
     private function categoryRules(Request $request, ?Category $category = null): array
     {
-        $menuId = $request->input('menu_id', $category?->menu_id);
+        $menuId = $request->input('menu_id', $category?->menu_id ?? Menu::defaultId());
 
         return [
-            'menu_id' => [$category ? 'sometimes' : 'required', 'integer', Rule::exists('menus', 'id')],
+            'menu_id' => ['sometimes', 'integer', Rule::exists('menus', 'id')],
             'name' => [
                 $category ? 'sometimes' : 'required', 'string', 'max:60',
                 Rule::unique('categories', 'name')->where('menu_id', $menuId)->ignore($category?->id),

@@ -20,4 +20,14 @@ class Menu extends Model
     {
         return $this->hasMany(Category::class);
     }
+
+    /**
+     * Families are no longer grouped in menus (owner decision, 2026-12-07): they all live in one menu that is never
+     * shown. Returns it, creating it the first time.
+     */
+    public static function defaultId(): int
+    {
+        return static::query()->where('active', true)->orderBy('sort_order')->orderBy('id')->value('id')
+            ?? static::create(['name' => 'Menu', 'sort_order' => 1, 'active' => true])->id;
+    }
 }

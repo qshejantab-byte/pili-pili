@@ -29,6 +29,12 @@ class Item extends Model
         return $this->belongsTo(Department::class);
     }
 
+    /** The item's own stock line when it is sold as it is and counts its stock (ProductStock). */
+    public function stockItem(): BelongsTo
+    {
+        return $this->belongsTo(StockItem::class);
+    }
+
     /** The current recipe (phase 8); null = this item uses no stock. Set only by RecipeService. */
     public function recipe(): BelongsTo
     {

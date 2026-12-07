@@ -6,9 +6,7 @@ Templates (download them from **Set-up import** in the app, or from `public/temp
 
 | File | What it is |
 |---|---|
-| `pili-menu.csv` | Menus, categories, items, departments and prices. Imported. |
-| `pili-stock.csv` | Stock items, units, alert levels and quantities on hand. Imported. |
-| `pili-recipes.csv` | What each menu item uses. Imported. |
+| `pili-menu.csv` | Families, items, departments, prices and, for drinks and packaged products, the stock. Imported. |
 | `pili-staff-planning.csv` | A planning sheet for staff accounts. **Not imported.** PINs are never written in a file; each person chooses theirs in front of the manager. |
 
 The example rows in the templates are only examples. Replace them all.
@@ -23,9 +21,9 @@ The example rows in the templates are only examples. Replace them all.
 | 4 | **Service charge, tips and idle time:** service charge on/off and percentage, tips on/off, automatic sign-out after inactivity | Settings | Owner | — |
 | 5 | **Printers:** name, IP address, port, paper size (58/80/112 mm), backup printer, which one is the till printer | Printers | Owner / installer | **Test print** on each printer |
 | 6 | **Venue agent (print service):** create the print service, install the agent on the venue PC (see `PRINT_AGENT.md`) | Printers → Print service | Installer | The agent shows **online** |
-| 7 | **Departments and the menu:** fill `pili-menu.csv` → Set-up import → *Menu items* → **Check** → fix → **Import**. New departments are created without a printer: choose each department's printer in **Menu → Departments** | Set-up import, then Menu | Manager | Every item shows the right price; every department has a printer |
+| 7 | **Families, items and departments:** fill `pili-menu.csv` (count the drinks first; leave the quantity empty for anything not counted yet) → Set-up import → **Check** → fix → **Import**. Or type them in **Products**. New departments are created without a printer: choose each department's printer in **Products → Departments** | Set-up import, then Products | Manager | Every item shows the right price; every department has a printer |
 | 8 | **Tables and floor:** add tables (a range such as T1–T20 at once) with their area and seats | Tables | Manager | — |
-| 9 | **Stock:** fill `pili-stock.csv` (count the shelves first; leave the quantity empty for anything not counted yet) → import. Then `pili-recipes.csv` → import | Set-up import, then Stock | Manager | Stock → Levels shows each item; Recipes shows what each dish uses |
+| 9 | **Stock:** check the levels of the counted items. Dishes are not counted | Stock | Manager | Stock → Levels shows each drink and packaged product |
 | 10 | **Roles and permissions:** check the starter roles (Waiter, Cashier, Bartender, Manager) and adjust them. Give the reports and stock permissions only to those who need them. Only roles with **Access the back office** can switch to the back office (Manager by default) | Roles | Owner | — |
 | 11 | **Users:** create each person from the staff planning sheet: name, username, role, language. Each person types their own PIN on the device | Users | Owner / manager | Each person signs in once |
 | 12 | **Table assignments:** give tables to waiters | Assign tables | Manager | A waiter sees only their tables |
@@ -40,22 +38,20 @@ The example rows in the templates are only examples. Replace them all.
 ## The import, in detail
 
 - **Two steps.** **Check** reads the whole file and lists every problem with its row and column. It creates nothing. **Import** creates everything in one go, and only when there is no problem. One bad row means nothing is created.
-- **Never overwrites.** An item or stock item that already exists is reported as a problem. To change it, edit it in the app.
-- **Order:** menu, then stock, then recipes (recipes refer to both).
+- **Never overwrites.** An item that already exists in that family is reported as a problem. To change it, edit it in the app.
+- **Permissions:** Edit families and items, Edit prices and Manage stock.
 - **Format:**
   - CSV, with the first line naming the columns exactly as in the template;
   - commas or semicolons;
   - UTF-8 (Excel's "CSV UTF-8"); plain Excel CSV also works;
   - at most 1 000 rows.
 - **Prices:** whole RWF (`3500` or `3 500`).
-- **Quantities:** decimals with a point or a comma (`0.2` or `0,2`), in a unit from the list: g, kg, ml, l, pcs, bottle, pack, portion.
+- **Stock (optional):** `stock_unit` is bottle, pcs, pack or portion; `stock_quantity` and `alert_level` accept decimals with a point or a comma. Leave all three empty for dishes.
 - **Audit:** every import is recorded in the audit log.
 
 | Template | Columns |
 |---|---|
-| Menu | `menu, category, item, department, price` |
-| Stock | `name, unit, min_level, opening`. Leave `opening` empty if not counted: the item shows **Not counted yet** |
-| Recipes | `menu_item, stock_item, quantity, unit` (quantity for **one** sold unit). A product sold as it is: `1, bottle` |
+| Products | `family, item, department, price`, then optional `stock_unit, stock_quantity, alert_level`. Leave `stock_quantity` empty if not counted: the item shows **Not counted yet** |
 
 ## Starting again
 

@@ -75,9 +75,22 @@ beforeEach(() => {
 });
 
 describe('OrderView', () => {
+    it('shows the families first, then the items of the chosen family', async () => {
+        const wrapper = mountAs(OrderView, WAITER);
+        await settle();
+        expect(wrapper.text()).toContain('Choose a family');
+        expect(button(wrapper, 'Brochette')).toBeUndefined();
+        await button(wrapper, 'Mains').trigger('click');
+        expect(button(wrapper, 'Brochette')).toBeDefined();
+        await wrapper.find('[data-test="back-to-families"]').trigger('click');
+        expect(button(wrapper, 'Brochette')).toBeUndefined();
+        wrapper.unmount();
+    });
+
     it('adds a line on the first tap and increases its quantity on the next taps, in order', async () => {
         const wrapper = mountAs(OrderView, WAITER);
         await settle();
+        await button(wrapper, 'Mains').trigger('click');
 
         const tile = button(wrapper, 'Brochette');
         await tile.trigger('click');
@@ -95,6 +108,7 @@ describe('OrderView', () => {
     it('reuses the same id when Send is retried after a lost answer, so it can never send twice', async () => {
         const wrapper = mountAs(OrderView, WAITER);
         await settle();
+        await button(wrapper, 'Mains').trigger('click');
         await button(wrapper, 'Brochette').trigger('click');
         await settle();
 
@@ -122,6 +136,7 @@ describe('OrderView', () => {
         api.post.mockImplementationOnce(async () => { throw new FakeApiError(409, { message: 'This order can no longer be changed here. Reload it.', code: 'order_not_open' }); });
         state.order.status = 'void';
 
+        await button(wrapper, 'Mains').trigger('click');
         await button(wrapper, 'Brochette').trigger('click');
         await settle();
 

@@ -8,7 +8,7 @@ The app has two offices, on the same live data:
 | Office | For | Screens |
 |---|---|---|
 | **Front office** (Salle) | Running the service | Tables, orders and bills, Till shift, Electronic payments (confirm MoMo/card), Print status |
-| **Back office** (Gestion) | Managing the business | Overview, Day close, Reports, Sync issues, Stock, Pricing, Menu, Floor plan, Assign tables, Printers, Users, Roles, Audit log, Set-up import, Settings |
+| **Back office** (Gestion) | Managing the business | Overview, Day close, Reports, Sync issues, Stock, Pricing, Products, Floor plan, Assign tables, Printers, Users, Roles, Audit log, Set-up import, Settings |
 
 - **After sign-in, everyone starts in the front office.** The button at the top right switches between the two. On a phone it is in the top bar.
 - **Only people with "Access the back office" see the switch.** The Owner always has it, and the Manager role has it by default. To let another role into the back office (for example a storekeeper), tick it for that role in **Roles**. Waiters and cashiers stay in the front office.

@@ -1,6 +1,6 @@
-menu,category,item,department,price
-Food,Mains,Beef brochette,Kitchen,3500
-Food,Mains,Isombe,Kitchen,2500
-Food,Desserts,Fruit salad,Kitchen,2000
-Drinks,Beer,Primus 72cl,Bar,1500
-Drinks,Soft drinks,Fanta,Bar,800
+family,item,department,price,stock_unit,stock_quantity,alert_level
+Mains,Beef brochette,Kitchen,3500,,,
+Mains,Isombe,Kitchen,2500,,,
+Desserts,Fruit salad,Kitchen,2000,,,
+Beer,Primus 72cl,Bar,1500,bottle,48,12
+Soft drinks,Fanta,Bar,800,bottle,,

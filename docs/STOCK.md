@@ -1,4 +1,10 @@
-# Stock (Phase 8)
+# Stock (Phase 8, simplified 2026-12-07)
+
+> **Owner decision, 2026-12-07: families and products.** Only items **sold as they are** (drinks, packaged products) count their stock. Dishes have none. The stock is set on the item itself in **Products** (back office): tick **Count the stock of this item**, choose the unit (bottle, pcs, pack, portion), type the quantity in stock and an alert level. Each item sent takes 1 off.
+>
+> Behind the scenes nothing new was invented: the item gets its own stock line (`items.stock_item_id`) and a one-line recipe "1 sold = 1 unit", kept by `ProductStock` (app/Services/Stock). So Send, voids, offline sales, the ledger and the report below all work exactly as before. The **Recipes** tab, the **New stock item** button and the stock and recipes import files are gone from the app; the recipe API stays for this internal use. Turning stock off keeps the line and its history; turning it on again continues it. The unit cannot change once the line has movements.
+>
+> Section 4 (recipes) and the recipe parts of sections 1 and 2 describe the engine; staff no longer edit recipes.
 
 Simple restaurant stock: stock items, recipes, deduction when items are **sent**, voids back to stock or as waste, receiving, adjustments, waste, physical counts, alerts and a report. It is not procurement: there are no suppliers, purchase orders, invoices or costs.
 
@@ -25,9 +31,8 @@ Contents:
 
 | I want to… | Do this |
 |---|---|
-| Start following an ingredient | **New stock item**: name, the unit you count in (kg, L, bottle…), an alert level, and the quantity on hand now. If you have not counted it, leave the quantity empty: it shows **Not counted yet**. |
-| Say what a dish uses | **Recipes** tab → tap the dish → **Add a stock item** → quantity for **one** portion (for example Beef 200 g) → **Save**. |
-| Follow a bottled drink | Make a stock item "Primus" in **bottles**, then give the menu item Primus a recipe of **1 bottle**. |
+| Count the stock of a drink or packaged product | **Products** → its family → the item → tick **Count the stock of this item** → unit, quantity in stock (leave empty if not counted: it shows **Not counted yet**) and alert level → **Save**. |
+| Stop counting an item | Untick it. Its history stays. |
 | Record a delivery | **Receive** on the item → quantity and unit (you may type grams for a kg item) → optional delivery note number. |
 | Throw something away | **Waste** → quantity and a reason (spoiled, dropped…). |
 | Correct a mistake | **Adjust** → a positive or negative quantity (`-0.5`) and a reason. |

@@ -1,5 +1,5 @@
 <script setup>
-import { Package, Pencil, Search } from 'lucide-vue-next';
+import { Package, Search } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import EmptyState from '../ui/EmptyState.vue';
@@ -8,7 +8,7 @@ import { useAuthStore } from '../../stores/auth';
 
 /** The stock levels: status first (low, out, not counted), with the actions each person may take. */
 const props = defineProps({ items: { type: Array, required: true }, units: { type: Object, required: true } });
-const emit = defineEmits(['edit', 'updated']);
+const emit = defineEmits(['updated']);
 const { t, locale } = useI18n();
 const auth = useAuthStore();
 const query = ref('');
@@ -72,9 +72,6 @@ function moved(item) {
                     </div>
                     <div class="flex shrink-0 items-center gap-1">
                         <span :class="STATUS_BADGE[item.status]">{{ item.active ? t(`stock.status.${item.status}`) : t('common.inactive') }}</span>
-                        <button v-if="auth.can('stock.manage')" type="button" class="btn-ghost btn-icon size-10" :aria-label="`${t('common.edit')} ${item.name}`" @click="emit('edit', item)">
-                            <Pencil class="size-4" aria-hidden="true" />
-                        </button>
                     </div>
                 </div>
 

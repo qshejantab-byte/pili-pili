@@ -12,7 +12,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Knows what to do when the screen says **No connection** (`guides/OFFLINE_GUIDE.md`)
 
 ## Waiter (`guides/WAITER_GUIDE.md`)
-- [ ] Opens their table, adds items, changes quantities, adds a note
+- [ ] Opens their table, chooses a family, adds items, changes quantities, adds a note
 - [ ] Removes an item **before** sending
 - [ ] **Sends**, and checks that the ticket printed in the right place (kitchen/bar)
 - [ ] Adds items later and sends again (only the new ones print)
@@ -47,7 +47,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Receives a delivery (with the delivery note reference)
 - [ ] Records waste with a reason
 - [ ] Counts an item and confirms the difference
-- [ ] Edits a recipe and understands that past sends keep the old one
+- [ ] Turns on **Count the stock of this item** for a drink in Products, with its quantity and alert level
 
 ## Printers (`guides/PRINTER_TROUBLESHOOTING.md`)
 - [ ] Changes a paper roll

@@ -8,7 +8,7 @@ const menuTree = {
             id: 10, menu_id: 1, name: 'Beer', active: true, sort_order: 0,
             items: [
                 { id: 100, category_id: 10, department_id: 5, name: 'Primus', base_price: 1500, track_stock: false, active: true },
-                { id: 101, category_id: 10, department_id: 5, name: 'Old stock', base_price: 900, track_stock: true, active: false },
+                { id: 101, category_id: 10, department_id: 5, name: 'Old stock', base_price: 900, track_stock: true, active: false, stock: { unit: 'bottle', balance: '12', status: 'low', min_level: '24' } },
             ],
         }],
     }],
@@ -89,7 +89,7 @@ describe('MenuView', () => {
     it('locks the price for a menu editor without the price permission', async () => {
         const wrapper = mountAs(MenuView, ['menu.manage']);
         await flush();
-        expect(wrapper.text()).not.toContain('+ Add item');
+        expect(wrapper.find('[data-test="add-item"]').exists()).toBe(false);
         expect(wrapper.text()).toContain('Adding items also needs');
 
         await wrapper.findAll('button').find((b) => b.text().includes('Primus')).trigger('click');
@@ -108,11 +108,39 @@ describe('MenuView', () => {
         wrapper.unmount();
     });
 
+    it('shows the stock of items sold as they are and saves the stock part with the item', async () => {
+        const { api } = await import('../../resources/js/api');
+        api.patch.mockResolvedValueOnce({ id: 100, category_id: 10 });
+        const wrapper = mountAs(MenuView, ['menu.manage', 'prices.manage', 'stock.manage']);
+        await flush();
+        expect(wrapper.find('[data-test="item-stock"]').text()).toBe('12 bottle');
+
+        await wrapper.findAll('button').find((b) => b.text().includes('Primus')).trigger('click');
+        document.querySelector('[data-test="track-stock"]').click();
+        await flush();
+        const qty = document.querySelector('[data-test="stock-quantity"]');
+        qty.value = '24';
+        qty.dispatchEvent(new Event('input'));
+        qty.closest('form').dispatchEvent(new Event('submit'));
+        await flush();
+        expect(api.patch).toHaveBeenCalledWith('/items/100', expect.objectContaining({ stock: { track: true, unit: 'bottle', quantity: '24', min_level: '' } }));
+        wrapper.unmount();
+    });
+
+    it('keeps the stock part locked without the stock permission', async () => {
+        const wrapper = mountAs(MenuView, ['menu.manage', 'prices.manage']);
+        await flush();
+        await wrapper.findAll('button').find((b) => b.text().includes('Primus')).trigger('click');
+        expect(document.querySelector('[data-test="stock-part"]').disabled).toBe(true);
+        wrapper.unmount();
+    });
+
     it('finds items by search', async () => {
         const wrapper = mountAs(MenuView, ['menu.manage', 'prices.manage']);
         await flush();
         await wrapper.find('#msearch').setValue('prim');
-        expect(wrapper.text()).toContain('Drinks › Beer');
+        expect(wrapper.find('[data-test="families"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('Beer');
         await wrapper.find('#msearch').setValue('zzz');
         expect(wrapper.text()).toContain('No item matches.');
     });
