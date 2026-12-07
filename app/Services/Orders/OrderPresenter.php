@@ -62,6 +62,7 @@ final class OrderPresenter
                 'id' => $b->id,
                 'sent_at' => $b->sent_at->toIso8601String(),
                 'sent_by' => $b->user->only(['id', 'name']),
+                'note' => $b->note,
                 'print_jobs' => $b->printJobs->map(fn (PrintJob $j) => [
                     'id' => $j->id,
                     'printer' => $j->printer->name,

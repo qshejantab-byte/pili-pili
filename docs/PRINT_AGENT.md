@@ -2,7 +2,7 @@
 
 The print agent is a small PHP program that runs on one Windows PC at the venue. It asks the PILI POS server for tickets every 1.5 seconds and prints them on the network thermal printers. It only makes outbound HTTPS calls, so nothing at the venue needs to be opened to the internet.
 
-Since agent 1.4.0, the same PC can also keep the venue serving when the internet is down (orders, tickets, bills, cash), through a second task on the venue network only. That is optional and described in [OFFLINE_OPERATION.md](OFFLINE_OPERATION.md). Agent 1.5.0 also records the stock each offline Send used ([STOCK.md](STOCK.md) §9).
+Since agent 1.4.0, the same PC can also keep the venue serving when the internet is down (orders, tickets, bills, cash), through a second task on the venue network only. That is optional and described in [OFFLINE_OPERATION.md](OFFLINE_OPERATION.md). Agent 1.5.0 also records the stock each offline Send used ([STOCK.md](STOCK.md) §9). Agent 1.5.1 prints the optional note for a whole send ("NOTE: serve together") at the top of every kitchen and bar ticket; an older agent prints the ticket without it, so update the venue PC.
 
 ```
 Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound only ── Print agent (venue PC) ──► printers (TCP 9100, LAN)

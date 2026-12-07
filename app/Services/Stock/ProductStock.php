@@ -7,6 +7,7 @@ use App\Models\StockItem;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Qty;
+use App\Support\StockUnits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -18,9 +19,6 @@ use Illuminate\Validation\ValidationException;
  */
 final class ProductStock
 {
-    /** Units for things counted one by one. */
-    public const UNITS = ['bottle', 'pcs', 'pack', 'portion'];
-
     public function __construct(
         private readonly StockLedger $ledger,
         private readonly RecipeService $recipes,
@@ -28,10 +26,10 @@ final class ProductStock
     ) {}
 
     /**
-     * Applies the stock part of the item form: on (with unit, alert level and, the first time, the quantity in
-     * stock) or off. Turning it off keeps the stock line and its history; turning it on again continues it.
+     * Applies the stock part of the item form: on (with unit, how much one item sold uses, alert level and, the
+     * first time, the quantity in stock) or off. Turning it off keeps the stock line and its history; turning it on again continues it.
      *
-     * @param  array{track: bool, unit?: ?string, quantity?: ?string, min_level?: ?string}  $data
+     * @param  array{track: bool, unit?: ?string, per_sale?: ?string, quantity?: ?string, min_level?: ?string}  $data
      */
     public function apply(User $actor, Item $item, array $data): void
     {
@@ -50,10 +48,15 @@ final class ProductStock
             }
 
             $unit = $data['unit'] ?? $stock?->unit ?? 'pcs';
-            if ($stock && $stock->unit !== $unit && $stock->movements()->exists()) {
+            if ($stock && ! StockUnits::canConvert($stock->unit, $unit) && $stock->movements()->exists()) {
                 throw ValidationException::withMessages(['stock.unit' => __('pos.products.unit_locked')]);
             }
             $min = $this->quantity($data['min_level'] ?? null, $unit, 'stock.min_level');
+            $perSale = trim((string) ($data['per_sale'] ?? ''));
+            $perSale = $perSale === '' ? '1' : $perSale; // one sold = 1 bottle, or 0.25 kg, 50 ml…
+            if (! $this->quantity($perSale, $unit, 'stock.per_sale')) {
+                throw ValidationException::withMessages(['stock.per_sale' => __('pos.stock.quantity_invalid')]);
+            }
             $stock ??= StockItem::create(['name' => $this->freeName($item), 'unit' => $unit, 'created_by' => $actor->id]);
             $stock->forceFill(['unit' => $unit, 'min_level' => $min === null ? null : Qty::toDb($min), 'active' => true])->save();
             $item->forceFill(['stock_item_id' => $stock->id])->save();
@@ -63,7 +66,7 @@ final class ProductStock
                 $this->ledger->record($actor, $stock, ['type' => 'opening', 'quantity' => $data['quantity'], 'unit' => $unit, 'client_uuid' => (string) Str::uuid()]);
             }
             $wasOn = $item->track_stock;
-            $this->recipes->save($actor, $item->refresh(), [['stock_item_id' => $stock->id, 'quantity' => '1', 'unit' => $unit]]);
+            $this->recipes->save($actor, $item->refresh(), [['stock_item_id' => $stock->id, 'quantity' => $perSale, 'unit' => $unit]]);
             if (! $wasOn) {
                 $this->audit->record('item.stock_on', $item, ['track_stock' => false], ['track_stock' => true, 'unit' => $unit, 'stock_item_id' => $stock->id]);
             }

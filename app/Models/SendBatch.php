@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** One press of "Send": the draft lines it sent and the print jobs it created. */
-#[Fillable(['order_id', 'user_id', 'client_uuid', 'sent_at'])]
+#[Fillable(['order_id', 'user_id', 'client_uuid', 'note', 'sent_at'])]
 class SendBatch extends Model
 {
     public $timestamps = false;

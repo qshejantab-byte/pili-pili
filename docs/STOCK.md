@@ -1,8 +1,8 @@
 # Stock (Phase 8, simplified 2026-12-07)
 
-> **Owner decision, 2026-12-07: families and products.** Only items **sold as they are** (drinks, packaged products) count their stock. Dishes have none. The stock is set on the item itself in **Products** (back office): tick **Count the stock of this item**, choose the unit (bottle, pcs, pack, portion), type the quantity in stock and an alert level. Each item sent takes 1 off.
+> **Owner decision, 2026-12-07: families and products.** Stock is counted only for the items where it is switched on (drinks, packaged products, pizzas, anything the venue counts). The stock is set on the item itself in **Products** (back office): tick **Count the stock of this item**, choose the unit, say how much **each item sold uses** (1 bottle, 1 slice, 0.25 kg, 50 ml…), type the quantity in stock and an alert level. Units: counted one by one (piece, bottle, can, glass, cup, shot, plate, portion, slice, pack, box, carton, crate, bag, sachet, jar, tin, tray, roll; none converts into another: a crate is not always 24 bottles), weighed (kg, g) or measured (L, ml).
 >
-> Behind the scenes nothing new was invented: the item gets its own stock line (`items.stock_item_id`) and a one-line recipe "1 sold = 1 unit", kept by `ProductStock` (app/Services/Stock). So Send, voids, offline sales, the ledger and the report below all work exactly as before. The **Recipes** tab, the **New stock item** button and the stock and recipes import files are gone from the app; the recipe API stays for this internal use. Turning stock off keeps the line and its history; turning it on again continues it. The unit cannot change once the line has movements.
+> Behind the scenes nothing new was invented: the item gets its own stock line (`items.stock_item_id`) and a one-line recipe "1 sold = the amount each item uses", kept by `ProductStock` (app/Services/Stock). So Send, voids, offline sales, the ledger and the report below all work exactly as before. The **Recipes** tab, the **New stock item** button and the stock and recipes import files are gone from the app; the recipe API stays for this internal use. Turning stock off keeps the line and its history; turning it on again continues it. The unit cannot change once the line has movements.
 >
 > Section 4 (recipes) and the recipe parts of sections 1 and 2 describe the engine; staff no longer edit recipes.
 
@@ -31,7 +31,7 @@ Contents:
 
 | I want to… | Do this |
 |---|---|
-| Count the stock of a drink or packaged product | **Products** → its family → the item → tick **Count the stock of this item** → unit, quantity in stock (leave empty if not counted: it shows **Not counted yet**) and alert level → **Save**. |
+| Count the stock of a drink or packaged product | **Products** → its family → the item → tick **Count the stock of this item** → unit, how much each item sold uses, quantity in stock (leave empty if not counted: it shows **Not counted yet**) and alert level → **Save**. |
 | Stop counting an item | Untick it. Its history stays. |
 | Record a delivery | **Receive** on the item → quantity and unit (you may type grams for a kg item) → optional delivery note number. |
 | Throw something away | **Waste** → quantity and a reason (spoiled, dropped…). |

@@ -46,12 +46,12 @@ The example rows in the templates are only examples. Replace them all.
   - UTF-8 (Excel's "CSV UTF-8"); plain Excel CSV also works;
   - at most 1 000 rows.
 - **Prices:** whole RWF (`3500` or `3 500`).
-- **Stock (optional):** `stock_unit` is bottle, pcs, pack or portion; `stock_quantity` and `alert_level` accept decimals with a point or a comma. Leave all three empty for dishes.
+- **Stock (optional):** `stock_unit` is one of: pcs, bottle, can, glass, cup, shot, plate, portion, slice, pack, box, carton, crate, bag, sachet, jar, tin, tray, roll, kg, g, l, ml. `stock_quantity`, `alert_level` and `uses_per_item` (how much one item sold uses, 1 if empty) accept decimals with a point or a comma. Leave them all empty for items you do not count.
 - **Audit:** every import is recorded in the audit log.
 
 | Template | Columns |
 |---|---|
-| Products | `family, item, department, price`, then optional `stock_unit, stock_quantity, alert_level`. Leave `stock_quantity` empty if not counted: the item shows **Not counted yet** |
+| Products | `family, item, department, price`, then optional `stock_unit, stock_quantity, alert_level, uses_per_item`. Leave `stock_quantity` empty if not counted: the item shows **Not counted yet** |
 
 ## Starting again
 

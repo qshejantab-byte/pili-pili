@@ -84,10 +84,10 @@ class OrderController extends Controller
 
     public function send(Request $request, Order $order): JsonResponse
     {
-        $data = $request->validate(['client_uuid' => ['required', 'uuid']]);
+        $data = $request->validate(['client_uuid' => ['required', 'uuid'], 'note' => ['nullable', 'string', 'max:200']]);
         $this->access->assertWork($request->user(), $order);
 
-        [$batch, $created] = $this->orders->send($request->user(), $order, $data['client_uuid']);
+        [$batch, $created] = $this->orders->send($request->user(), $order, $data['client_uuid'], note: $data['note'] ?? null);
 
         return response()->json([
             'batch_id' => $batch->id,

@@ -235,16 +235,17 @@ final class OrderService
      * replayed Send (same client_uuid) returns the first batch and deducts nothing more.
      *
      * @param  array<string, ?int>  $recipeVersions  offline replay only: line uuid => recipe version the venue agent used
+     * @param  ?string  $note  optional note for the whole send ("serve together", "allergy at this table"), printed on every ticket
      * @return array{0: SendBatch, 1: bool} the batch and whether it was created now (false = replay)
      */
-    public function send(User $actor, Order $order, string $clientUuid, array $recipeVersions = []): array
+    public function send(User $actor, Order $order, string $clientUuid, array $recipeVersions = [], ?string $note = null): array
     {
         if ($batch = $this->batchReplayed($order, $clientUuid)) {
             return [$batch, false];
         }
 
         try {
-            return DB::transaction(function () use ($actor, $order, $clientUuid, $recipeVersions) {
+            return DB::transaction(function () use ($actor, $order, $clientUuid, $recipeVersions, $note) {
                 $order = $this->lockOpen($order);
                 if ($batch = $this->batchReplayed($order, $clientUuid)) {
                     return [$batch, false]; // the same request ran at the same moment and finished first
@@ -260,6 +261,7 @@ final class OrderService
                     'order_id' => $order->id,
                     'user_id' => $actor->id,
                     'client_uuid' => $clientUuid,
+                    'note' => trim((string) $note) ?: null,
                     'sent_at' => now(),
                 ]);
                 OrderItem::query()->whereKey($drafts->modelKeys())->update([
@@ -289,6 +291,7 @@ final class OrderService
 
                 $this->audit->record('order.sent', $order, after: [
                     'batch_id' => $batch->id,
+                    'note' => $batch->note,
                     'lines' => $drafts->map(fn (OrderItem $l) => ['id' => $l->id, 'name' => $l->item_name, 'qty' => $l->qty, 'unit_price' => $l->unit_price])->all(),
                 ], context: ['print_jobs' => $jobs]);
 

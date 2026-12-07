@@ -65,6 +65,14 @@ class EscPosTest extends TestCase
         $this->assertStringContainsString('PRINTED HERE INSTEAD OF Kitchen printer', $preview(Payloads::order(), ['rerouted_from' => 'Kitchen printer']));
     }
 
+    public function test_the_note_for_the_whole_send_is_on_every_slip(): void
+    {
+        $text = implode("\n", (new TextPreview)->render((new TicketComposer)->compose([...Payloads::order(), 'note' => 'Serve together'])));
+
+        $this->assertSame(2, substr_count($text, 'NOTE: Serve together'), 'on the kitchen slip and on the pastry slip');
+        $this->assertStringNotContainsString('NOTE:', implode("\n", (new TextPreview)->render((new TicketComposer)->compose(Payloads::order()))));
+    }
+
     public function test_long_item_names_wrap_with_a_hanging_indent(): void
     {
         $this->assertSame(['1 x Tilapia grillé', '    entier avec'], array_slice(Layout::wrap('1 x Tilapia grillé entier avec frites', 18, 4), 0, 2));

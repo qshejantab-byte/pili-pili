@@ -21,7 +21,7 @@ class MenuController extends Controller
     {
         $menus = Menu::query()
             ->with(['categories' => fn ($q) => $q->orderBy('sort_order')->orderBy('name'),
-                'categories.items' => fn ($q) => $q->orderBy('sort_order')->orderBy('name'), 'categories.items.stockItem'])
+                'categories.items' => fn ($q) => $q->orderBy('sort_order')->orderBy('name'), 'categories.items.stockItem', 'categories.items.recipe.lines'])
             ->orderBy('sort_order')->orderBy('name')
             ->get();
         // Each item says whether it counts its stock, and how much is left (items sold as they are).
@@ -29,11 +29,13 @@ class MenuController extends Controller
             foreach ($menu->categories as $category) {
                 foreach ($category->items as $item) {
                     $s = $item->track_stock ? $item->stockItem : null;
+                    $line = $s ? $item->recipe?->lines->firstWhere('stock_item_id', $s->id) : null;
                     $item->setAttribute('stock', $s ? [
+                        'per_sale' => $line ? Qty::format(Qty::fromDb($line->quantity), $line->unit) : '1',
                         'unit' => $s->unit, 'balance' => Qty::format($s->balanceMilli(), $s->unit), 'status' => $s->status(),
                         'min_level' => $s->min_level === null ? null : Qty::format(Qty::fromDb($s->min_level), $s->unit),
                     ] : null);
-                    $item->unsetRelation('stockItem');
+                    $item->unsetRelation('stockItem')->unsetRelation('recipe');
                 }
             }
         }

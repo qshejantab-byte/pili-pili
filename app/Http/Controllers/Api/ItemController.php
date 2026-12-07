@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Services\AccessGuard;
 use App\Services\Stock\ProductStock;
+use App\Support\StockUnits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +108,8 @@ class ItemController extends Controller
             'active' => ['sometimes', 'boolean'],
             'stock' => ['sometimes', 'array'],
             'stock.track' => ['required_with:stock', 'boolean'],
-            'stock.unit' => ['nullable', Rule::in(ProductStock::UNITS)],
+            'stock.unit' => ['nullable', Rule::in(StockUnits::all())],
+            'stock.per_sale' => ['nullable', 'string', 'max:20'],
             'stock.quantity' => ['nullable', 'string', 'max:20'],
             'stock.min_level' => ['nullable', 'string', 'max:20'],
         ];

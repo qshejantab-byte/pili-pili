@@ -7,10 +7,12 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Models\Menu;
 use App\Models\OrderItem;
+use App\Models\PrintJob;
 use App\Models\StockItem;
 use App\Models\User;
 use App\Support\Qty;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BillingFixtures;
 use Tests\TestCase;
@@ -85,13 +87,13 @@ class ProductStockTest extends TestCase
         $this->assertSame(1, AuditLog::where('action', 'item.stock_on')->where('entity_id', $id)->count());
 
         $tree = collect($this->getJson('/api/menu')->json('data.*.categories.*.items'))->flatten(1)->firstWhere('id', $id);
-        $this->assertSame(['unit' => 'bottle', 'balance' => '24', 'status' => 'ok', 'min_level' => '6'], $tree['stock']);
+        $this->assertSame(['per_sale' => '1', 'unit' => 'bottle', 'balance' => '24', 'status' => 'ok', 'min_level' => '6'], $tree['stock']);
     }
 
     public function test_a_refused_stock_part_creates_nothing(): void
     {
         $this->newProduct(['track' => true, 'unit' => 'bottle', 'quantity' => 'lots'])->assertJsonValidationErrors('stock.quantity');
-        $this->newProduct(['track' => true, 'unit' => 'kg'])->assertJsonValidationErrors('stock.unit');
+        $this->newProduct(['track' => true, 'unit' => 'barrel'])->assertJsonValidationErrors('stock.unit');
 
         $this->assertFalse(Item::where('name', 'Fanta')->exists());
         $this->assertSame(0, StockItem::where('name', 'Fanta')->count());
@@ -130,6 +132,36 @@ class ProductStockTest extends TestCase
         $this->patchJson("/api/items/{$id}", ['stock' => ['track' => true, 'quantity' => '99']])->assertOk();
         $this->assertSame('24', $this->balance($fanta), 'the opening quantity is only taken once');
         $this->assertSame(1, StockItem::where('name', 'like', 'Fanta%')->count());
+    }
+
+    public function test_any_unit_can_be_counted_and_each_sale_takes_its_own_amount(): void
+    {
+        $can = Item::findOrFail($this->newProduct(['track' => true, 'unit' => 'can', 'quantity' => '24'], ['name' => 'Coca-Cola can'])->assertCreated()->json('id'));
+        $chips = Item::findOrFail($this->newProduct(['track' => true, 'unit' => 'kg', 'per_sale' => '0,25', 'quantity' => '10'], ['name' => 'Chips'])->assertCreated()->json('id'));
+        $this->newProduct(['track' => true, 'unit' => 'kg', 'per_sale' => '0'], ['name' => 'Bad'])->assertJsonValidationErrors('stock.per_sale');
+
+        $orderId = $this->openOrder($this->waiterUser, $this->t1);
+        $this->addLine($orderId, $can, 2);
+        $this->addLine($orderId, $chips, 3);
+        $this->send($orderId)->assertCreated();
+
+        $this->assertSame('22', $this->balance($can));
+        $this->assertSame('9.25', $this->balance($chips), '3 sold × 0.25 kg');
+        $listed = collect($this->actingAs($this->boss)->getJson('/api/menu')->json('data.*.categories.*.items'))->flatten(1)->firstWhere('id', $chips->id);
+        $this->assertSame(['per_sale' => '0.25', 'unit' => 'kg'], ['per_sale' => $listed['stock']['per_sale'], 'unit' => $listed['stock']['unit']]);
+    }
+
+    public function test_a_note_for_the_whole_send_is_kept_and_printed_on_every_ticket(): void
+    {
+        $orderId = $this->openOrder($this->waiterUser, $this->t1);
+        $this->addLine($orderId, $this->brochette, 1);
+        $this->addLine($orderId, $this->primus, 1);
+        $this->postJson("/api/orders/{$orderId}/send", ['client_uuid' => (string) Str::uuid(), 'note' => ' Serve together '])
+            ->assertCreated()->assertJsonPath('order.batches.0.note', 'Serve together');
+
+        $notes = PrintJob::where('order_id', $orderId)->get()->map(fn ($job) => $job->payload['note']);
+        $this->assertGreaterThanOrEqual(2, $notes->count(), 'kitchen and bar tickets');
+        $this->assertSame(['Serve together'], $notes->unique()->values()->all());
     }
 
     public function test_the_stock_part_needs_stock_manage_and_renames_follow_the_item(): void

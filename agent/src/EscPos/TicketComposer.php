@@ -64,6 +64,10 @@ final class TicketComposer
             $layout->text($t('waiter').': '.$p['waiter']);
             $sequence = (int) ($p['batch']['sequence'] ?? 1);
             $layout->columns($t('sent').' '.self::time((string) $p['sent_at']), $sequence > 1 ? $t('send_no').' '.$sequence : '');
+            if (! empty($p['note'])) {
+                $layout->rule('-');
+                $layout->text($t('note').': '.$p['note'], Layout::NORMAL, true, 'left', false, 2);
+            }
             $layout->rule('-');
 
             $count = 0;

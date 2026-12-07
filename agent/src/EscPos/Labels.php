@@ -7,7 +7,7 @@ final class Labels
 {
     private const TEXT = [
         'en' => [
-            'table' => 'TABLE', 'order' => 'Order', 'waiter' => 'Waiter', 'sent' => 'Sent', 'send_no' => 'send',
+            'table' => 'TABLE', 'order' => 'Order', 'waiter' => 'Waiter', 'sent' => 'Sent', 'send_no' => 'send', 'note' => 'NOTE',
             'copy' => 'COPY', 'retry' => 'RETRY - CHECK FOR A DUPLICATE', 'items' => 'Items',
             'rerouted' => 'PRINTED HERE INSTEAD OF', 'test' => 'TEST PRINT', 'printer' => 'Printer',
             'address' => 'Address', 'paper' => 'Paper', 'chars' => 'Characters per line', 'charset' => 'Character set',
@@ -23,7 +23,7 @@ final class Labels
             'offline' => 'OFFLINE - internet was down',
         ],
         'fr' => [
-            'table' => 'TABLE', 'order' => 'Commande', 'waiter' => 'Serveur', 'sent' => 'Envoyé', 'send_no' => 'envoi',
+            'table' => 'TABLE', 'order' => 'Commande', 'waiter' => 'Serveur', 'sent' => 'Envoyé', 'send_no' => 'envoi', 'note' => 'NOTE',
             'copy' => 'COPIE', 'retry' => 'NOUVEL ESSAI - VERIFIEZ LES DOUBLONS', 'items' => 'Articles',
             'rerouted' => 'IMPRIME ICI A LA PLACE DE', 'test' => 'IMPRESSION TEST', 'printer' => 'Imprimante',
             'address' => 'Adresse', 'paper' => 'Papier', 'chars' => 'Caractères par ligne', 'charset' => 'Jeu de caractères',

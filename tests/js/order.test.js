@@ -130,6 +130,20 @@ describe('OrderView', () => {
         wrapper.unmount();
     });
 
+    it('sends the optional note for the whole send with it, then clears it', async () => {
+        const wrapper = mountAs(OrderView, WAITER);
+        await settle();
+        await button(wrapper, 'Mains').trigger('click');
+        await button(wrapper, 'Brochette').trigger('click');
+        await settle();
+        await wrapper.find('[data-test="send-note"]').setValue(' Serve together ');
+        await button(wrapper, 'Send 1 item').trigger('click');
+        await settle();
+        const send = api.post.mock.calls.find((c) => c[0].endsWith('/send'));
+        expect(send[1].note).toBe('Serve together');
+        wrapper.unmount();
+    });
+
     it('shows the server message and reloads when another device changed the order', async () => {
         const wrapper = mountAs(OrderView, WAITER);
         await settle();

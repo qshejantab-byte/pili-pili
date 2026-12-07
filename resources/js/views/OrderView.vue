@@ -40,6 +40,7 @@ const voidBusy = ref(false);
 const voidMessage = ref(null);
 const voidErrors = ref({});
 let voidUuid = null;
+const sendNote = ref(''); // optional note for the whole send, printed on every kitchen/bar ticket
 let sendUuid = null; // kept until the server answers, so a retried Send can never send twice
 let noticeTimer = null;
 
@@ -180,8 +181,9 @@ function send() {
     sendUuid ??= uuid();
     act(async () => {
         try {
-            const result = await api.post(`/orders/${orderId.value}/send`, { client_uuid: sendUuid });
+            const result = await api.post(`/orders/${orderId.value}/send`, { client_uuid: sendUuid, note: sendNote.value.trim() || null });
             sendUuid = null;
+            sendNote.value = '';
             showNotice(t('order.sentNotice'));
             if (pane.value === 'ticket') pane.value = 'menu';
             return result.order;
@@ -384,6 +386,10 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                                     </div>
                                 </li>
                             </ul>
+                            <div v-if="isOpen && can('orders.send')" class="mt-2 px-1">
+                                <label for="send-note" class="label text-sm">{{ t('order.sendNote') }}</label>
+                                <input id="send-note" v-model="sendNote" maxlength="200" class="field min-h-10 text-sm" :placeholder="t('order.sendNotePlaceholder')" data-test="send-note">
+                            </div>
                         </div>
                         <div v-else-if="isOpen && !hasSent" class="px-6 py-10 text-center">
                             <span class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-surface-2 text-stone-400 ring-1 ring-line"><Plus class="size-6" aria-hidden="true" /></span>
@@ -396,6 +402,7 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                                 <span class="flex items-center gap-1.5 text-sm text-stone-600"><Send class="size-3.5" aria-hidden="true" />{{ t('order.sentAt', { time: time(batch.sent_at), name: batch.sent_by.name }) }}</span>
                                 <button v-if="can('orders.reprint')" type="button" class="btn-ghost btn-sm min-h-9" :disabled="pending > 0" @click="reprint(batch)"><RotateCcw class="size-3.5" aria-hidden="true" />{{ t('order.reprint') }}</button>
                             </div>
+                            <p v-if="batch.note" class="mb-1 px-1 text-sm text-amber-800 italic" data-test="batch-note">“{{ batch.note }}”</p>
                             <ul>
                                 <li v-for="line in batch.lines" :key="line.id" class="flex items-center justify-between gap-2 rounded-lg px-1 py-1.5">
                                     <span class="min-w-0 break-words" :class="line.active_qty === 0 && 'text-stone-400 line-through'">

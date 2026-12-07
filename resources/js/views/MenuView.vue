@@ -25,7 +25,12 @@ const canPrice = computed(() => auth.can('prices.manage'));
 const canStock = computed(() => auth.can('stock.manage'));
 const canPrinters = computed(() => auth.can('printers.manage'));
 
-const STOCK_UNITS = ['bottle', 'pcs', 'pack', 'portion'];
+// Counted one by one, weighed, or measured (the server's StockUnits).
+const UNIT_GROUPS = {
+    counted: ['bottle', 'can', 'glass', 'cup', 'shot', 'pcs', 'plate', 'portion', 'slice', 'pack', 'box', 'carton', 'crate', 'bag', 'sachet', 'jar', 'tin', 'tray', 'roll'],
+    weighed: ['kg', 'g'],
+    measured: ['l', 'ml'],
+};
 const STATUS_BADGE = { ok: 'badge-ok', low: 'badge-warn', out: 'badge-bad', unknown: 'badge-neutral' };
 
 const tab = ref('items');
@@ -71,12 +76,14 @@ function openItem(i = null) {
         kind: 'item',
         id: i?.id ?? null,
         category_id: i?.category_id ?? familyId.value,
-        department_id: i?.department_id ?? departments.value.find((d) => d.active)?.id ?? null,
+        // A new item goes to the same department as the family's other items (drinks → Bar, food → Kitchen).
+        department_id: i?.department_id ?? family.value?.items[0]?.department_id ?? departments.value.find((d) => d.active)?.id ?? null,
         name: i?.name ?? '',
         base_price: i?.base_price ?? '',
         active: i?.active ?? true,
         track: Boolean(i?.stock),
         unit: i?.stock?.unit ?? 'bottle',
+        per_sale: i?.stock?.per_sale ?? '1',
         quantity: '',
         min_level: i?.stock?.min_level ?? '',
         balance: i?.stock?.balance ?? '',
@@ -105,7 +112,7 @@ function payload(e) {
         };
         if (canStock.value) {
             body.stock = e.track
-                ? { track: true, unit: e.unit, quantity: e.canSetQuantity ? String(e.quantity) : null, min_level: String(e.min_level ?? '') }
+                ? { track: true, unit: e.unit, per_sale: String(e.per_sale || '1'), quantity: e.canSetQuantity ? String(e.quantity) : null, min_level: String(e.min_level ?? '') }
                 : { track: false };
         }
         return body;
@@ -322,6 +329,7 @@ const reorder = {
                                 <option v-for="d in departments" :key="d.id" :value="d.id" :disabled="!d.active && d.id !== editor.department_id">{{ d.name }}</option>
                             </select>
                             <p v-if="errors.department_id" class="error-text">{{ errors.department_id }}</p>
+                            <p v-else class="hint" data-test="prints-on">{{ t('menu.printsOn', { printer: departments.find((d) => d.id === editor.department_id)?.printer?.name ?? t('menu.noPrinter') }) }}</p>
                         </div>
                     </div>
 
@@ -334,13 +342,23 @@ const reorder = {
                                 <span class="block text-sm text-stone-500">{{ t('menu.stock.trackHint') }}</span>
                             </span>
                         </label>
-                        <div v-if="editor.track" class="grid gap-3 sm:grid-cols-3">
+                        <div v-if="editor.track" class="grid gap-3 sm:grid-cols-2">
                             <div>
                                 <label for="eunit" class="label">{{ t('menu.stock.unit') }}</label>
                                 <select id="eunit" v-model="editor.unit" class="field">
-                                    <option v-for="u in STOCK_UNITS" :key="u" :value="u">{{ t(`stock.unitNames.${u}`) }}</option>
+                                    <optgroup v-for="(units, group) in UNIT_GROUPS" :key="group" :label="t(`menu.stock.groups.${group}`)">
+                                        <option v-for="u in units" :key="u" :value="u">{{ t(`stock.unitNames.${u}`) }}</option>
+                                    </optgroup>
                                 </select>
                                 <p v-if="errors['stock.unit']" class="error-text">{{ errors['stock.unit'] }}</p>
+                            </div>
+                            <div>
+                                <label for="epersale" class="label">{{ t('menu.stock.perSale') }}</label>
+                                <div class="flex items-center gap-2">
+                                    <input id="epersale" v-model="editor.per_sale" inputmode="decimal" class="field" data-test="stock-per-sale">
+                                    <span class="shrink-0 text-sm text-stone-600">{{ unit(editor.unit) }}</span>
+                                </div>
+                                <p v-if="errors['stock.per_sale']" class="error-text">{{ errors['stock.per_sale'] }}</p>
                             </div>
                             <div>
                                 <label for="eqty" class="label">{{ t('menu.stock.quantity') }}</label>
@@ -354,7 +372,7 @@ const reorder = {
                                 <p v-if="errors['stock.min_level']" class="error-text">{{ errors['stock.min_level'] }}</p>
                             </div>
                         </div>
-                        <p v-if="editor.track" class="hint">{{ editor.canSetQuantity ? t('menu.stock.quantityHint') : t('menu.stock.changeInStock') }}</p>
+                        <p v-if="editor.track" class="hint">{{ t('menu.stock.perSaleHint', { qty: editor.per_sale || '1', unit: unit(editor.unit) }) }} {{ editor.canSetQuantity ? t('menu.stock.quantityHint') : t('menu.stock.changeInStock') }}</p>
                         <p v-if="!canStock" class="hint">{{ t('menu.stock.locked') }}</p>
                     </fieldset>
                 </template>

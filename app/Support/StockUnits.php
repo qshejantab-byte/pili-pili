@@ -9,7 +9,8 @@ use InvalidArgumentException;
  * Quantities are stored in the base unit, so converting is one exact multiplication:
  *   mass:   g (base), kg = 1 000 g
  *   volume: ml (base), L = 1 000 ml
- *   pcs, bottle, pack, portion: each is its own kind and never converts to another (a bottle is not a piece).
+ *   counted units (piece, bottle, can, glass, plate, crate…): each is its own kind and never converts to another
+ *   (a bottle is not a piece, a crate is not always 24 bottles).
  */
 final class StockUnits
 {
@@ -21,8 +22,23 @@ final class StockUnits
         'l' => ['kind' => 'volume', 'factor' => 1000],
         'pcs' => ['kind' => 'pcs', 'factor' => 1],
         'bottle' => ['kind' => 'bottle', 'factor' => 1],
-        'pack' => ['kind' => 'pack', 'factor' => 1],
+        'can' => ['kind' => 'can', 'factor' => 1],
+        'glass' => ['kind' => 'glass', 'factor' => 1],
+        'cup' => ['kind' => 'cup', 'factor' => 1],
+        'shot' => ['kind' => 'shot', 'factor' => 1],
+        'plate' => ['kind' => 'plate', 'factor' => 1],
         'portion' => ['kind' => 'portion', 'factor' => 1],
+        'slice' => ['kind' => 'slice', 'factor' => 1],
+        'pack' => ['kind' => 'pack', 'factor' => 1],
+        'box' => ['kind' => 'box', 'factor' => 1],
+        'carton' => ['kind' => 'carton', 'factor' => 1],
+        'crate' => ['kind' => 'crate', 'factor' => 1],
+        'bag' => ['kind' => 'bag', 'factor' => 1],
+        'sachet' => ['kind' => 'sachet', 'factor' => 1],
+        'jar' => ['kind' => 'jar', 'factor' => 1],
+        'tin' => ['kind' => 'tin', 'factor' => 1],
+        'tray' => ['kind' => 'tray', 'factor' => 1],
+        'roll' => ['kind' => 'roll', 'factor' => 1],
     ];
 
     /** @return list<string> */

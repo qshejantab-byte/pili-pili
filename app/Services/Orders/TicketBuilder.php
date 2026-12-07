@@ -49,6 +49,7 @@ final class TicketBuilder
             'sent_by' => $batch->user->name,
             'sent_at' => $batch->sent_at->toIso8601String(),
             'batch' => ['id' => $batch->id, 'sequence' => $sequence],
+            'note' => $batch->note, // the optional note for the whole send
             'sections' => $sections,
         ];
     }

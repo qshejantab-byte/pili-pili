@@ -123,7 +123,7 @@ describe('MenuView', () => {
         qty.dispatchEvent(new Event('input'));
         qty.closest('form').dispatchEvent(new Event('submit'));
         await flush();
-        expect(api.patch).toHaveBeenCalledWith('/items/100', expect.objectContaining({ stock: { track: true, unit: 'bottle', quantity: '24', min_level: '' } }));
+        expect(api.patch).toHaveBeenCalledWith('/items/100', expect.objectContaining({ stock: { track: true, unit: 'bottle', per_sale: '1', quantity: '24', min_level: '' } }));
         wrapper.unmount();
     });
 

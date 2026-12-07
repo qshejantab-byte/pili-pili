@@ -116,7 +116,7 @@ class StockTest extends TestCase
         $this->assertSame('2500.000', $this->beef->fresh()->min_level, '2.5 kg, stored in grams');
         $this->patchJson("/api/stock/items/{$this->beef->id}", ['unit' => 'l'])->assertUnprocessable()->assertJsonValidationErrors('unit');
         $this->postJson('/api/stock/items', ['name' => 'Beef', 'unit' => 'kg', 'client_uuid' => (string) Str::uuid()])->assertJsonValidationErrors('name');
-        $this->postJson('/api/stock/items', ['name' => 'Gin', 'unit' => 'crate', 'client_uuid' => (string) Str::uuid()])->assertJsonValidationErrors('unit');
+        $this->postJson('/api/stock/items', ['name' => 'Gin', 'unit' => 'barrel', 'client_uuid' => (string) Str::uuid()])->assertJsonValidationErrors('unit');
         $this->postJson('/api/stock/items', ['name' => 'Salt', 'unit' => 'kg', 'min_level' => 'lots', 'client_uuid' => (string) Str::uuid()])->assertJsonValidationErrors('min_level');
     }
 

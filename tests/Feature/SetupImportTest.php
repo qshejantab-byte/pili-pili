@@ -66,7 +66,7 @@ class SetupImportTest extends TestCase
 Mains;Brochette;Kitchen;3 500;;
 Mains;Brochette;Kitchen;3500;;
 Mains;;Kitchen;abc;;
-Beer;Primus;Bar;1500;kg;
+Beer;Primus;Bar;1500;barrel;
 Beer;Mutzig;Bar;1500;bottle;many
 ';
         $res = $this->upload($csv)->assertOk()->assertJsonPath('valid', false)->assertJsonPath('imported', false);

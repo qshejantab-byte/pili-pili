@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Stock\ProductStock;
 use App\Support\Qty;
+use App\Support\StockUnits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -25,7 +26,7 @@ final class SetupImport
     public const COLUMNS = ['family', 'item', 'department', 'price'];
 
     /** Optional: filled in only for items sold as they are (a drink, a packaged product). */
-    public const STOCK_COLUMNS = ['stock_unit', 'stock_quantity', 'alert_level'];
+    public const STOCK_COLUMNS = ['stock_unit', 'stock_quantity', 'alert_level', 'uses_per_item'];
 
     public const MAX_ROWS = 1000;
 
@@ -140,24 +141,25 @@ final class SetupImport
     {
         $unit = mb_strtolower($r['stock_unit']);
         if ($unit === '') {
-            if ($r['stock_quantity'] !== '' || $r['alert_level'] !== '') {
-                $this->error($n, 'stock_unit', __('pos.import.unit', ['units' => implode(', ', ProductStock::UNITS)]));
+            if ($r['stock_quantity'] !== '' || $r['alert_level'] !== '' || $r['uses_per_item'] !== '') {
+                $this->error($n, 'stock_unit', __('pos.import.unit', ['units' => implode(', ', StockUnits::all())]));
             }
 
             return null;
         }
-        if (! in_array($unit, ProductStock::UNITS, true)) {
-            $this->error($n, 'stock_unit', __('pos.import.unit', ['units' => implode(', ', ProductStock::UNITS)]));
+        if (! in_array($unit, StockUnits::all(), true)) {
+            $this->error($n, 'stock_unit', __('pos.import.unit', ['units' => implode(', ', StockUnits::all())]));
 
             return null;
         }
         $this->quantity($n, 'stock_quantity', $r['stock_quantity'], $unit);
         $this->quantity($n, 'alert_level', $r['alert_level'], $unit);
+        $this->quantity($n, 'uses_per_item', $r['uses_per_item'], $unit);
         if ($r['stock_quantity'] === '') {
             $this->warnings['nc|'.mb_strtolower($r['item'])] = __('pos.import.not_counted', ['name' => $r['item']]);
         }
 
-        return ['track' => true, 'unit' => $unit, 'quantity' => $r['stock_quantity'] ?: null, 'min_level' => $r['alert_level'] ?: null];
+        return ['track' => true, 'unit' => $unit, 'quantity' => $r['stock_quantity'] ?: null, 'min_level' => $r['alert_level'] ?: null, 'per_sale' => $r['uses_per_item'] ?: null];
     }
 
     /** Inside one transaction. Families live in the one default menu. */
