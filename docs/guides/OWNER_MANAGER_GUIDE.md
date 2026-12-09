@@ -30,6 +30,7 @@ The app has two offices, on the same live data:
 - **Pricing:** check that today's happy hours and events are right. Home shows "Prices now".
 
 **During service**
+- **Orders** (front office): every order of the day, live (updates every 20 seconds), with the person who serves it. Tap a name to see only that person's orders, with their count and value. Pick another day at the top to look back. Anyone with "See all orders" (`orders.view_all`: Manager, Cashier, Owner) sees everyone's; a waiter sees their own.
 - **Print status:** tickets that need attention (try again, print elsewhere, or cancel after telling the kitchen).
 - **Electronic payments** (Confirm payments): confirm MoMo and card payments that are not automatic, only after checking the money arrived in the merchant account or terminal. Look into mismatches.
 - **Corrections:**

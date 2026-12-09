@@ -31,6 +31,7 @@ export default {
     nav: {
         syncIssues: 'Sync issues',
         voids: 'Voids',
+        orders: 'Orders',
         stock: 'Stock',
         reports: 'Reports',
         import: 'Set-up import',
@@ -867,6 +868,20 @@ export default {
             origin_not_allowed: 'This web address may not use the venue agent.',
             agent_error: 'The venue agent could not do this. Try again.',
         },
+    },
+    dayOrders: {
+        title: 'Orders',
+        introMine: 'The orders you serve on this day.',
+        introAll: 'Every order on this day, by person.',
+        live: 'Live: the list updates every 20 seconds.',
+        day: 'Day', today: 'Today',
+        orders: 'Orders', active: 'Still open', paid: 'Paid', amount: 'Value', amountHint: 'Bill total once billed, items sent before; cancelled orders not counted.',
+        everyone: 'Everyone',
+        none: 'No order on this day.', noneToday: 'No order yet today.',
+        number: 'Order {n}', table: 'Table {name}',
+        opened: 'Opened {time}', closed: 'closed {time}',
+        nothingSent: 'Nothing sent yet.', notSent: '{n} item(s) not sent yet',
+        open: 'Open order',
     },
     voidReview: {
         title: 'Voids',

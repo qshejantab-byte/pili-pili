@@ -1,6 +1,6 @@
 <script setup>
 import {
-    Ban, BadgeCheck, BookOpen, CalendarCheck2, ChartColumn, CircleUserRound, FileUp, Grid2x2, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
+    Ban, BadgeCheck, BookOpen, CalendarCheck2, ChartColumn, CircleUserRound, ClipboardList, FileUp, Grid2x2, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
     Package, Printer, PrinterCheck, RefreshCw, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -41,6 +41,7 @@ const frontGroups = () => [
         key: 'front',
         links: [
             { name: 'service', label: t('nav.service'), icon: LayoutGrid, perm: ['tables.view_all', 'tables.view_assigned'], also: ['order', 'bill'] },
+            { name: 'orders', label: t('nav.orders'), icon: ClipboardList, perm: ['orders.create', 'orders.view_all'] },
             { name: 'shift', label: t('nav.shift'), icon: Wallet, perm: ['shifts.open_own', 'shifts.close_own', 'shifts.view_all'] },
             { name: 'pending-payments', label: t('nav.electronic'), icon: BadgeCheck, perm: ['payments.confirm', 'payments.reverse'] },
             { name: 'print-status', label: t('nav.printStatus'), icon: PrinterCheck, perm: ['printers.manage', 'printers.view_health'] },

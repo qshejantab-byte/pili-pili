@@ -15,6 +15,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Opens their table, chooses a family, adds items, changes quantities, adds a note to one item
 - [ ] Adds a note for the whole order above **Send**, and finds it on the tickets
 - [ ] Removes an item **before** sending
+- [ ] Finds their orders of the day in **Orders**
 - [ ] **Sends**, and checks that the ticket printed in the right place (kitchen/bar)
 - [ ] Adds items later and sends again (only the new ones print)
 - [ ] Prints the bill
@@ -34,6 +35,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 ## Manager (`guides/OWNER_MANAGER_GUIDE.md`)
 - [ ] Switches between front office and back office with the button at the top right
 - [ ] Assigns tables
+- [ ] Uses **Orders** to follow the service live and to see one waiter's orders
 - [ ] Voids a sent item: reads **What will happen**, gives a reason from the list, then one typed with **Other reason**
 - [ ] Knows why **back to stock / wasted** is asked for some items only (counted stock)
 - [ ] Opens **Voids** in the back office: approves one, rejects one with a reason and sees the item back on the order; knows they cannot decide on their own void

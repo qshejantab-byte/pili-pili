@@ -6,7 +6,7 @@
  * Both offices work on the same live data. Each screen belongs to one office; "account" belongs to both.
  * Every action is still checked on the server by its own permission.
  */
-export const FRONT_OFFICE = ['service', 'order', 'bill', 'shift', 'pending-payments', 'print-status'];
+export const FRONT_OFFICE = ['service', 'order', 'bill', 'orders', 'shift', 'pending-payments', 'print-status'];
 export const BACK_OFFICE = [
     'home', 'day-close', 'voids', 'reports', 'sponsor-report', 'sync-issues', 'stock', 'pricing',
     'menu', 'tables', 'assign', 'printers', 'users', 'roles', 'audit', 'import', 'settings',

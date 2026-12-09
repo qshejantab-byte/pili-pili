@@ -31,6 +31,7 @@ export default {
     nav: {
         syncIssues: 'Synchronisation',
         voids: 'Annulations',
+        orders: 'Commandes',
         stock: 'Stock',
         reports: 'Rapports',
         import: 'Import de départ',
@@ -868,6 +869,20 @@ export default {
             origin_not_allowed: 'Cette adresse web ne peut pas utiliser l\'agent du lieu.',
             agent_error: 'L\'agent du lieu n\'a pas pu le faire. Réessayez.',
         },
+    },
+    dayOrders: {
+        title: 'Commandes',
+        introMine: 'Les commandes que vous servez ce jour-là.',
+        introAll: 'Toutes les commandes de ce jour, par personne.',
+        live: 'En direct : la liste se met à jour toutes les 20 secondes.',
+        day: 'Jour', today: 'Aujourd\'hui',
+        orders: 'Commandes', active: 'Encore ouvertes', paid: 'Payées', amount: 'Valeur', amountHint: 'Total de l\'addition une fois imprimée, sinon les articles envoyés ; commandes annulées non comptées.',
+        everyone: 'Tout le monde',
+        none: 'Aucune commande ce jour-là.', noneToday: 'Pas encore de commande aujourd\'hui.',
+        number: 'Commande {n}', table: 'Table {name}',
+        opened: 'Ouverte à {time}', closed: 'fermée à {time}',
+        nothingSent: 'Rien n\'est encore envoyé.', notSent: '{n} article(s) pas encore envoyé(s)',
+        open: 'Ouvrir la commande',
     },
     voidReview: {
         title: 'Annulations',

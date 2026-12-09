@@ -301,7 +301,9 @@ class OfflineTest extends TestCase
 
         $types = array_column($this->store->recentOperations(), 'type');
         $this->assertSame(5, count(array_filter($types, fn ($t) => $t === 'auth.login_failed')));
-        $this->assertStringNotContainsString('0000', json_encode($this->store->recentOperations()), 'PINs are never stored');
+        // Random operation ids are left out: one can contain "0000" by chance.
+        $stored = array_map(fn (array $op) => array_diff_key($op, ['op_id' => true]), $this->store->recentOperations());
+        $this->assertStringNotContainsString('0000', json_encode($stored), 'PINs are never stored');
 
         // A user switched off in the cloud is absent from the snapshot: refused.
         $this->store->saveSnapshot($this->snapshot(overrides: ['users' => [1 => ['username' => 'ben-old']]]));

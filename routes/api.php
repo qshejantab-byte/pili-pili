@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CorrectionController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DayCloseController;
+use App\Http\Controllers\Api\DayOrdersController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\DiningTableController;
@@ -199,6 +200,8 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::get('/pos/tables', [PosController::class, 'tables'])->middleware('permission:tables.view_all|tables.view_assigned');
     Route::get('/pos/menu', [PosController::class, 'menu'])->middleware('permission:orders.create|orders.amend_paid');
     Route::get('/pos/void-reasons', [PosController::class, 'voidReasons'])->middleware('permission:orders.void_sent|orders.amend_paid');
+    // Front office "Orders": one business day, everyone's with orders.view_all, otherwise the person's own.
+    Route::get('/pos/orders', [DayOrdersController::class, 'index'])->middleware('permission:orders.create|orders.view_all');
 
     // Table access (assigned waiter or tables.view_all) is checked in OrderController.
     Route::post('/tables/{table}/order', [OrderController::class, 'open'])->middleware('permission:orders.create');
