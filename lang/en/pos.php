@@ -28,6 +28,8 @@ return [
         'refund_not_possible' => 'This refund cannot be sent through the provider: :reason Record it by hand once it is made.',
         'incident_closed' => 'This incident is already resolved.',
         'void_needs_amendment' => 'These units are on a paid bill. A manager must amend the paid bill to remove them.',
+        'void_already_reviewed' => 'Someone already decided on this void. Reload the list.',
+        'void_own' => 'You cannot approve or reject your own void. Another person must review it.',
         'order_being_amended' => 'This order is being amended. Make changes from the amendment.',
         'line_not_sent' => 'Only sent items can be voided this way.',
         'bill_has_pending' => 'A card or MoMo payment on this bill is still waiting. Confirm, fail or cancel it first.',
@@ -90,6 +92,10 @@ return [
         'reference_used' => 'This transaction reference was already used for another payment.',
         'reference_mismatch' => 'This reference does not match the one recorded for the payment.',
         'variance_note' => 'The drawer is off by :variance. Explain why in the note.',
+    ],
+    'void_review' => [
+        'reason_required' => 'Say why the void is rejected (3 to 255 characters).',
+        'batch_note' => 'Void rejected: :reason',
     ],
     'voids' => [
         'reason_required' => 'Choose a reason, or type one (3 to 80 characters).',

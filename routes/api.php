@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\SyncIssueController;
 use App\Http\Controllers\Api\TableAssignmentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VoidReasonController;
+use App\Http\Controllers\Api\VoidReviewController;
 use App\Http\Controllers\ProviderWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -221,6 +222,13 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
         Route::post('/print-jobs/{job}/cancel', [PrintServiceController::class, 'cancel']);
     });
     Route::get('/printers/health', [PrintServiceController::class, 'health'])->middleware('permission:printers.manage|printers.view_health');
+    // ── Void review (2026-12-09): a second person approves or rejects each void ──
+    Route::middleware('permission:voids.approve')->group(function () {
+        Route::get('/voids/review', [VoidReviewController::class, 'index']);
+        Route::get('/voids/review/summary', [VoidReviewController::class, 'summary']);
+        Route::post('/voids/{void}/approve', [VoidReviewController::class, 'approve']);
+        Route::post('/voids/{void}/reject', [VoidReviewController::class, 'reject']);
+    });
     Route::get('/alerts', [PrintServiceController::class, 'alerts'])->middleware('permission:printers.manage|printers.view_health');
     Route::post('/print-jobs/{job}/retry', [PrintServiceController::class, 'retry'])->middleware('permission:printers.manage|orders.reprint');
     Route::get('/print-jobs/{job}/preview', [PrintServiceController::class, 'preview'])->middleware('permission:printers.manage|printers.view_health|orders.reprint');

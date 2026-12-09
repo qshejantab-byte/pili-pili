@@ -36,6 +36,7 @@ One sheet per person. The trainer ticks each item after the person has **done it
 - [ ] Assigns tables
 - [ ] Voids a sent item: reads **What will happen**, gives a reason from the list, then one typed with **Other reason**
 - [ ] Knows why **back to stock / wasted** is asked for some items only (counted stock)
+- [ ] Opens **Voids** in the back office: approves one, rejects one with a reason and sees the item back on the order; knows they cannot decide on their own void
 - [ ] Moves an order to a free table with a reason; knows orders are never merged
 - [ ] With the internet unplugged: voids a sent item and moves an order; knows that a billed order must wait
 - [ ] Gives a discount with a reason

@@ -115,6 +115,11 @@ final class DayCloseService
         if (Agent::query()->whereNull('revoked_at')->where('offline_pending', '>', 0)->exists()) {
             $blockers[] = 'offline_unsynced';
         }
+        // 2026-12-09: every void of the day has been approved or rejected by a second person.
+        $voidsToReview = OrderItemVoid::query()->where('review_status', 'pending')->where('business_date', '<=', $date)->count();
+        if ($voidsToReview > 0) {
+            $blockers[] = 'voids_to_review';
+        }
         if (SyncOperation::query()->where('status', 'conflict')->where('business_date', '<=', $date)->exists()) {
             $blockers[] = 'sync_conflicts';
         }
@@ -142,6 +147,8 @@ final class DayCloseService
                 'waste' => (int) $voids->where('disposition', 'waste')->sum('amount'),
                 'no_stock' => (int) $voids->whereNull('disposition')->sum('amount'), // items without counted stock
                 'count' => $voids->count(),
+                'to_review' => $voidsToReview,
+                'rejected' => (int) $voids->where('review_status', 'rejected')->sum('amount'),
             ],
             'corrections_today' => [
                 'voids' => (int) OrderItemVoid::query()->where('business_date', $date)->whereNotIn('order_id', $orderIds)->sum('amount'),

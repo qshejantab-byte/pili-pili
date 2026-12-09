@@ -8,7 +8,7 @@
  */
 export const FRONT_OFFICE = ['service', 'order', 'bill', 'shift', 'pending-payments', 'print-status'];
 export const BACK_OFFICE = [
-    'home', 'day-close', 'reports', 'sponsor-report', 'sync-issues', 'stock', 'pricing',
+    'home', 'day-close', 'voids', 'reports', 'sponsor-report', 'sync-issues', 'stock', 'pricing',
     'menu', 'tables', 'assign', 'printers', 'users', 'roles', 'audit', 'import', 'settings',
 ];
 

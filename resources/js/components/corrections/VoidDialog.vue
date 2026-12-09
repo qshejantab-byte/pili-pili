@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BaseModal from '../BaseModal.vue';
 import { formatMoney } from '../../money';
+import { useAuthStore } from '../../stores/auth';
 
 /**
  * Void of sent units. The reason is one from Settings or typed by the staff member ("Other reason").
@@ -21,6 +22,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'confirm']);
 const { t, locale } = useI18n();
+const auth = useAuthStore();
 
 const OTHER = 'other';
 const qty = ref(1);
@@ -112,6 +114,7 @@ function confirm() {
                         </template>
                         <li>{{ stockLine }}</li>
                         <li>{{ t('voids.recorded') }}</li>
+                        <li data-test="void-review">{{ auth.user?.is_owner ? t('voids.reviewOwner') : t('voids.review') }}</li>
                     </ul>
                 </div>
             </div>

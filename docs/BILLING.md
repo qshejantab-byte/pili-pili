@@ -111,6 +111,7 @@ Each person closes their own shift. Seeing other people's shifts needs `shifts.v
 | Cancel a pending payment | its recorder, or `payments.confirm` |
 | Open / close own shift | `shifts.open_own` / `shifts.close_own` |
 | Void a sent item | `orders.void_sent` |
+| Approve or reject someone else's void (back office **Voids**) | `voids.approve` |
 | Reverse a payment; mark a refund as made | `payments.reverse` (cash also needs the reverser's open shift) |
 | Correct a paid bill (amendment) | `orders.amend_paid` (adding an item at a different price also needs `pricing.override`) |
 | View the day-close report and closed days | `reports.dayclose` or `dayclose.approve` |
@@ -118,7 +119,7 @@ Each person closes their own shift. Seeing other people's shifts needs `shifts.v
 | Close a day; add a note to a closed day | `dayclose.approve` |
 | Carry an order over to the next day | Owner only |
 
-Every change writes an audit row with the user, the action and the before/after values: `bill.created`, `bill.versioned`, `bill.discounted`, `bill.service_charge_removed`, `bill.split`, `bill.printed`, `bill.paid`, `payment.recorded`, `payment.confirmed`, `payment.failed`, `payment.cancelled`, `payment.expired`, `receipt.printed`, `receipt.reprinted`, `order.paid`, `order.reopened`, `shift.opened`, `shift.closed`, and from phase 5 `order_item.voided_sent`, `order.cancelled`, `payment.reversed`, `payment.refunded`, `bill.amendment_started`, `order.amendment_started`, `order_item.added_in_amendment`, `order.amendment_completed`, `order.carried_over`, `day.closed`, `day.note_added`. Denials are logged as `access.denied`.
+Every change writes an audit row with the user, the action and the before/after values: `bill.created`, `bill.versioned`, `bill.discounted`, `bill.service_charge_removed`, `bill.split`, `bill.printed`, `bill.paid`, `payment.recorded`, `payment.confirmed`, `payment.failed`, `payment.cancelled`, `payment.expired`, `receipt.printed`, `receipt.reprinted`, `order.paid`, `order.reopened`, `shift.opened`, `shift.closed`, and from phase 5 `order_item.voided_sent`, `order.cancelled`, `payment.reversed`, `payment.refunded`, `bill.amendment_started`, `order.amendment_started`, `order_item.added_in_amendment`, `order.amendment_completed`, `order.carried_over`, `day.closed`, `day.note_added`, and from 2026-12-09 `void.approved`, `void.rejected`. Denials are logged as `access.denied`.
 
 ---
 
@@ -139,7 +140,7 @@ A void removes units of a line that has already gone to the kitchen or bar.
 
 - **Required:** `orders.void_sent`, a quantity and a reason: one from Settings, or typed by the staff member when none fits ("Other reason", 3–80 characters; `void_reason_id` is then empty and the typed text is the reason). An optional note.
 - **Back to stock / wasted** is asked, and required by the server, **only when the line took counted stock** when it was sent (it has `sale` stock movements; the order shows `has_stock` per line). For anything else the disposition is left empty: nothing moves in the stock, and reports show it as **No counted stock**.
-- **Before confirming**, the screen lists what will happen: the amount removed, the CANCEL ticket (or the cancelled ticket), a new bill version if it is on an unpaid bill, the stock effect, and that the void is recorded with name, time and reason and cannot be undone.
+- **Before confirming**, the screen lists what will happen: the amount removed, the CANCEL ticket (or the cancelled ticket), a new bill version if it is on an unpaid bill, the stock effect, that the void is recorded with name, time and reason, and that a manager then reviews it (the Owner's own voids: approved at once).
 - **Partial quantities** are allowed. A void can never exceed the units still standing (`order_items.voided_qty ≤ qty`, checked under a row lock and by a CHECK constraint). A second attempt at the same units is refused.
 - **The original line is never changed** except its `voided_qty` counter, which only grows. Each void is its own row in `order_item_voids`, with the price, reason name, disposition and amount frozen at that moment.
 - **Bills:** units come off the part not yet billed first. Then they come off an **open** bill, which is reissued as a new version (the old one stays `superseded`). Money already paid on it carries over (see *Lineage credit*). A unit on a **paid** bill cannot be voided directly: the answer is *void_needs_amendment* — correct the paid bill instead.
@@ -147,6 +148,24 @@ A void removes units of a line that has already gone to the kitchen or bar.
 - **Whole order voided:** when every sent unit is voided and no bill holds money, the order becomes `void` and the table is freed.
 - **Stock:** see `STOCK.md` §6.
 - **Idempotent:** the same `client_uuid` returns the same void.
+
+## Void review (owner decision, 2026-12-09)
+
+A void **takes effect at once** (CANCEL ticket, off the bill, stock as above). It then waits in the back office screen **Voids** until a second person decides.
+
+- **Who:** anyone with `voids.approve` (Owner always; Manager role by default). **Nobody reviews their own void** (`void_own`, 409), managers included. The **Owner's own voids are approved automatically** (`review_note` "Owner: approved automatically.").
+- **Each void shows** the person who made it ("Voided by …"), time, table and order, item, quantity, amount, reason, note and the stock choice.
+- **Approve** (optional note): nothing else changes.
+- **Reject** (reason required, 3–255 characters):
+  - order still **open or billed**: the voided units come back as a **new sent line** in a new send batch noted "Void rejected: <reason>", at the void's unit price. **No ticket prints.** A billed order reopens (`order.reopened`) so the next bill includes the item. If the goods had gone **back to stock**, they leave the stock again with the recipe the original line used; **wasted** goods are not touched (they already left);
+  - order **paid, void or closed**: nothing can come back. The rejection is recorded as **not recovered** — the person who voided is known, for the manager to follow up;
+  - an order **being amended** is refused (`order_being_amended`): finish the amendment first.
+- **Once only:** a void is decided once (`void_already_reviewed`, 409). The void row itself stays unchanged; the decision is `review_status` (pending, approved, rejected), `reviewed_by`, `reviewed_at`, `review_note` and `reinstated_item_id`.
+- **Offline voids** arrive after the sync as pending, like any other.
+- **Day close** is blocked while a void of that day or earlier waits (`voids_to_review`).
+- **Reports → Voids** has *Review* (Waiting, Approved, Rejected back on the bill, Rejected not recovered) and *Reviewed by*.
+- Voids recorded before this existed were marked approved by the migration ("Recorded before void review existed."). The migration gives `voids.approve` to roles named Manager.
+- **Known limits:** a reinstated line counts in the next ticket's "send n" number; a rejection of a wasted void leaves the waste record as it is.
 
 ## Reversing a payment
 

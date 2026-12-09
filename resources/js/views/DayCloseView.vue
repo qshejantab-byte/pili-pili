@@ -143,7 +143,7 @@ async function addNote() {
                 <div>
                     <h2 class="font-semibold">{{ t('dayClose.blockersTitle') }}</h2>
                     <ul class="mt-1 list-disc space-y-1 pl-5 text-sm">
-                        <li v-for="b in report.blockers" :key="b">{{ t(`dayClose.blockers.${b}`, { date: report.earlier_open_day, n: report.pending_payments }) }}</li>
+                        <li v-for="b in report.blockers" :key="b">{{ t(`dayClose.blockers.${b}`, { date: report.earlier_open_day, n: b === 'voids_to_review' ? report.voids.to_review : report.pending_payments }) }}</li>
                     </ul>
                     <ul v-if="report.reconciliation.problems.length" class="mt-2 list-disc pl-5 text-sm text-red-800">
                         <li v-for="p in report.reconciliation.problems" :key="p">{{ p }}</li>

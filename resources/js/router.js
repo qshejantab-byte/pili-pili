@@ -30,6 +30,7 @@ const routes = [
             { path: 'printers', name: 'printers', component: () => import('./views/PrintersView.vue'), meta: { permission: ['printers.manage'] } },
             { path: 'users', name: 'users', component: () => import('./views/UsersView.vue'), meta: { permission: ['users.manage'] } },
             { path: 'roles', name: 'roles', component: () => import('./views/RolesView.vue'), meta: { permission: ['roles.manage'] } },
+            { path: 'voids', name: 'voids', component: () => import('./views/VoidsView.vue'), meta: { permission: ['voids.approve'] } },
             { path: 'sync-issues', name: 'sync-issues', component: () => import('./views/SyncIssuesView.vue'), meta: { permission: ['dayclose.approve', 'audit.view'] } },
             { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue'), meta: { permission: ['audit.view'] } },
             { path: 'settings', name: 'settings', component: () => import('./views/SettingsView.vue'), meta: { permission: ['settings.manage'] } },

@@ -38,6 +38,8 @@ use Illuminate\Validation\ValidationException;
  *   credited with what was already paid. Units on a paid bill can only be voided during an amendment.
  * - The kitchen/bar is told: the original ticket is cancelled if it has not been picked up for printing
  *   and every unit on it is now voided; otherwise a CANCEL ticket prints on the department's printer.
+ * - Review (2026-12-09): the void takes effect at once and waits for a second person (VoidReview). The Owner's
+ *   own voids are approved automatically: nobody is above the Owner.
  */
 final class VoidService
 {
@@ -104,6 +106,9 @@ final class VoidService
                     'disposition' => $disposition,
                     'amendment_id' => $amendment?->id,
                     'voided_by' => $actor->id,
+                    ...($actor->is_owner
+                        ? ['review_status' => 'approved', 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_note' => 'Owner: approved automatically.']
+                        : ['review_status' => 'pending']),
                     'business_date' => BusinessDay::today(),
                     'client_uuid' => $data['client_uuid'],
                     'created_at' => now(),

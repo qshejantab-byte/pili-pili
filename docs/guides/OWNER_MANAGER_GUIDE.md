@@ -34,6 +34,7 @@ The app has two offices, on the same live data:
 - **Electronic payments** (Confirm payments): confirm MoMo and card payments that are not automatic, only after checking the money arrived in the merchant account or terminal. Look into mismatches.
 - **Corrections:**
   - voids of sent items need a reason (from the list, or typed by the staff member) and, for items with counted stock only, **back to stock / wasted**;
+  - every void then waits in **Voids** (back office) with the name of the person who made it. **Approve** it, or **Reject** it with a reason: if the order is still open or billed, the item goes back on it (no ticket prints); if it is already paid, the rejection is recorded as not recovered. Nobody decides on their own void; the Owner's own voids are approved at once;
   - discounts need a reason;
   - paid bills are corrected only with **Correct this bill**.
 
@@ -44,7 +45,8 @@ The app has two offices, on the same live data:
    - payments waiting;
    - drawers open;
    - offline work not yet synced;
-   - sync conflicts.
+   - sync conflicts;
+   - voids still waiting in **Voids**.
 3. When the day closes, its figures are **frozen**. Later corrections show as "corrections today" on the next day.
 
 ## Every week
@@ -57,7 +59,8 @@ The app has two offices, on the same live data:
 ## Permissions (Owner)
 - **Roles** set what each job may do; **Users** can add or remove single permissions for one person.
 - **Waiters and cashiers** should not get report, stock-adjust or settings permissions.
-- **Who may correct** sent items, payments and paid bills (`orders.void_sent`, `payments.reverse`, `orders.amend_paid`): keep this to trusted managers. Everything they do is in the **Audit log**.
+- **Who may correct** sent items, payments and paid bills (`orders.void_sent`, `payments.reverse`, `orders.amend_paid`): keep this to trusted managers.
+- **Who reviews voids** (`voids.approve`, "Approve or reject voids"): the Manager role has it; give it to anyone else you trust to check voids. Everything they do is in the **Audit log**.
 - **Leaving staff:** switch the user **off** the same day. A switched-off person can no longer sign in, not even offline (after the venue agent's next update, within a minute).
 
 ## What the system will not do (on purpose)

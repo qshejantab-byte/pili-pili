@@ -1,6 +1,6 @@
 <script setup>
 import {
-    BadgeCheck, BookOpen, CalendarCheck2, ChartColumn, CircleUserRound, FileUp, Grid2x2, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
+    Ban, BadgeCheck, BookOpen, CalendarCheck2, ChartColumn, CircleUserRound, FileUp, Grid2x2, House, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
     Package, Printer, PrinterCheck, RefreshCw, ScrollText, Settings, Tag, TriangleAlert, UserRoundCheck, Users, Wallet, WifiOff, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -53,6 +53,7 @@ const backGroups = () => [
         links: [
             { name: 'home', label: t('nav.home'), icon: House },
             { name: 'day-close', label: t('nav.dayClose'), icon: CalendarCheck2, perm: ['reports.dayclose', 'dayclose.approve'] },
+            { name: 'voids', label: t('nav.voids'), icon: Ban, perm: ['voids.approve'] },
             { name: 'reports', label: t('nav.reports'), icon: ChartColumn, perm: ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.payments', 'reports.print', 'reports.dayclose'] },
             { name: 'sync-issues', label: t('nav.syncIssues'), icon: RefreshCw, perm: ['dayclose.approve', 'audit.view'] },
         ],
@@ -120,11 +121,16 @@ const syncProblem = computed(() => {
     return null;
 });
 
+// Voids waiting for a second person (owner decision, 2026-12-09): shown in the back office to those who decide.
+const voidsWaiting = ref(0);
+const canReviewVoids = computed(() => auth.can('backoffice.access') && auth.can('voids.approve'));
+
 async function loadAlerts() {
     if (document.visibilityState !== 'visible') return;
     try {
         if (canSeePrinting.value) alerts.value = await api.get('/alerts');
         if (canSeeSync.value) sync.value = await api.get('/sync/summary');
+        if (canReviewVoids.value) voidsWaiting.value = (await api.get('/voids/review/summary')).pending;
     } catch {
         /* keep the last known state; the next poll tries again */
     }
@@ -229,6 +235,17 @@ async function logout() {
                 >
                     <RefreshCw class="size-5 shrink-0" aria-hidden="true" />
                     <span class="flex-1">{{ syncProblem }}</span>
+                    <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
+                </RouterLink>
+                <RouterLink
+                    v-if="voidsWaiting && office === 'back' && route.name !== 'voids'"
+                    :to="{ name: 'voids' }"
+                    class="alert-info mb-5 items-center font-medium"
+                    role="status"
+                    data-test="voids-waiting"
+                >
+                    <Ban class="size-5 shrink-0" aria-hidden="true" />
+                    <span class="flex-1">{{ t('voidReview.alert', { n: voidsWaiting }) }}</span>
                     <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
                 </RouterLink>
                 <!-- Each screen rises in quickly (220 ms; none with reduced motion). The old one leaves at once. -->

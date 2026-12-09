@@ -32,7 +32,7 @@ Every figure comes from the same records and formulas as the **day close**. Noth
 | **Payment methods** | `reports.payments` | Cash, MTN MoMo and Card: count, received, tips, reversed, net. |
 | **Discounts** | `reports.discounts` | Every discounted bill, with its amount, reason and who gave it. Totals by person. |
 | **Promotions** | `reports.sponsors` | Units sold at a promotional price, the price charged and the cost absorbed by the venue. Also lists any accounting corrections. **Sponsors owe nothing:** this is information only, never deducted from sales again. |
-| **Voids** | `reports.voids` | Every void of a sent item: time, order, item, quantity, amount, reason, back to stock, wasted or no counted stock, who. Totals by reason and by person. |
+| **Voids** | `reports.voids` | Every void of a sent item: time, order, item, quantity, amount, reason, back to stock, wasted or no counted stock, who, and the review (waiting, approved, rejected back on the bill, rejected not recovered) with who reviewed it. Totals by reason and by person. |
 | **Refunds and reversals** | `reports.payments` | Reversals made in the period, and every refund **still owed**, whatever its date: to refund, requested from the provider, or refused by the provider. |
 | **Electronic payments** | `reports.payments` | MoMo and card payments started in the period, by status, with the provider reference and any problem. Also: payments waiting now, failures, confirmed payments without a provider reference, and mismatches (incidents) with the provider. |
 | **Print health** | `reports.print` | Per printer: jobs, printed, failed, sent to the backup, cancelled, reprints, still waiting, and the typical number of seconds to print. A list of failed tickets. |

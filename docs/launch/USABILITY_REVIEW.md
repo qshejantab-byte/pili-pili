@@ -35,6 +35,7 @@ Use practice tables, and void or pay every practice order.
 | 10 | **Print status** | Manager | A printer is switched off: find the ticket and print it elsewhere | Do they find it, and avoid sending the order again? |
 | 11 | **Day close** | Manager | Close a practice day | Can they tell closing a shift from closing the day? Do they understand why closing is refused? |
 | 12 | **Electronic payments** | Manager | Confirm a practice card or MoMo payment by hand (no real money) | Do they check the money arrived first? |
+| 12b | **Voids** (review) | Manager | Approve one practice void; reject another with a reason | Do they read who voided it? Do they understand the item comes back on the order (or not, if paid)? |
 | 13 | **Front office / back office switch** | Manager | Go to Stock, then return to the tables | Do they find the switch? |
 | 14 | **Stock** | Storekeeper | Receive a delivery; record waste; count an item | Correct unit and amount; Receive, Adjust and Count not confused |
 | 15 | **Correct a paid bill / reverse a payment** | Manager | A paid bill has an item that was not served | Can they finish it with the guide only? |

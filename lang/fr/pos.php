@@ -28,6 +28,8 @@ return [
         'refund_not_possible' => 'Ce remboursement ne peut pas passer par le prestataire : :reason Enregistrez-le à la main une fois effectué.',
         'incident_closed' => 'Cet incident est déjà résolu.',
         'void_needs_amendment' => 'Ces unités sont sur une addition payée. Un responsable doit modifier l\'addition payée pour les retirer.',
+        'void_already_reviewed' => 'Quelqu\'un a déjà décidé de cette annulation. Rechargez la liste.',
+        'void_own' => 'Vous ne pouvez pas approuver ou refuser votre propre annulation. Une autre personne doit la vérifier.',
         'order_being_amended' => 'Cette commande est en cours de modification. Passez par la modification.',
         'line_not_sent' => 'Seuls les articles envoyés peuvent être annulés ainsi.',
         'bill_has_pending' => 'Un paiement carte ou MoMo est encore en attente sur cette addition. Confirmez-le, marquez-le échoué ou annulez-le d\'abord.',
@@ -90,6 +92,10 @@ return [
         'reference_used' => 'Cette référence de transaction a déjà servi pour un autre paiement.',
         'reference_mismatch' => 'Cette référence ne correspond pas à celle enregistrée pour ce paiement.',
         'variance_note' => 'La caisse a un écart de :variance. Expliquez pourquoi dans la note.',
+    ],
+    'void_review' => [
+        'reason_required' => 'Dites pourquoi l\'annulation est refusée (3 à 255 caractères).',
+        'batch_note' => 'Annulation refusée : :reason',
     ],
     'voids' => [
         'reason_required' => 'Choisissez un motif, ou saisissez-en un (3 à 80 caractères).',

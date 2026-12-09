@@ -48,7 +48,7 @@ describe('VoidDialog', () => {
         const consequences = () => document.querySelector('[data-test="void-consequences"]').textContent;
         expect(consequences()).toContain('Removes 1 × Primus (1,500 RWF)');
         expect(consequences()).toContain('CANCEL ticket');
-        expect(consequences()).toContain('cannot be undone');
+        expect(consequences()).toContain('approves or rejects it');
         expect(consequences()).toContain('Choose where the goods go');
         expect(dialogButton('Void 1').disabled).toBe(true);
 
@@ -154,6 +154,14 @@ describe('DayCloseView', () => {
         expect(manager.text()).toContain('Some orders are not paid or cancelled');
         expect(manager.findAll('button').find((b) => b.text().includes('Close 2026-12-01')).attributes('disabled')).toBeDefined();
         expect(manager.findAll('button').find((b) => b.text().includes('Carry over'))).toBeUndefined();
+        manager.unmount();
+    });
+
+    it('waits for voids to be approved or rejected', async () => {
+        state.day.report = report({ can_close: false, blockers: ['voids_to_review'], voids: { return_to_stock: 0, waste: 1500, count: 1, to_review: 2 } });
+        const manager = mountAs(DayCloseView, ['dayclose.approve']);
+        await flush();
+        expect(manager.text()).toContain('2 void(s) still wait for approval or rejection');
         manager.unmount();
     });
 });

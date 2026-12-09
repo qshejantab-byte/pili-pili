@@ -259,6 +259,7 @@ class OfflineSyncTest extends TestCase
         $void = $line->voids()->sole();
         $this->assertSame([null, 'Dropped by the guest', null, $this->supervisor->id], [$void->void_reason_id, $void->reason, $void->disposition, $void->voided_by]);
         $this->assertSame('printed', PrintJob::findOrFail($void->print_job_id)->status, 'the CANCEL ticket printed at the venue is not printed again');
+        $this->assertSame('pending', $void->review_status, 'a void made offline waits for review like any other');
         $this->assertSame($this->t2->id, $order->fresh()->dining_table_id);
         $this->assertSame(['Guests moved inside', $mover->id], [$order->transfers()->sole()->reason, $order->transfers()->sole()->user_id]);
     }

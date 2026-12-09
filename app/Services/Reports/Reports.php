@@ -226,11 +226,13 @@ final class Reports
 
     private function voids(string $from, string $to): array
     {
-        $voids = OrderItemVoid::query()->with(['voider:id,name', 'order:id,number,dining_table_id', 'order.table:id,name'])
+        $voids = OrderItemVoid::query()->with(['voider:id,name', 'reviewer:id,name', 'order:id,number,dining_table_id', 'order.table:id,name'])
             ->whereBetween('business_date', [$from, $to])->orderBy('id')->get();
         $rows = $voids->map(fn (OrderItemVoid $v) => [
             'time' => $v->created_at->toIso8601String(), 'order' => $v->order->number, 'table' => $v->order->table?->name, 'item' => $v->item_name,
             'qty' => $v->qty, 'amount' => $v->amount, 'reason' => trim($v->reason.' '.$v->note), 'disposition' => $v->disposition ?? 'no_stock', 'by' => $v->voider->name,
+            'review' => $v->review_status === 'rejected' ? ($v->reinstated_item_id ? 'rejected_recovered' : 'rejected_lost') : $v->review_status,
+            'reviewed_by' => $v->reviewer?->name ?? '—',
         ]);
         $group = fn (string $key) => $rows->groupBy($key)->map(fn ($g, $k) => [$key => $k, 'count' => $g->count(), 'amount' => $g->sum('amount')])->sortByDesc('amount')->values();
 
@@ -238,7 +240,7 @@ final class Reports
             'cards' => [$this->card('voided', (int) $voids->sum('amount')), $this->card('voids', $voids->count(), 'int'),
                 $this->card('wasted', (int) $voids->where('disposition', 'waste')->sum('amount'))],
             'tables' => [
-                $this->table('voids', ['time' => 'datetime', 'order' => 'int', 'table' => 'text', 'item' => 'text', 'qty' => 'int', 'amount' => 'money', 'reason' => 'text', 'disposition' => 'text', 'by' => 'text'], $rows, true, translate: ['disposition']),
+                $this->table('voids', ['time' => 'datetime', 'order' => 'int', 'table' => 'text', 'item' => 'text', 'qty' => 'int', 'amount' => 'money', 'reason' => 'text', 'disposition' => 'text', 'by' => 'text', 'review' => 'text', 'reviewed_by' => 'text'], $rows, true, translate: ['disposition', 'review']),
                 $this->table('by_reason', ['reason' => 'text', 'count' => 'int', 'amount' => 'money'], $voids->groupBy('reason')->map(fn ($g, $k) => ['reason' => $k, 'count' => $g->count(), 'amount' => (int) $g->sum('amount')])->sortByDesc('amount')->values(), true),
                 $this->table('by_person', ['by' => 'text', 'count' => 'int', 'amount' => 'money'], $group('by'), true),
             ],

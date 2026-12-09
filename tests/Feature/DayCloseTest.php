@@ -73,11 +73,13 @@ class DayCloseTest extends TestCase
             'paid' => 14_850 + 4_455, 'outstanding' => 0,
         ], $report['sales']);
         $this->assertSame([14_850, 4_455, 0], [$report['money']['by_method']['cash']['received'], $report['money']['by_method']['momo']['received'], $report['money']['reversed']]);
-        $this->assertSame(['return_to_stock' => 0, 'waste' => 0, 'no_stock' => 1_500, 'count' => 1], $report['voids'], 'the item has no counted stock');
+        $this->assertSame(['return_to_stock' => 0, 'waste' => 0, 'no_stock' => 1_500, 'count' => 1, 'to_review' => 1, 'rejected' => 0], $report['voids'], 'the item has no counted stock; the void waits for review');
         $this->assertTrue($report['reconciliation']['ok'], implode('; ', $report['reconciliation']['problems']));
-        $this->assertSame(['open_shifts'], $report['blockers'], 'the supervisor\'s drawer is still open');
+        $this->assertSame(['open_shifts', 'voids_to_review'], $report['blockers'], 'the supervisor\'s drawer is still open; the void waits');
 
-        $this->postJson("/api/shifts/{$shift}/close", ['counted_cash' => 10_000])->assertOk();
+        $void = $line->voids()->sole();
+        $this->actingAs($this->userWith(['voids.approve'], 'Reviewer'))->postJson("/api/voids/{$void->id}/approve")->assertOk();
+        $this->actingAs($this->supervisor)->postJson("/api/shifts/{$shift}/close", ['counted_cash' => 10_000])->assertOk();
         $this->closeDay($date)->assertCreated()->assertJsonPath('cash_variance', 0);
     }
 

@@ -13,7 +13,7 @@ final class PermissionCatalog
     /** @var array<string, list<string>> */
     public const MODULES = [
         'tables' => ['tables.view_all', 'tables.view_assigned', 'tables.assign', 'tables.transfer', 'tables.manage'],
-        'orders' => ['orders.create', 'orders.edit_draft', 'orders.send', 'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all'],
+        'orders' => ['orders.create', 'orders.edit_draft', 'orders.send', 'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all', 'voids.approve'],
         'pricing' => ['pricing.override', 'pricing.apply_discount'],
         'bills' => ['bills.print', 'bills.split', 'bills.reprint'],
         'payments' => ['payments.take', 'payments.confirm', 'payments.reverse', 'orders.amend_paid'],
@@ -36,7 +36,7 @@ final class PermissionCatalog
         'Bartender' => ['tables.view_all', 'orders.create', 'orders.edit_draft', 'orders.send', 'orders.void_draft', 'bills.print', 'payments.take', 'shifts.open_own', 'shifts.close_own'],
         'Manager' => [
             'tables.view_all', 'tables.assign', 'tables.transfer', 'orders.create', 'orders.edit_draft', 'orders.send',
-            'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all',
+            'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all', 'voids.approve',
             'pricing.apply_discount', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'payments.confirm', 'shifts.view_all',
             'stock.view', 'printers.view_health', 'reports.sales', 'reports.department', 'reports.voids', 'reports.dayclose', 'reports.payments', 'backoffice.access',
         ],
