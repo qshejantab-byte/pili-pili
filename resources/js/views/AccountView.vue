@@ -1,6 +1,8 @@
 <script setup>
 import { computed, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
+import DevicePrinterPanel from '../components/DevicePrinterPanel.vue';
+import ThisDevicePanel from '../components/ThisDevicePanel.vue';
 import PinPad from '../components/PinPad.vue';
 import LocaleSwitch from '../components/LocaleSwitch.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -49,6 +51,10 @@ async function save() {
                     <button type="submit" class="btn-primary" :disabled="busy || form.pin.length < 4">{{ t('common.save') }}</button>
                 </div>
             </form>
+
+            <ThisDevicePanel />
+
+            <DevicePrinterPanel v-if="auth.can('printers.device')" />
 
             <div class="panel">
                 <div class="panel-head"><h2 class="section-title">{{ t('home.yourPermissions') }}</h2></div>

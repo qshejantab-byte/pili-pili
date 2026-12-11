@@ -36,15 +36,21 @@ foreach ($ext in 'curl', 'mbstring', 'iconv', 'pdo_sqlite') {
     $loaded = & $Php -r "echo extension_loaded('$ext') ? 'yes' : 'no';"
     if ($loaded -ne 'yes') { throw "PHP extension '$ext' is not enabled in php.ini." }
 }
-if (-not (Test-Path $Config)) { throw "Missing $Config. Create a print service in Printers > Print services and save its config there." }
+if (-not (Test-Path $Config)) { throw "Missing $Config. Pair this PC with the installer, or create a print station in Printers > Print stations and save its config there." }
+
+# 2. Lock down the local database folder: only SYSTEM and Administrators. The folder gets the rule; everything in it
+#    (logs, the SQLite files) is reset to inherit it. (icacls /T with (OI)(CI) on files leaves them with an EMPTY list,
+#    which nobody can open: "unable to open database file".)
+New-Item -ItemType Directory -Force $DataDir | Out-Null
+& icacls $DataDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+Get-ChildItem $DataDir -Recurse -Force | ForEach-Object { & icacls $_.FullName /reset /Q | Out-Null }
+
+# The config can be read (status opens the local database in data\, now with the right permissions).
 & $Php (Join-Path $AgentDir 'bin\pili-agent') status --config="$Config" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'config.json is not valid (run: php bin\pili-agent status).' }
+& icacls $DataDir\* /reset /T /Q 2>$null | Out-Null # the files status just created inherit too
 
-# 2. Lock down the key and the local database: only SYSTEM and Administrators.
-New-Item -ItemType Directory -Force $DataDir | Out-Null
-foreach ($path in @($DataDir)) {
-    & icacls $path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
-}
+# The key: SYSTEM reads it, Administrators change it.
 & icacls $Config /inheritance:r /grant:r '*S-1-5-18:R' '*S-1-5-32-544:F' /Q | Out-Null
 
 # 3. Task: at start-up, as SYSTEM, no time limit, restart on failure. The runner restarts PHP if it exits.
@@ -60,7 +66,7 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 }
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $taskPrincipal `
-    -Description 'PILI POS print agent: prints kitchen, bar and cashier tickets.' | Out-Null
+    -Description 'PILI POS print station: prints kitchen, bar and cashier tickets.' | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 
 # 4. Optional: the venue network service for offline operation (same supervisor, command "lan").
@@ -84,5 +90,5 @@ if ($Lan) {
 
 Start-Sleep -Seconds 5
 Write-Host "Installed and started '$TaskName'."
-Write-Host "Check: Printers > Print status in PILI POS should show the print service Online within 15 seconds."
+Write-Host "Check: Printers > Print stations in PILI POS should show this print station Online within 15 seconds."
 Write-Host "Logs: $DataDir\logs"

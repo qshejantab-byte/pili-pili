@@ -27,11 +27,16 @@ class PrintServiceController extends Controller
         private readonly AuditLogger $audit,
     ) {}
 
-    // ── Print services (agents) ──
+    // ── Print stations (agents) ──
 
     public function agents(): JsonResponse
     {
-        return response()->json(['data' => Agent::query()->orderBy('name')->get()->map(fn (Agent $a) => $this->presentAgent($a))]);
+        return response()->json([
+            'data' => Agent::query()->orderBy('name')->get()->map(fn (Agent $a) => $this->presentAgent($a)),
+            // The Windows installer, if it was built and copied to the server (agent/installer/build-installer.ps1).
+            'installer_url' => is_file(storage_path('app/downloads/PILI-Print-Station-Setup.exe')) ? url('/downloads/pili-print-station-setup.exe') : null,
+            'server_url' => rtrim((string) config('app.url'), '/'),
+        ]);
     }
 
     /** Creates a print service and returns its token ONCE. Only a hash is stored. */
@@ -46,11 +51,30 @@ class PrintServiceController extends Controller
         });
         $this->audit->record('agent.created', $agent, after: ['name' => $agent->name]);
 
+        $code = $agent->newPairingCode();
+
         return response()->json([
             'agent' => $this->presentAgent($agent->refresh()),
+            // The installer only needs the pairing code. The key is for a manual install (docs/PRINT_AGENT.md §2b).
+            'pairing_code' => $code,
+            'pairing_expires_at' => $agent->pairing_expires_at->toIso8601String(),
             'token' => $token,
             'server_url' => rtrim((string) config('app.url'), '/'),
         ], 201);
+    }
+
+    /** A new pairing code for a print station, to install it (again) on a PC. Pairing replaces the station's key. */
+    public function pairingCode(Agent $agent): JsonResponse
+    {
+        abort_if($agent->revoked_at !== null, 422, __('pos.printing.station_removed'));
+        $code = $agent->newPairingCode();
+        $this->audit->record('agent.pairing_code', $agent, after: ['expires_at' => $agent->pairing_expires_at->toIso8601String()]);
+
+        return response()->json([
+            'pairing_code' => $code,
+            'pairing_expires_at' => $agent->pairing_expires_at->toIso8601String(),
+            'server_url' => rtrim((string) config('app.url'), '/'),
+        ]);
     }
 
     public function revokeAgent(Agent $agent): JsonResponse
@@ -164,7 +188,18 @@ class PrintServiceController extends Controller
             'hostname' => $a->hostname,
             'outbox_pending' => $a->outbox_pending,
             'revoked' => $a->revoked_at !== null,
+            'paired_at' => $a->paired_at?->toIso8601String(),
+            'devices' => $a->foundDevices(),
         ];
+    }
+
+    /** "Find printers": the print service looks again on its PC at its next heartbeat (within ~15 s). */
+    public function findDevices(Agent $agent): JsonResponse
+    {
+        abort_if($agent->revoked_at !== null, 404);
+        $agent->forceFill(['devices_requested_at' => now()])->save();
+
+        return response()->json(['agent' => $this->presentAgent($agent)]);
     }
 
     /** @return array<string, mixed> */

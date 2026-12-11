@@ -20,7 +20,7 @@ final class PermissionCatalog
         'shifts' => ['shifts.open_own', 'shifts.close_own', 'shifts.view_all', 'dayclose.approve'],
         'menu' => ['menu.manage', 'prices.manage', 'events.manage', 'sponsors.manage'],
         'stock' => ['stock.view', 'stock.manage', 'stock.recipes', 'stock.receive', 'stock.adjust', 'stock.count'],
-        'printers' => ['printers.manage', 'printers.view_health'],
+        'printers' => ['printers.manage', 'printers.view_health', 'printers.device'],
         'reports' => ['reports.sales', 'reports.department', 'reports.discounts', 'reports.sponsors', 'reports.voids', 'reports.print', 'reports.dayclose', 'reports.stock', 'reports.payments'],
         'admin' => ['users.manage', 'roles.manage', 'settings.manage', 'audit.view', 'backoffice.access'],
     ];
@@ -31,14 +31,14 @@ final class PermissionCatalog
      * @var array<string, list<string>>
      */
     public const STARTER_ROLES = [
-        'Waiter' => ['tables.view_assigned', 'orders.create', 'orders.edit_draft', 'orders.send', 'orders.void_draft', 'bills.print'],
-        'Cashier' => ['tables.view_all', 'orders.view_all', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'shifts.open_own', 'shifts.close_own'],
-        'Bartender' => ['tables.view_all', 'orders.create', 'orders.edit_draft', 'orders.send', 'orders.void_draft', 'bills.print', 'payments.take', 'shifts.open_own', 'shifts.close_own'],
+        'Waiter' => ['tables.view_assigned', 'orders.create', 'orders.edit_draft', 'orders.send', 'orders.void_draft', 'bills.print', 'printers.device'],
+        'Cashier' => ['tables.view_all', 'orders.view_all', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'shifts.open_own', 'shifts.close_own', 'printers.device'],
+        'Bartender' => ['tables.view_all', 'orders.create', 'orders.edit_draft', 'orders.send', 'orders.void_draft', 'bills.print', 'payments.take', 'shifts.open_own', 'shifts.close_own', 'printers.device'],
         'Manager' => [
             'tables.view_all', 'tables.assign', 'tables.transfer', 'orders.create', 'orders.edit_draft', 'orders.send',
             'orders.reprint', 'orders.void_draft', 'orders.void_sent', 'orders.transfer', 'orders.view_all', 'voids.approve',
             'pricing.apply_discount', 'bills.print', 'bills.split', 'bills.reprint', 'payments.take', 'payments.confirm', 'shifts.view_all',
-            'stock.view', 'printers.view_health', 'reports.sales', 'reports.department', 'reports.voids', 'reports.dayclose', 'reports.payments', 'backoffice.access',
+            'stock.view', 'printers.view_health', 'printers.device', 'reports.sales', 'reports.department', 'reports.voids', 'reports.dayclose', 'reports.payments', 'backoffice.access',
         ],
     ];
 

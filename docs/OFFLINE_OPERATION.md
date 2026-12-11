@@ -1,10 +1,10 @@
 # Offline operation (Phase 7)
 
-When the venue's internet is down, staff keep serving through the **venue agent**, the same PC that runs the print agent. Orders, kitchen and bar tickets, bills and cash keep working. Everything done offline is sent to the cloud, in order, when the internet comes back.
+When the venue's internet is down, staff keep serving through the **print station**, the same PC that runs the print agent. Orders, kitchen and bar tickets, bills and cash keep working. Everything done offline is sent to the cloud, in order, when the internet comes back.
 
 ```
                     internet up                                   internet down
-Tablets ──HTTPS──► PILI POS cloud ◄──HTTPS── venue agent      Tablets ──HTTPS (venue Wi-Fi)──► venue agent ──► printers
+Tablets ──HTTPS──► PILI POS cloud ◄──HTTPS── print station      Tablets ──HTTPS (venue Wi-Fi)──► print station ──► printers
                                               │                                                   │
                                               └──► printers                                       └── outbox (SQLite) ──► cloud, later
 ```
@@ -127,7 +127,7 @@ Every decision needs a reason and is written to the audit log. Prices are never 
 | Stolen session token | Random 256-bit token, stored hashed, tied to the device that opened it. It ends after the venue's idle timeout, at 12 hours, at sign-out, or when the person leaves the snapshot. |
 | The agent impersonating staff in the cloud | It cannot. The cloud checks the person, permission and table again, and applies only the approved operation types. |
 | Large or malformed requests | 64 KB body limit, strict JSON and field validation, uuids required for every change. |
-| **The venue PC is stolen** | `data\offline.sqlite` holds the bcrypt hashes of the active staff PINs. A 4–6 digit PIN can be guessed from its hash offline with enough computing time, **whatever the hashing**. The installer limits `data\` to SYSTEM and Administrators. **Also turn on BitLocker on the venue PC.** If the PC is lost: revoke its print service (*Printers → Print services*), switch off its devices, and have staff change their PINs. |
+| **The venue PC is stolen** | `data\offline.sqlite` holds the bcrypt hashes of the active staff PINs. A 4–6 digit PIN can be guessed from its hash offline with enough computing time, **whatever the hashing**. The installer limits `data\` to SYSTEM and Administrators. **Also turn on BitLocker on the venue PC.** If the PC is lost: revoke its print station (*Printers → Print stations*), switch off its devices, and have staff change their PINs. |
 
 Secrets: the print-service token is in `config.json`, readable only by SYSTEM and Administrators (set by the installer). There are no other secrets: device keys live on the devices; the agent stores hashes.
 
@@ -151,7 +151,7 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
    ```
    `snapshot_seconds` (default 30) sets how often the venue data is refreshed.
 4. **Install** (Administrator PowerShell): `powershell -ExecutionPolicy Bypass -File install\install-agent.ps1 -Lan`. This adds the task **PILI-VenueService** and the firewall rule (Private networks only). Make sure Windows treats the venue network as **Private**.
-5. **In PILI POS**, *Settings → Language and security*: set the **venue agent address** (`https://pos-agent.yourvenue.rw:8443`).
+5. **In PILI POS**, *Settings → Language and security*: set the **print station address** (`https://pos-agent.yourvenue.rw:8443`).
 6. **Each device: sign in once while online.** The device registers itself (listed in *Settings → Devices*) and remembers the agent address. Open the app once on each device so it is installed and cached.
 7. **Chrome and Edge** may ask "*pos.yourvenue.rw wants to access devices on your local network*" the first time. Answer **Allow**. Without it, the browser blocks the page from reaching the agent.
 8. **Drill**: unplug the internet router's WAN cable during a quiet hour. Then:
@@ -167,7 +167,7 @@ Secrets: the print-service token is in `config.json`, readable only by SYSTEM an
 | **Internet down** | The app shows *No connection* and a **Work offline** button. Staff sign in with their PIN at the agent and continue. |
 | **Internet back** | The agent sends everything within about 30 s (the status chip shows *Sending offline work*). Staff tap **Return to the normal POS** and sign in again online. |
 | **Agent PC restarts or crashes** | Nothing confirmed is lost (SQLite, synchronous writes). The tasks restart by themselves. A ticket that was printing when the PC stopped is printed again with **RETRY - CHECK FOR A DUPLICATE**. |
-| **Agent not answering** (status *Venue agent not answering* or *No connection*) | Check the PC is on, on the venue network, and both tasks run (`schtasks /query /tn PILI-VenueService`). Logs: `data\logs\lan-*.log`, `data\logs\agent-*.log`. |
+| **Agent not answering** (status *Print station not answering* or *No connection*) | Check the PC is on, on the venue network, and both tasks run (`schtasks /query /tn PILI-VenueService`). Logs: `data\logs\lan-*.log`, `data\logs\agent-*.log`. |
 | **"This device is not registered for offline service"** | Sign in once on that device while the internet works. |
 | **"The venue data is more than 72 hours old"** | The agent has not reached the cloud for 3 days. Restore the internet to continue. |
 | **Shift or day close refused: offline work not synchronised** | Wait for the agent to sync (*Sync issues* shows what is waiting per agent). If the agent PC is gone for good, contact support: never delete `offline.sqlite`. |

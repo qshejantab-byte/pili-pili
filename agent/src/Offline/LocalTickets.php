@@ -122,12 +122,14 @@ final class LocalTickets
 
     private function routePrinter(?int $id): ?array
     {
+        // Turned off, or not reachable from this PC (USB/Bluetooth on another PC, or a phone/tablet printer): its backup.
+        $usable = fn (?array $p) => $p !== null && $p['active'] && ($p['here'] ?? true);
         $printer = $this->printer($id);
-        if ($printer !== null && ! $printer['active']) {
+        if ($printer !== null && ! $usable($printer)) {
             $printer = $this->printer($printer['fallback_printer_id']);
         }
 
-        return $printer !== null && $printer['active'] ? $printer : null;
+        return $usable($printer) ? $printer : null;
     }
 
     public function printer(?int $id): ?array

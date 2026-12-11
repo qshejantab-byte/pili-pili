@@ -20,7 +20,7 @@ The app has two offices, on the same live data:
 **Before service**
 - **Overview** (back office): check the attention list. Look for:
   - printers down;
-  - the print service offline;
+  - the print station offline;
   - an earlier day not closed;
   - payments waiting;
   - sync issues;
@@ -62,7 +62,7 @@ The app has two offices, on the same live data:
 - **Waiters and cashiers** should not get report, stock-adjust or settings permissions.
 - **Who may correct** sent items, payments and paid bills (`orders.void_sent`, `payments.reverse`, `orders.amend_paid`): keep this to trusted managers.
 - **Who reviews voids** (`voids.approve`, "Approve or reject voids"): the Manager role has it; give it to anyone else you trust to check voids. Everything they do is in the **Audit log**.
-- **Leaving staff:** switch the user **off** the same day. A switched-off person can no longer sign in, not even offline (after the venue agent's next update, within a minute).
+- **Leaving staff:** switch the user **off** the same day. A switched-off person can no longer sign in, not even offline (after the print station's next update, within a minute).
 
 ## What the system will not do (on purpose)
 - **No deletions:** it never deletes orders, payments or stock history. Every correction is a new, signed record.

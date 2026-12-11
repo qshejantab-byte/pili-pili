@@ -10,6 +10,9 @@ namespace PiliAgent\Transport;
  * Limitation, stated plainly: a successful send means the printer accepted the bytes over TCP.
  * Raw port 9100 has no "printed" acknowledgement, so paper jams or an empty roll after acceptance
  * cannot be seen here. The paper-status probe (DLE EOT 4) is best effort and depends on the model.
+ *
+ * Tasks for printers connected to this PC by USB or Bluetooth (task 'transport' = usb_spooler, usb_serial,
+ * bluetooth_serial) are handed to LocalPorts and printed at the same time as the network ones.
  */
 final class ParallelSender
 {
@@ -19,21 +22,65 @@ final class ParallelSender
     /** ESC/POS real-time status request: paper roll sensor (DLE EOT 4). */
     public const PAPER_STATUS_REQUEST = "\x10\x04\x04";
 
+    private readonly LocalPorts $local;
+
     public function __construct(
         private readonly float $connectTimeout = 3.0,
         private readonly float $writeTimeout = 10.0,
         private readonly float $statusTimeout = 0.6,
-    ) {}
+        ?LocalPorts $local = null,
+    ) {
+        $this->local = $local ?? new LocalPorts;
+    }
 
     /**
-     * @param  array<string|int, array{ip: string, port: int, bytes: string}>  $tasks
+     * @param  array<string|int, array{ip?: ?string, port?: ?int, bytes: string, transport?: string, address?: ?string, baud_rate?: ?int}>  $tasks
      * @param  (callable(string|int, SendResult): void)|null  $onResult  called as soon as each printer is done,
      *                                                                   so a fast printer's result is saved before a slow one finishes
      * @return array<string|int, SendResult>
      */
     public function send(array $tasks, ?callable $onResult = null): array
     {
-        return $this->run($tasks, readStatus: false, onResult: $onResult);
+        // Printers this PC cannot reach: printed by a phone or tablet, or a network printer without an address.
+        $unreachable = [];
+        foreach ($tasks as $key => $task) {
+            $transport = $task['transport'] ?? 'network';
+            if (! LocalPorts::isLocal($task) && ($transport !== 'network' || empty($task['ip']))) {
+                $unreachable[$key] = new SendResult(false, $transport === 'network' ? 'printer has no network address' : 'printed by a phone or tablet, not by this print service');
+                if ($onResult) {
+                    $onResult($key, $unreachable[$key]);
+                }
+            }
+        }
+        $tasks = array_diff_key($tasks, $unreachable);
+
+        $local = array_filter($tasks, LocalPorts::isLocal(...));
+        if ($local === []) {
+            return $unreachable + $this->run($tasks, readStatus: false, onResult: $onResult);
+        }
+
+        // USB/Bluetooth processes start first and run while the network printers are served.
+        $running = $this->local->start($local);
+        $results = $this->run(array_diff_key($tasks, $local), readStatus: false, onResult: $onResult);
+
+        return $unreachable + $results + $this->local->wait($running, $onResult);
+    }
+
+    /**
+     * Where a task goes, from a printer as the cloud describes it (network address, or USB/Bluetooth port on this PC).
+     *
+     * @param  array<string, mixed>  $printer
+     * @return array{transport: string, ip: ?string, port: int, address: ?string, baud_rate: ?int}
+     */
+    public static function target(array $printer): array
+    {
+        return [
+            'transport' => (string) ($printer['transport'] ?? 'network'),
+            'ip' => isset($printer['ip']) ? (string) $printer['ip'] : null,
+            'port' => (int) ($printer['port'] ?? 9100),
+            'address' => isset($printer['address']) ? (string) $printer['address'] : null,
+            'baud_rate' => isset($printer['baud_rate']) ? (int) $printer['baud_rate'] : null,
+        ];
     }
 
     /**

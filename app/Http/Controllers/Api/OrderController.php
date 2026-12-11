@@ -84,10 +84,16 @@ class OrderController extends Controller
 
     public function send(Request $request, Order $order): JsonResponse
     {
-        $data = $request->validate(['client_uuid' => ['required', 'uuid'], 'note' => ['nullable', 'string', 'max:200']]);
+        $data = $request->validate([
+            'client_uuid' => ['required', 'uuid'],
+            'note' => ['nullable', 'string', 'max:200'],
+            // "Send this item now": only these draft items; left out, every draft item is sent.
+            'line_ids' => ['sometimes', 'nullable', 'array', 'min:1', 'max:200'],
+            'line_ids.*' => ['integer', 'distinct'],
+        ]);
         $this->access->assertWork($request->user(), $order);
 
-        [$batch, $created] = $this->orders->send($request->user(), $order, $data['client_uuid'], note: $data['note'] ?? null);
+        [$batch, $created] = $this->orders->send($request->user(), $order, $data['client_uuid'], note: $data['note'] ?? null, lineIds: $data['line_ids'] ?? null);
 
         return response()->json([
             'batch_id' => $batch->id,
@@ -103,6 +109,19 @@ class OrderController extends Controller
 
         return response()->json([
             'print_job_ids' => $jobs->modelKeys(),
+            'order' => OrderPresenter::present($order->refresh()),
+        ], 201);
+    }
+
+    /** Prints one sent item again, alone, headed "REPRINT". */
+    public function reprintLine(Request $request, Order $order, OrderItem $line): JsonResponse
+    {
+        $data = $request->validate(['request_id' => ['required', 'uuid']]);
+        $this->access->assertWork($request->user(), $order);
+        $job = $this->orders->reprintLine($request->user(), $order, $line, $data['request_id']);
+
+        return response()->json([
+            'print_job_id' => $job->id,
             'order' => OrderPresenter::present($order->refresh()),
         ], 201);
     }

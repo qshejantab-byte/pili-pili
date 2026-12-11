@@ -18,7 +18,7 @@ Every figure comes from the same records and formulas as the **day close**. Noth
 
 - **Sales** follow the **order's** business day.
 - **Money** follows the business day it **moved**: a payment, or a reversal.
-- **Offline work** counts once, on its original business day, after it syncs. Work still waiting at the venue agent is not in the reports yet. The day close refuses to close until it arrives.
+- **Offline work** counts once, on its original business day, after it syncs. Work still waiting at the print station is not in the reports yet. The day close refuses to close until it arrives.
 
 ## 2. The reports
 

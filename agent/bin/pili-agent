@@ -4,12 +4,17 @@
 /*
  * PILI POS Local Agent.
  *
- *   php agent/bin/pili-agent run      [--config=path]   run the print service (used by the Windows task)
+ *   php agent/bin/pili-agent pair     <server_url> <code> [--config=path]   pair this PC with a print station (code from Printers → Print stations)
+ *   php agent/bin/pili-agent run      [--config=path]   run the print station (used by the Windows task)
  *   php agent/bin/pili-agent lan      [--config=path]   venue network service for devices during an internet outage
  *   php agent/bin/pili-agent once     [--config=path]   one cycle, with output (diagnostics)
  *   php agent/bin/pili-agent status   [--config=path]   local queue and outbox summary
  *   php agent/bin/pili-agent test     <ip> [port] [58|80|112] [codepage]   print a test page directly (no cloud)
+ *   php agent/bin/pili-agent test     COM5 [58|80|112] [codepage] [baud]   same, on a Bluetooth or USB printer seen as a COM port
+ *   php agent/bin/pili-agent test     "usb:<Windows printer name>" [58|80|112] [codepage]   same, on a USB printer installed in Windows
  *   php agent/bin/pili-agent probe    <ip> [port]       check a printer is reachable
+ *   php agent/bin/pili-agent devices                     list the printers installed in Windows and the COM ports (USB, Bluetooth)
+ *   php agent/bin/pili-agent serial-write <COMn> <file> [baud]   (internal) write a ticket file to a COM port
  */
 
 require __DIR__.'/../bootstrap.php';
@@ -75,6 +80,7 @@ function make_agent(string $configPath, bool $echo): array
         heartbeatSeconds: $config->heartbeatSeconds,
         sync: new Sync($cloud, $offline, $log, $config->snapshotSeconds),
         localPrinting: new LocalPrinting($offline, $sender, $log),
+        discovery: PiliAgent\Discovery\DeviceDiscovery::supported() ? new PiliAgent\Discovery\DeviceDiscovery : null,
     );
 
     return [$agent, $store, $log];
@@ -144,6 +150,9 @@ try {
 
         case 'status':
             $config = Config::load($configPath);
+            if (! is_dir($config->dataDir)) {
+                mkdir($config->dataDir, 0700, true); // a fresh install: nothing queued yet
+            }
             $store = new LocalStore($config->dataDir.DIRECTORY_SEPARATOR.'agent.sqlite');
             $offline = new OfflineStore($config->dataDir.DIRECTORY_SEPARATOR.'offline.sqlite');
             echo json_encode(['version' => Version::VERSION, 'server' => $config->serverUrl, 'local' => $store->summary(), 'printers' => $store->printers(),
@@ -151,7 +160,45 @@ try {
                     'last_sync_at' => $offline->get('last_sync_at'), 'snapshot_at' => $offline->get('snapshot_at')]], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), "\n";
             break;
 
+        case 'devices':
+            // The printers this PC can reach, as the app will list them (Windows only).
+            $discovery = new PiliAgent\Discovery\DeviceDiscovery;
+            $discovery->tick();
+            $discovery->wait();
+            echo json_encode($discovery->report() ?? ['error' => 'nothing found (Windows only)'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "
+";
+            break;
+
+        case 'serial-write':
+            [$port, $file, $baud] = [$positional[0] ?? '', $positional[1] ?? '', isset($positional[2]) ? (int) $positional[2] : null];
+            $bytes = @file_get_contents($file);
+            if ($bytes === false) {
+                throw new InvalidArgumentException('Usage: pili-agent serial-write <COMn> <file> [baud]');
+            }
+            try {
+                PiliAgent\Transport\SerialPort::write($port, $bytes, $baud);
+            } catch (PiliAgent\Transport\PartialWrite $e) {
+                echo $e->getMessage(), "\n";
+                exit(PiliAgent\Transport\SerialPort::EXIT_PARTIAL);
+            } catch (Throwable $e) {
+                echo $e->getMessage(), "\n";
+                exit(2);
+            }
+            exit(0);
+
         case 'test':
+            $target = $positional[0] ?? '';
+            $local = PiliAgent\Transport\SerialPort::valid($target) ? ['transport' => 'usb_serial', 'address' => strtoupper($target)]
+                : (str_starts_with($target, 'usb:') ? ['transport' => 'usb_spooler', 'address' => substr($target, 4)] : null);
+            if ($local !== null) {
+                [$paper, $codepage] = [(int) ($positional[1] ?? 80), $positional[2] ?? 'cp858'];
+                $width = [58 => 32, 80 => 48, 112 => 64][$paper] ?? 48;
+                $layout = (new TicketComposer)->compose(['type' => 'test', 'printer' => $local['address'], 'ip' => $local['address'], 'port' => 0, 'paper_mm' => $paper, 'chars_per_line' => $width, 'codepage' => $codepage, 'locale' => 'en']);
+                $task = [...$local, 'baud_rate' => isset($positional[3]) ? (int) $positional[3] : null, 'bytes' => (new EscPosEncoder)->encode($layout, $codepage)];
+                $result = (new PiliAgent\Transport\LocalPorts)->send(['t' => $task])['t'];
+                echo $result->ok ? "Sent to {$local['address']} ({$result->elapsedMs} ms).\n" : "FAILED: {$result->error}\n";
+                exit($result->ok ? 0 : 1);
+            }
             [$ip, $port, $paper, $codepage] = [$positional[0] ?? null, (int) ($positional[1] ?? 9100), (int) ($positional[2] ?? 80), $positional[3] ?? 'cp858'];
             if (! $ip) {
                 throw new InvalidArgumentException('Usage: pili-agent test <ip> [port] [58|80|112] [codepage]');
@@ -162,6 +209,14 @@ try {
             echo $result->ok ? "Sent to {$ip}:{$port} ({$result->elapsedMs} ms).\n" : "FAILED: {$result->error}\n";
             exit($result->ok ? 0 : 1);
 
+        case 'pair':
+            if (count($positional) < 2) {
+                throw new InvalidArgumentException('Usage: pili-agent pair <server_url> <code> [--config=path] [--allow-insecure-http=1]');
+            }
+            $name = PiliAgent\Pairing::pair($positional[0], $positional[1], $configPath, ! empty($options['allow-insecure-http']));
+            echo "Paired with print station \"{$name}\".\n";
+            exit(0);
+
         case 'probe':
             $ip = $positional[0] ?? throw new InvalidArgumentException('Usage: pili-agent probe <ip> [port]');
             $probe = (new ParallelSender)->probe(['p' => ['ip' => $ip, 'port' => (int) ($positional[1] ?? 9100)]])['p'];
@@ -170,7 +225,7 @@ try {
             exit($probe->ok ? 0 : 1);
 
         default:
-            echo "PILI POS agent ".Version::VERSION."\nCommands: run, lan, once, status, test <ip> [port] [58|80|112] [codepage], probe <ip> [port]\n";
+            echo "PILI POS agent ".Version::VERSION."\nCommands: pair <server_url> <code>, run, lan, once, status, test <ip|COMn|usb:name> [port] [58|80|112] [codepage], probe <ip> [port]\n";
     }
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n");

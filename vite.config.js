@@ -55,7 +55,7 @@ export default defineConfig({
                 navigateFallback: null,
                 runtimeCaching: [{
                     // Opening the app: the network first; with no internet, the last copy, else the precached page.
-                    urlPattern: ({ request, url }) => request.mode === 'navigate' && !/^\/(api|sanctum|payments|up)(\/|$)/.test(url.pathname),
+                    urlPattern: ({ request, url }) => request.mode === 'navigate' && !/^\/(api|sanctum|payments|up|downloads)(\/|$)/.test(url.pathname),
                     handler: 'NetworkFirst',
                     options: {
                         cacheName: 'pili-pages',

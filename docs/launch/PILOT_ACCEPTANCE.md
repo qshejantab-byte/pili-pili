@@ -26,7 +26,7 @@
 
 ## A. Before starting
 - [ ] ⛔ The Owner approved in writing where the system runs for acceptance (server or venue PC): __________
-- [ ] Version installed (commit or tag): __________ · Venue agent version (1.6.0 or later): __________
+- [ ] Version installed (commit or tag): __________ · Print station version (1.6.0 or later): __________
 - [ ] Set-up done to step 16 of `../SETUP.md`
 - [ ] ⛔ Prices and departments checked line by line by the Owner
 - [ ] Void reasons checked; roles reviewed: who may void, move orders, discount, reverse, close the day
@@ -51,7 +51,7 @@ Follow `VENUE_TEST_PACKAGE.md` and record each printer in `VENUE_TEST_RESULTS.md
 | B9 | Paper removed: write what **Print status** shows (depends on the model); tickets print after the new roll | ☐ | ☐ | ☐ | ☐ |
 | B10 | 20 orders in 10 minutes: every ticket counted, none missing, none twice | ☐ | ☐ | ☐ | ☐ |
 
-- [ ] ⛔ The venue PC restarted during service: the print service returns by itself and waiting tickets print. A ticket caught by the restart may print again marked **RETRY - CHECK FOR A DUPLICATE**
+- [ ] ⛔ The venue PC restarted during service: the print station returns by itself and waiting tickets print. A ticket caught by the restart may print again marked **RETRY - CHECK FOR A DUPLICATE**
 - [ ] The venue PC does not sleep, and Windows updates are set outside service hours
 
 ## C. Devices (each tablet, phone and till PC)
@@ -198,7 +198,7 @@ At least 2 hours with the real team in their real places. Staff play the custome
 - [ ] Discounts, voids, refunds and reversals reviewed by the Owner
 - [ ] 3 to 5 counted items match the stock, or the differences are explained
 - [ ] Nothing waiting in **Sync issues** or **Print status**
-- [ ] `storage/logs/laravel.log` and the venue agent logs checked by the installer
+- [ ] `storage/logs/laravel.log` and the print station logs checked by the installer
 - [ ] Staff feedback written down
 
 | Pilot day | Orders | Cash difference | Tickets lost / twice | Stops, minutes | Accepted by |

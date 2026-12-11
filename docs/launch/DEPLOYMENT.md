@@ -8,7 +8,7 @@
 |---|---|---|
 | **Cloud app** (Laravel 13, PHP 8.5, MySQL 8.4) | A server with HTTPS | All business rules, data, reports, the print queue |
 | **Scheduler** | The same server, cron every minute | Runs `payments:reconcile` (polls unsettled MoMo/Pesapal payments) |
-| **Venue agent** (PHP 8.5 on a Windows PC at the venue) | The venue | Prints tickets, bills and receipts; optional offline service on the venue network (`PRINT_AGENT.md`, `OFFLINE_OPERATION.md`) |
+| **Print station** (PHP 8.5 on a Windows PC at the venue) | The venue | Prints tickets, bills and receipts; optional offline service on the venue network (`PRINT_AGENT.md`, `OFFLINE_OPERATION.md`) |
 | **Devices** | Tablets, phones and PCs with Chrome or Edge | The web app; installable as an app |
 
 There are no queue workers: the app does not queue jobs. Sessions, cache and the job tables use the database.
@@ -57,7 +57,7 @@ There are no queue workers: the app does not queue jobs. Sessions, cache and the
 10. **Checks:**
     - `php artisan about`;
     - `php artisan stock:check`;
-    - a test print through the venue agent;
+    - a test print through the print station;
     - signing in from a venue tablet.
 
 ## 3. Backups
@@ -67,7 +67,7 @@ There are no queue workers: the app does not queue jobs. Sessions, cache and the
 | **Database** | `mysqldump --single-transaction --routines --triggers pili_pos > pili_pos-YYYYMMDD-HHMM.sql.gz` (compressed) | Every night after the day close; before every update and every migration | 30 nightly, 12 monthly |
 | **Uploaded logo and storage** | Copy `storage/app` | Weekly and before updates | 4 |
 | **`.env`** | Copied to a safe, encrypted place (it holds secrets) | After every change | Current + previous |
-| **Venue agent** | `config.json` and `data\` (including `offline.sqlite`) | Before replacing the venue PC or updating the agent | Current |
+| **Print station** | `config.json` and `data\` (including `offline.sqlite`) | Before replacing the venue PC or updating the agent | Current |
 
 - **Store copies away from the server:** at least one copy off the server, encrypted.
 - **Test restores:** restore a backup into a test database once a month. Then check that the restored database opens, the day-close figures of a closed day match, and `php artisan stock:check` passes.
@@ -77,7 +77,7 @@ There are no queue workers: the app does not queue jobs. Sessions, cache and the
 
 **Before:**
 1. Announce a short pause, outside service hours.
-2. Make sure every venue agent has synced (Sync issues: nothing waiting).
+2. Make sure every print station has synced (Sync issues: nothing waiting).
 3. Take a backup.
 4. `php artisan down --retry=60`
 
@@ -105,7 +105,7 @@ There are no queue workers: the app does not queue jobs. Sessions, cache and the
 
 Any sales recorded after that backup are lost by a restore, which is why updates happen with the venue closed. If service already happened on the new version, do not restore: fix forward and contact support.
 
-**Venue agent:**
+**Print station:**
 - follow `VENUE_TEST_PACKAGE.md` §4 (stop, back up, replace the program files, verify);
 - roll back the program files only, never `data\`.
 
@@ -119,6 +119,6 @@ Only for a venue that has **never** served real customers on this system, with t
 Once real service has started, data is never wiped.
 
 ## 6. Monitoring
-- **Home** for a manager shows printers, the print service, payments waiting, mismatches, sync issues and stock alerts.
+- **Home** for a manager shows printers, the print station, payments waiting, mismatches, sync issues and stock alerts.
 - **`storage/logs/laravel.log`:** look at errors daily during the pilot.
 - **Disk space and the nightly backup:** check them weekly.

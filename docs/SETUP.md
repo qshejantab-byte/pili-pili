@@ -20,7 +20,7 @@ The example rows in the templates are only examples. Replace them all.
 | 3 | **Business day and timezone:** the hour the business day starts (default 05:00). The timezone is always Africa/Kigali | Settings | Owner | The day shown on Home is right |
 | 4 | **Service charge, tips and idle time:** service charge on/off and percentage, tips on/off, automatic sign-out after inactivity | Settings | Owner | — |
 | 5 | **Printers:** name, IP address, port, paper size (58/80/112 mm), backup printer, which one is the till printer | Printers | Owner / installer | **Test print** on each printer |
-| 6 | **Venue agent (print service):** create the print service, install the agent on the venue PC (see `PRINT_AGENT.md`) | Printers → Print service | Installer | The agent shows **online** |
+| 6 | **Print station (print station):** create the print station, install the agent on the venue PC (see `PRINT_AGENT.md`) | Printers → Print station | Installer | The agent shows **online** |
 | 7 | **Families, items and departments:** fill `pili-menu.csv` (count the drinks first; leave the quantity empty for anything not counted yet) → Set-up import → **Check** → fix → **Import**. Or type them in **Products**. New departments are created without a printer: choose each department's printer in **Products → Departments** | Set-up import, then Products | Manager | Every item shows the right price; every department has a printer |
 | 8 | **Tables and floor:** add tables (a range such as T1–T20 at once) with their area and seats | Tables | Manager | — |
 | 9 | **Stock:** check the levels of the counted items. Usually drinks and packaged products; any item can be counted | Stock | Manager | Stock → Levels shows each counted item |
@@ -30,7 +30,7 @@ The example rows in the templates are only examples. Replace them all.
 | 13 | **Void reasons:** check the list (for example "Customer changed mind", "Spilled", "Wrong order") | Settings → Void reasons | Owner | — |
 | 14 | **Prices that change:** happy hours, events, promotions | Pricing | Manager | The preview shows the right prices |
 | 15 | **Payment providers:** MTN MoMo and Pesapal credentials go into the **server environment**, never into the app (see `PAYMENT_PROVIDERS.md`). Until they are set and tested in the sandbox, MoMo and card payments are confirmed by hand | Server (installer) | Installer + Owner | A sandbox payment; nothing live before go-live approval |
-| 16 | **Offline service (optional):** the venue agent LAN service and its certificate (see `OFFLINE_OPERATION.md` §4) | Venue PC + Settings | Installer | The unplug-the-router drill |
+| 16 | **Offline service (optional):** the print station LAN service and its certificate (see `OFFLINE_OPERATION.md` §4) | Venue PC + Settings | Installer | The unplug-the-router drill |
 | 17 | **Rehearsal:** a full practice service with training orders, then a day close. Delete nothing: practice orders are voided or paid, and the practice day is closed | Everywhere | Everyone | Follow `launch/PILOT_ACCEPTANCE.md` parts A to I |
 
 **Not before rehearsing:** do not take real customers' orders before step 17 is done and signed off.

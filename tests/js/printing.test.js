@@ -44,7 +44,7 @@ describe('PrintStatusView', () => {
         const wrapper = mountAs(PrintStatusView, ['printers.view_health']);
         await flush();
 
-        expect(wrapper.text()).toContain('The print service is not answering');
+        expect(wrapper.text()).toContain('The print station is not answering');
         expect(wrapper.text()).toContain('Not reachable');
         expect(wrapper.text()).toContain('T1 #3 · Kitchen');
         expect(wrapper.text()).toContain('connect: timed out');

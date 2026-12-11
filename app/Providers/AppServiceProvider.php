@@ -12,7 +12,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // One per request (and per queued job): the device the request comes from, see IdentifyDevice.
+        $this->app->scoped(\App\Services\Printing\CurrentDevice::class);
     }
 
     public function boot(): void
@@ -30,5 +31,7 @@ class AppServiceProvider extends ServiceProvider
 
         // A healthy agent makes about 60 calls a minute (poll every 1.5 s, plus results and heartbeats).
         RateLimiter::for('agent', fn (Request $request) => Limit::perMinute(600)->by('agent:'.($request->user()?->getKey() ?? $request->ip())));
+        // A phone or tablet printing for its Bluetooth/USB printer asks every 2 s (and once per ticket to confirm).
+        RateLimiter::for('device-print', fn (Request $request) => Limit::perMinute(240)->by('device-print:'.($request->user()?->getKey() ?? $request->ip())));
     }
 }

@@ -21,8 +21,8 @@ Status as of 2026-12-07 (end of development, before venue acceptance). Passing a
 | Each **physical printer** model: paper width, cut, accents, paper-out reporting, power loss (`PRINT_AGENT.md` §7) | ❗ not yet tested on real printers |
 | **Venue tablets and phones:** speed, screen sizes, installing the app | ⏳ |
 | **Venue Wi-Fi coverage** at every table and in the kitchen | ⏳ |
-| **Real internet outage** drill with the venue agent (`OFFLINE_OPERATION.md` §4 step 8), if offline service is wanted | ⏳ |
-| **HTTPS certificate** for the venue agent (offline service only) | ⏳ |
+| **Real internet outage** drill with the print station (`OFFLINE_OPERATION.md` §4 step 8), if offline service is wanted | ⏳ |
+| **HTTPS certificate** for the print station (offline service only) | ⏳ |
 
 ## 3. Payments
 | Item | Status |
@@ -53,7 +53,7 @@ Status as of 2026-12-07 (end of development, before venue acceptance). Passing a
 - Offline service needs the venue PC, the Wi-Fi and the printers to be working. If one of them is down, use paper.
 - Offline: no MoMo/card, voids of items already on a bill, discounts, splits, refunds, corrections of paid bills, opening or closing a shift, day close or back office (products, prices, stock entries, users, reports).
 - Reports print from the browser (A4 / PDF); there is no scheduled e-mail of reports.
-- The venue agent PC holds PIN hashes for offline sign-in: protect it (BitLocker, locked room).
+- The print station PC holds PIN hashes for offline sign-in: protect it (BitLocker, locked room).
 
 ## Go / no-go
 Ready to ask for go-live approval when **sections 2 to 5 are all ✅** and the pilot is accepted.

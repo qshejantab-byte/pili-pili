@@ -19,7 +19,7 @@ return [
         'reorder_mismatch' => 'The list changed while you were editing. Reload and try again.',
     ],
     'conflict' => [
-        'offline_sync_pending' => 'The venue agent still has offline work to send to the cloud. Wait until it has synchronised before closing a shift.',
+        'offline_sync_pending' => 'The print station still has offline work to send to the cloud. Wait until it has synchronised before closing a shift.',
         'sync_not_conflict' => 'This operation is not waiting for a decision.',
         'provider_managed' => 'This payment is handled by the payment provider. It is confirmed or failed only by the provider\'s verified answer.',
         'provider_unavailable' => 'Automatic payments for this method are not available. Take the payment another way.',
@@ -72,6 +72,8 @@ return [
         'table_inactive' => 'This table is turned off.',
         'order_not_open' => 'This order can no longer be changed here. Reload it.',
         'nothing_to_send' => 'There is nothing new to send.',
+        'item_not_sent' => 'This item has not been sent yet, so there is nothing to reprint.',
+        'item_voided' => 'This item was cancelled, so it is not reprinted.',
         'line_already_sent' => 'This item was already sent to the kitchen or bar. It can only be cancelled by someone allowed to cancel sent items.',
         'line_void' => 'This item was already removed.',
         'order_has_sent_items' => 'Items were already sent, so this order cannot be cancelled here.',
@@ -110,8 +112,14 @@ return [
         'percent_range' => 'A percentage must be between 0.01 % and 100 %.',
         'fixed_positive' => 'An amount off must be at least 1.',
     ],
+    'devices' => [
+        'switched_off' => 'This device is switched off. It can no longer be set up.',
+        'station_required' => 'Choose which print station this device is.',
+    ],
     'printing' => [
         'printer_off' => 'This printer is turned off. Turn it on first.',
+        'station_removed' => 'This print station was removed. Add a new one.',
+        'pairing_invalid' => 'This pairing code is wrong or has expired. In PILI POS, open Printers → Print stations and get a new code.',
     ],
     'orders' => [
         'item_unavailable' => 'This item is not on sale right now.',
@@ -123,6 +131,10 @@ return [
         'pin_format' => 'The PIN must be 4 to 6 digits.',
         'pin_weak' => 'This PIN is too easy to guess. Avoid repeated or consecutive digits.',
         'printer_address_taken' => 'Another printer already uses this address and port.',
+        'printer_device_taken' => 'Another printer on this print station already uses this port or name.',
+        'printer_name_format' => 'Type the printer name exactly as Windows shows it (Settings → Printers), without quotes.',
+        'com_port_format' => 'Type the COM port, for example COM5.',
+        'printer_needs_agent' => 'Choose the print station (PC) this printer is plugged into or paired with.',
         'fallback_self' => 'A printer cannot be its own backup.',
         'bulk_too_many' => 'Add at most :max tables at a time.',
         'tables_exist' => 'These tables already exist: :names.',

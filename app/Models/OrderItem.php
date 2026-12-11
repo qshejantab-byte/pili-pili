@@ -68,6 +68,18 @@ class OrderItem extends Model
         return $this->belongsTo(Item::class);
     }
 
+    /** The kitchen/bar ticket this item was sent on. */
+    public function printJob(): BelongsTo
+    {
+        return $this->belongsTo(PrintJob::class);
+    }
+
+    /** Tickets printed again for this item alone. */
+    public function reprintJobs(): HasMany
+    {
+        return $this->hasMany(PrintJob::class, 'order_item_id');
+    }
+
     /** Quantity still standing after voids of sent units. */
     public function activeQty(): int
     {

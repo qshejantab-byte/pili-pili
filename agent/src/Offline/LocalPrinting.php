@@ -66,13 +66,13 @@ final class LocalPrinting
             }
             $busy[$printer['id']] = true;
             $this->store->setJob((int) $job['id'], ['state' => 'printing', 'attempts' => (int) $job['attempts'] + 1]);
-            $tasks[$job['id']] = ['ip' => (string) $printer['ip'], 'port' => (int) $printer['port'], 'bytes' => $bytes, 'job' => $job, 'printer' => $printer];
+            $tasks[$job['id']] = [...ParallelSender::target($printer), 'bytes' => $bytes, 'job' => $job, 'printer' => $printer];
         }
         if ($tasks === []) {
             return $stats;
         }
 
-        $this->sender->send(array_map(fn ($t) => ['ip' => $t['ip'], 'port' => $t['port'], 'bytes' => $t['bytes']], $tasks),
+        $this->sender->send(array_map(fn ($t) => array_diff_key($t, ['job' => 1, 'printer' => 1]), $tasks),
             function (int|string $id, SendResult $result) use ($tasks, &$stats) {
                 $job = $tasks[$id]['job'];
                 if ($result->ok) {

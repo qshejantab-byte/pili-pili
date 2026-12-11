@@ -42,7 +42,7 @@ How it works, set-up and recovery details: `../OFFLINE_OPERATION.md`. This page 
 ## If "Work offline" does not appear or does not work
 | Message | Meaning |
 |---|---|
-| "Venue agent not answering" | The venue PC is off, or not on the venue network. Check it. |
+| "Print station not answering" | The venue PC is off, or not on the venue network. Check it. |
 | "This device is not registered for offline service" | Sign in once on this device while the internet works. |
 | "The venue data is more than 72 hours old" | The internet has been down for 3 days. Offline service stops: restore the connection. |
 

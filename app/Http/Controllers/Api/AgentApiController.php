@@ -33,12 +33,30 @@ class AgentApiController extends Controller
             'printers.*.state' => ['required', Rule::in(['online', 'offline', 'paper_out', 'unknown'])],
             'printers.*.detail' => ['nullable', 'string', 'max:500'],
             'printers.*.latency_ms' => ['nullable', 'integer', 'min:0'],
+            // What the print service found on its PC (agent 1.7.0+): printers installed in Windows, COM ports.
+            'devices' => ['sometimes', 'array'],
+            'devices.printers' => ['sometimes', 'array', 'max:50'],
+            'devices.printers.*.name' => ['required', 'string', 'max:120'],
+            'devices.printers.*.driver' => ['nullable', 'string', 'max:120'],
+            'devices.printers.*.port' => ['nullable', 'string', 'max:120'],
+            'devices.printers.*.via' => ['nullable', 'string', 'max:20'],
+            'devices.printers.*.status' => ['nullable', 'string', 'max:40'],
+            'devices.ports' => ['sometimes', 'array', 'max:50'],
+            'devices.ports.*.port' => ['required', 'string', 'regex:/^COM[1-9][0-9]{0,2}$/i'],
+            'devices.ports.*.via' => ['required', Rule::in(['usb', 'bluetooth'])],
+            'devices.ports.*.name' => ['nullable', 'string', 'max:120'],
+            'devices.ports.*.address' => ['nullable', 'string', 'max:40'],
+            'devices.answer' => ['sometimes', 'boolean'],
         ]);
-        $this->queue->heartbeat($request->user(), $report, $request->ip());
+        $agent = $request->user();
+        $findNow = $agent->devices_requested_at !== null;
+        $this->queue->heartbeat($agent, $report, $request->ip());
 
         return response()->json([
-            'printers' => Printer::query()->where('active', true)->orderBy('id')
-                ->get(['id', 'name', 'ip', 'port', 'paper_mm', 'codepage', 'active']),
+            // A manager pressed "Find printers": look again now (cleared when the new list arrives).
+            'find_devices' => $findNow,
+            // Only the printers this print service prints (network, and USB/Bluetooth on its own PC).
+            'printers' => PrintQueue::printersFor($request->user())->get()->map(fn (Printer $p) => $p->forAgent())->values(),
             'poll_seconds' => self::POLL_SECONDS,
             'heartbeat_seconds' => self::HEARTBEAT_SECONDS,
             'server_time' => now()->toIso8601String(),
@@ -48,7 +66,7 @@ class AgentApiController extends Controller
     public function lease(Request $request): JsonResponse
     {
         $max = (int) ($request->validate(['max' => ['sometimes', 'integer', 'between:1,50']])['max'] ?? 20);
-        $jobs = $this->queue->lease($request->user(), $max)->load('printer:id,name,ip,port,paper_mm,codepage');
+        $jobs = $this->queue->lease($request->user(), $max)->load('printer');
 
         $origins = PrintJob::query()->whereKey($jobs->pluck('origin_job_id')->filter()->all())
             ->with('printer:id,name')->get()->keyBy('id');
@@ -62,7 +80,7 @@ class AgentApiController extends Controller
             'lease_until' => $j->lease_until->toIso8601String(),
             'attempt' => $j->attempts,
             'payload' => $j->payload,
-            'printer' => $j->printer->only(['id', 'name', 'ip', 'port', 'paper_mm', 'codepage']),
+            'printer' => $j->printer->forAgent(),
             'rerouted_from' => $reroutedFrom[$j->id] ?? null,
         ])->values()]);
     }

@@ -16,9 +16,9 @@ use Illuminate\Http\Request;
  */
 class AgentSyncController extends Controller
 {
-    public function snapshot(OfflineSnapshot $snapshot): JsonResponse
+    public function snapshot(Request $request, OfflineSnapshot $snapshot): JsonResponse
     {
-        return response()->json($snapshot->build());
+        return response()->json($snapshot->build($request->user()));
     }
 
     public function operations(Request $request, OfflineReplay $replay): JsonResponse
