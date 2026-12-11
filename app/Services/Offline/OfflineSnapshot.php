@@ -2,6 +2,7 @@
 
 namespace App\Services\Offline;
 
+use App\Models\Agent;
 use App\Models\Bill;
 use App\Models\Category;
 use App\Models\DayClose;
@@ -42,7 +43,7 @@ final class OfflineSnapshot
     public function __construct(private readonly PriceResolver $prices) {}
 
     /** @return array<string, mixed> */
-    public function build(): array
+    public function build(?Agent $agent = null): array
     {
         $now = CarbonImmutable::now(BusinessDay::TIMEZONE);
         $settings = Setting::current();
@@ -64,7 +65,10 @@ final class OfflineSnapshot
             'devices' => Device::query()->where('active', true)->get(['id', 'name', 'key_hash'])->map(fn (Device $d) => ['id' => $d->id, 'name' => $d->name, 'key_hash' => $d->key_hash])->values(),
             'tables' => DiningTable::query()->where('active', true)->with('currentAssignment:id,dining_table_id,user_id')->orderBy('area')->orderBy('name')->get()
                 ->map(fn (DiningTable $t) => ['id' => $t->id, 'name' => $t->name, 'area' => $t->area, 'seats' => $t->seats, 'assigned_user_id' => $t->currentAssignment?->user_id])->values(),
-            'printers' => Printer::query()->orderBy('id')->get(['id', 'name', 'ip', 'port', 'paper_mm', 'codepage', 'active', 'is_cashier', 'fallback_printer_id']),
+            // 'here': this print service can reach it (a network printer, or USB/Bluetooth on this PC). The others are
+            // printed by another PC or by a phone/tablet, so while the internet is down their tickets go to the backup.
+            'printers' => Printer::query()->orderBy('id')->get(['id', 'name', 'transport', 'ip', 'port', 'address', 'baud_rate', 'agent_id', 'paper_mm', 'codepage', 'active', 'is_cashier', 'fallback_printer_id'])
+                ->map(fn (Printer $p) => [...$p->toArray(), 'here' => $p->transport === 'network' || ($agent !== null && $p->agent_id === $agent->id && ! $p->isDevicePrinter())])->values(),
             'departments' => Department::query()->orderBy('id')->get(['id', 'name', 'printer_id', 'active']),
             'menu' => $this->menu($now),
             'stock' => $this->stock(),

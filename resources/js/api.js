@@ -1,4 +1,5 @@
 import { markReachable, markUnreachable } from './composables/connection';
+import { deviceHeader } from './deviceIdentity';
 
 /**
  * Thin JSON client for the same-origin Laravel API (Sanctum SPA cookie auth).
@@ -52,6 +53,8 @@ export async function request(method, url, body, { retryCsrf = true } = {}) {
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
     const xsrf = readCookie('XSRF-TOKEN');
     if (unsafe && xsrf) headers['X-XSRF-TOKEN'] = xsrf;
+    const device = deviceHeader();
+    if (device) headers['X-Pili-Device'] = device;
 
     let response;
     try {

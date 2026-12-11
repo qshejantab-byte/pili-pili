@@ -8,6 +8,21 @@ Since agent 1.4.0, the same PC can also keep the venue serving when the internet
 Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound only ── Print agent (venue PC) ──► printers (TCP 9100, LAN)
 ```
 
+**Names used on screen.** Staff see two kinds of device:
+
+| Name on screen | What it is | In the code |
+|---|---|---|
+| **Cloud printing** | A phone, tablet or till that only talks to the cloud. It sends orders; its kitchen and bar tickets are printed by the print stations. | `devices.print_mode = 'cloud'` |
+| **Print station** (*poste d'impression*) | The venue PC where this agent program runs. It fetches tickets from the cloud and prints them on its printers. | `Agent` model, `/api/agent/*`; a device on that PC has `print_mode = 'station'` |
+
+"Print agent", "print service" and "venue agent" in older notes all mean the print station.
+
+**Print settings per device** (*Settings → Devices → Print settings*, permission `settings.manage`). Every device registers itself when staff sign in and sends its key with each request (`X-Pili-Device`), so the cloud knows which device is asking. For each device a manager sets:
+- **How it prints**: *Cloud printing*, or *Print station* plus which one (the device is that station's PC);
+- **Bills and receipts print on**: a printer of its own, or the venue default (the first cashier printer). A printer chosen on the till still wins; a switched-off printer falls back to the venue default. Kitchen and bar tickets always follow the department's printer.
+
+Each device shows its own settings in *Account → This device*.
+
 ## 1. What you need
 
 | Item | Notes |
@@ -19,8 +34,10 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 
 ## 2. Install (about 10 minutes)
 
+**Easiest: the installer.** Since agent 1.8.0, *Printers → Print stations → Add* shows a pairing code and a download link; the installer bundles PHP and does every step below by itself. Follow [guides/PRINT_STATION_SETUP.md](guides/PRINT_STATION_SETUP.md). The manual steps below are for technicians, other operating systems or troubleshooting.
+
 1. **Printers in PILI POS.** In *Printers*, add each printer with its IP address, port (usually 9100), paper width (58 / 80 / 112 mm) and backup printer. Link each department to its printer in *Products → Departments*.
-2. **Create the print service.** In *Printers → Print services*, type a name (for example "Bar PC") and press *Add*. Copy the text that appears. **It is shown only once.**
+2. **Create the print station.** In *Printers → Print stations*, type a name (for example "Bar PC") and press *Add*. Copy the text that appears. **It is shown only once.**
 3. **Save the key.** On the venue PC, save that text as `C:\pili-agent\config.json`. See `config.example.json` for the optional settings.
 4. **Check by hand.** In a normal PowerShell window:
    ```powershell
@@ -44,7 +61,47 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
    - the ruler `1234567890…` fills exactly one line (if not, the paper width setting is wrong);
    - `é è ê à â ç ô €` print correctly (if not, change **Character set** and test again);
    - the paper is cut.
-7. **Watch it.** *Print status* should show the print service **Online** and each printer **Ready**.
+7. **Watch it.** *Print status* should show the print station **Online** and each printer **Ready**.
+
+## 2b. USB and Bluetooth printers (agent 1.7.0)
+
+Each printer has a **Connected by** setting in *Printers*:
+
+| Connected by | Who prints it | What to type | Set up |
+|---|---|---|---|
+| Network (Wi-Fi or cable) | any print station at the venue (or only the one chosen) | IP address and port | fixed IP, as in §2 |
+| USB on a print station PC (installed in Windows) | only the print station of that PC | the Windows printer name, exactly | install the printer's Windows driver, then check the name in *Settings → Bluetooth & devices → Printers & scanners* |
+| USB on a print station PC (COM port) | only that PC | `COM3` (and a speed if needed) | for printers that show up under *Ports (COM & LPT)* in Device Manager |
+| Bluetooth on a print station PC (COM port) | only that PC | `COM5` | pair the printer in Windows, then *More Bluetooth options → COM Ports → Add → Outgoing*, and use that port |
+| Bluetooth on a phone or tablet | the phone or tablet connected to it | nothing | staff open *Account → Printer on this phone or tablet → Connect* |
+| USB on a phone or tablet | the tablet it is plugged into (OTG cable) | nothing | same as above |
+
+**Pick instead of typing.** Every minute, each print station (1.7.0, on Windows) lists the printers its PC can reach and sends the list to PILI POS:
+- the printers installed in Windows (PDF, OneNote, XPS and fax printers are left out);
+- USB printers with a COM port;
+- Bluetooth printers paired with the PC, by their outgoing COM port and their Bluetooth name.
+
+When you add a printer, *Printers → Add* shows these lists, one per PC: tap the printer and it fills the connection, the PC and the name, and guesses the paper width from the name (`POS58` → 58 mm). Press **Find printers** after plugging in or pairing a new one, and the list updates within a few seconds. A printer already added is greyed out. For a network printer by IP, or a phone or tablet printer, press **Set it up by hand instead**. To see the same list on the PC itself:
+
+```powershell
+C:\php\8.5\php.exe bin\pili-agent devices
+```
+
+Check a printer on the PC by hand, before or after adding it:
+
+```powershell
+cd C:\pili-agent
+C:\php\8.5\php.exe bin\pili-agent test COM5 58          # Bluetooth or USB COM port, 58 mm paper
+C:\php\8.5\php.exe bin\pili-agent test "usb:XP-80C" 80  # USB printer installed in Windows
+```
+
+How it works, and its limits:
+- **One PC, one owner.** A USB or Bluetooth printer is plugged into or paired with one PC, so only that PC's print station receives its tickets. A venue may run one print station per PC.
+- **Each print runs in its own short process** with a time limit (20 s), so a Bluetooth printer that is off or out of range never delays the network printers or the other USB printers.
+- **USB through Windows:** the ticket is sent as raw ESC/POS (the driver does not change it). Windows accepts tickets even for a printer that is unplugged, so the agent waits until the ticket leaves the Windows queue; if it does not within 20 s, or Windows reports a problem, the ticket is removed from the Windows queue and retried like any failed ticket.
+- **Health.** Network printers are probed every 15 s. USB and Bluetooth printers are not probed (opening a Bluetooth port takes seconds): *Print status* shows the result of their last ticket.
+- **Phone and tablet printers** need Chrome or Edge on Android or a computer; iPhone and iPad cannot reach printers from a web page. Bluetooth must be **BLE**: a printer that only offers "classic" Bluetooth (SPP) cannot be reached from a browser, so pair it with the venue PC instead. The device prints only while the app is open; if no device has reported the printer for 90 s, new tickets go to its backup printer. A lost "printed" answer never prints twice: the device remembers what it printed.
+- **Internet down:** the venue PC prints its own network and USB/Bluetooth printers. Tickets for a printer on another PC or on a phone go to that printer's backup, so give those printers a backup.
 
 ## 3. How delivery works, and its limits
 
@@ -57,6 +114,7 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 - **Backup at Send.** If the agent reports a printer offline or out of paper, new tickets go straight to its backup.
 - **No double printing from network problems.** The agent writes every ticket to its local database (`data\agent.sqlite`) before printing. If the answer "printed" cannot reach the server, the agent keeps it in its outbox and resends it until the server accepts it. If the server hands the same ticket out again, the agent recognises it and confirms instead of printing it twice.
 - **Copies.** Reprints print the original ticket with **COPY n** at the top.
+- **One item at a time.** On the order screen, *Send now* next to a draft item sends only that item; the reprint button next to a sent item prints that item alone, headed **\*\*\* REPRINT \*\*\***, on its printer (or the backup). Each sent item shows its own status: printed, printing, retrying or failed. A double tap prints once.
 - **Voids (agent 1.2.0).** When sent items are voided, the kitchen or bar gets a **CANCEL - DO NOT MAKE** ticket listing the units, the reason and who voided them. If the original ticket was still waiting in the queue and all its units were voided, it is cancelled instead. Receipts for a corrected bill print **AMENDED** with refund lines. An agent older than 1.2.0 refuses the cancel ticket (it shows as failed on *Print status*) and prints amended receipts without the AMENDED banner, so update the agent together with the server.
 - **Offline (agent 1.4.0).** Tickets, bills and receipts made during an internet outage are printed by the agent itself, marked **OFFLINE**, with the same retries, backup printer and duplicate warning. When the agent syncs, the cloud records them as already printed and never prints them again. See [OFFLINE_OPERATION.md](OFFLINE_OPERATION.md).
 - **Price rules (agent 1.3.0).** A receipt line priced by a price rule prints the rule's name under it (`* Happy hour`). This field is optional: an agent older than 1.3.0 prints the receipt without it, and nothing fails. Venues must still run **1.2.0 or later** for CANCEL tickets.
@@ -73,14 +131,14 @@ Phones / tablets ──► PILI POS server (cloud) ◄── HTTPS, outbound onl
 
 | Symptom | What to do |
 |---|---|
-| Red banner "print service is offline" | Check the venue PC is on and connected. In Task Scheduler, check **PILI-PrintAgent** is *Running*; if not, right-click → *Run*. Logs: `C:\pili-agent\data\logs`. |
+| Red banner "print station is offline" | Check the venue PC is on and connected. In Task Scheduler, check **PILI-PrintAgent** is *Running*; if not, right-click → *Run*. Logs: `C:\pili-agent\data\logs`. |
 | A printer shows "Not reachable" | Check the printer's power, cable and IP (print its self-test page). Run `php bin\pili-agent probe <ip>`. Tickets wait and retry, then go to the backup. |
 | "Out of paper" | Change the roll. Waiting tickets print on their next retry, or press *Try again* in *Print status*. |
 | Tickets under "need attention" | Press *View* to see the ticket. Then *Try again* (same printer), *Print elsewhere*, or *Cancel* (tell the kitchen/bar first). |
 | Accents print as wrong symbols | Change *Character set* on the printer (PC858 first, then PC850 or Windows-1252) and use *Test print*. |
 | Text is cut off or there are wide margins | The paper width setting does not match the printer. |
-| The venue PC was replaced | Install on the new PC with a **new** print service, then *Remove access* for the old one in *Printers → Print services*. |
-| The key (config.json) leaked or was lost | *Remove access* for that print service; it stops at once. Create a new one and replace `config.json`. |
+| The venue PC was replaced | Install on the new PC with a **new** print station, then *Remove access* for the old one in *Printers → Print stations*. |
+| The key (config.json) leaked or was lost | *Remove access* for that print station; it stops at once. Create a new one and replace `config.json`. |
 | Update the agent | Stop the tasks first, back up, replace the program files, start again: [launch/VENUE_TEST_PACKAGE.md](launch/VENUE_TEST_PACKAGE.md) §4, with the rollback. A running agent does not notice new files by itself. |
 | Remove the agent | `powershell -ExecutionPolicy Bypass -File install\uninstall-agent.ps1` (keeps `config.json` and `data\`). |
 

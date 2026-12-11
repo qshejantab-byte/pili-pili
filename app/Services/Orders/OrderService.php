@@ -236,21 +236,24 @@ final class OrderService
      *
      * @param  array<string, ?int>  $recipeVersions  offline replay only: line uuid => recipe version the venue agent used
      * @param  ?string  $note  optional note for the whole send ("serve together", "allergy at this table"), printed on every ticket
+     * @param  ?list<int>  $lineIds  send only these draft lines ("send this item now"); null sends every draft line
      * @return array{0: SendBatch, 1: bool} the batch and whether it was created now (false = replay)
      */
-    public function send(User $actor, Order $order, string $clientUuid, array $recipeVersions = [], ?string $note = null): array
+    public function send(User $actor, Order $order, string $clientUuid, array $recipeVersions = [], ?string $note = null, ?array $lineIds = null): array
     {
         if ($batch = $this->batchReplayed($order, $clientUuid)) {
             return [$batch, false];
         }
 
         try {
-            return DB::transaction(function () use ($actor, $order, $clientUuid, $recipeVersions, $note) {
+            return DB::transaction(function () use ($actor, $order, $clientUuid, $recipeVersions, $note, $lineIds) {
                 $order = $this->lockOpen($order);
                 if ($batch = $this->batchReplayed($order, $clientUuid)) {
                     return [$batch, false]; // the same request ran at the same moment and finished first
                 }
-                $drafts = $order->lines()->where('status', 'draft')->orderBy('id')->lockForUpdate()->get();
+                $drafts = $order->lines()->where('status', 'draft')
+                    ->when($lineIds !== null, fn ($q) => $q->whereKey(array_map('intval', $lineIds)))
+                    ->orderBy('id')->lockForUpdate()->get();
                 if ($drafts->isEmpty()) {
                     throw PosConflict::because('nothing_to_send');
                 }
@@ -286,6 +289,8 @@ final class OrderService
                         'status' => 'queued',
                         'created_by' => $actor->id,
                     ]);
+                    // Each item remembers its ticket, so the waiter sees its own print status and can reprint it alone.
+                    OrderItem::query()->whereKey($route['lines']->pluck('id')->all())->update(['print_job_id' => $job->id]);
                     $jobs[] = ['print_job_id' => $job->id, 'printer' => $route['printer']->name, 'rerouted' => $route['rerouted']];
                 }
 
@@ -340,6 +345,77 @@ final class OrderService
 
             return $created;
         });
+    }
+
+    /**
+     * Prints one sent item again, alone, on the printer it went to (or that printer's backup), headed "REPRINT".
+     * The same request id twice (a double tap, a retried request) creates one ticket.
+     */
+    public function reprintLine(User $actor, Order $order, OrderItem $line, string $requestUuid): PrintJob
+    {
+        if ($line->order_id !== $order->id) {
+            abort(404);
+        }
+        if ($existing = PrintJob::where('request_uuid', $requestUuid)->first()) {
+            if ($existing->order_item_id !== $line->id) {
+                throw PosConflict::because('duplicate_request');
+            }
+
+            return $existing;
+        }
+
+        try {
+            return DB::transaction(function () use ($actor, $order, $line, $requestUuid) {
+                Order::query()->lockForUpdate()->findOrFail($order->id);
+                $line = OrderItem::query()->with(['printJob.printer.status', 'printJob.printer.fallback.status'])->findOrFail($line->id);
+                if ($line->status !== 'sent' || $line->send_batch_id === null) {
+                    throw PosConflict::because('item_not_sent');
+                }
+                if ($line->activeQty() < 1) {
+                    throw PosConflict::because('item_voided');
+                }
+
+                $batch = SendBatch::with('user')->findOrFail($line->send_batch_id);
+                $department = Department::query()->with(['printer.status', 'printer.fallback.status'])->find($line->department_id);
+                $wanted = $line->printJob?->printer ?? $department?->printer;
+                $printer = $this->usablePrinter($wanted)
+                    ?? throw ValidationException::withMessages(['line' => __('pos.orders.printer_unavailable', ['printer' => $wanted?->name ?? $department?->name ?? '?'])]);
+
+                $order->load('table', 'waiter');
+                $sequence = $order->batches()->where('id', '<=', $batch->id)->count();
+                $ticket = $this->tickets->orderTicket($order, $batch, $printer, collect([[
+                    'department_id' => $line->department_id,
+                    'department_name' => $department?->name ?? '',
+                    'qty' => $line->activeQty(),
+                    'name' => $line->item_name,
+                    'note' => $line->note,
+                ]]), $sequence);
+                $copy = (int) PrintJob::where('send_batch_id', $batch->id)->where('printer_id', $printer->id)->max('copy_no') + 1;
+
+                $job = PrintJob::create([
+                    'printer_id' => $printer->id,
+                    'kind' => 'order',
+                    'order_id' => $order->id,
+                    'send_batch_id' => $batch->id,
+                    'order_item_id' => $line->id,
+                    'copy_no' => $copy,
+                    'request_uuid' => $requestUuid,
+                    'payload' => [...$ticket, 'copy' => $copy, 'reprint' => true],
+                    'status' => 'queued',
+                    'created_by' => $actor->id,
+                ]);
+
+                $this->audit->record('order.item_reprinted', $order, context: [
+                    'line_id' => $line->id, 'item' => $line->item_name, 'qty' => $line->activeQty(),
+                    'print_job_id' => $job->id, 'printer' => $printer->name,
+                ]);
+
+                return $job;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // The same request finished first at the same moment.
+            return PrintJob::where('request_uuid', $requestUuid)->firstOr(fn () => throw PosConflict::because('try_again'));
+        }
     }
 
     /**
@@ -532,6 +608,7 @@ final class OrderService
 
             $routes[$printer->id] ??= ['printer' => $printer, 'rerouted' => $printer->id !== $department->printer_id, 'lines' => collect()];
             $routes[$printer->id]['lines']->push([
+                'id' => $line->id,
                 'department_id' => $department->id,
                 'department_name' => $department->name,
                 'qty' => $line->qty,

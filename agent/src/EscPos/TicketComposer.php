@@ -42,7 +42,10 @@ final class TicketComposer
 
         foreach ($sections as $section) {
             $layout->text(mb_strtoupper((string) $section['department']), Layout::DOUBLE, true, 'center');
-            if (($p['copy'] ?? 0) > 0) {
+            if (! empty($p['reprint'])) {
+                // One item printed again on its own (the waiter tapped Reprint next to it).
+                $layout->text('*** '.$t('reprint').' ***', Layout::DOUBLE, true, 'center', true);
+            } elseif (($p['copy'] ?? 0) > 0) {
                 $layout->text(' '.$t('copy').' '.$p['copy'].' ', Layout::DOUBLE, true, 'center', true);
             }
             if (($delivery['attempt'] ?? 1) > 1) {
@@ -256,7 +259,7 @@ final class TicketComposer
         }
         $layout->rule('=');
         $layout->text($t('printer').': '.$p['printer']);
-        $layout->text($t('address').': '.$p['ip'].':'.$p['port']);
+        $layout->text($t('address').': '.($p['location'] ?? $p['ip'].':'.$p['port']));
         $layout->text($t('paper').': '.$p['paper_mm'].' mm');
         $layout->text($t('chars').': '.$width);
         $layout->text($t('charset').': '.($p['codepage'] ?? 'cp858'));

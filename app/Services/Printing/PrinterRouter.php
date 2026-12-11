@@ -26,15 +26,16 @@ final class PrinterRouter
     }
 
     /**
-     * The printer for bills and receipts: the one chosen on the till, or the first cashier printer.
+     * The printer for bills and receipts: the one chosen on the till; else the receipt printer set for the device
+     * the request comes from (Settings → Devices), if it is on; else the first cashier printer.
      * Returns null when the venue has no cashier printer (the bill is still valid; print it from the browser).
      */
     public static function cashier(?int $printerId = null): ?Printer
     {
-        $query = Printer::query()->with(['status', 'fallback.status']);
+        $query = fn () => Printer::query()->with(['status', 'fallback.status']);
 
         if ($printerId !== null) {
-            $printer = $query->find($printerId);
+            $printer = $query()->find($printerId);
             if ($printer === null || ! $printer->active) {
                 throw ValidationException::withMessages(['printer_id' => __('pos.printing.printer_off')]);
             }
@@ -42,6 +43,11 @@ final class PrinterRouter
             return self::usable($printer);
         }
 
-        return self::usable($query->where('is_cashier', true)->where('active', true)->orderBy('id')->first());
+        $deviceDefault = app(CurrentDevice::class)->device?->receipt_printer_id;
+        if ($deviceDefault !== null && ($printer = $query()->where('active', true)->find($deviceDefault)) !== null) {
+            return self::usable($printer);
+        }
+
+        return self::usable($query()->where('is_cashier', true)->where('active', true)->orderBy('id')->first());
     }
 }

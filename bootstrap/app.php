@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnforceSessionPolicy;
 use App\Http\Middleware\EnsureAgent;
+use App\Http\Middleware\IdentifyDevice;
 use App\Http\Middleware\RequirePermission;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->append(SecurityHeaders::class);
         $middleware->appendToGroup('api', SetLocale::class);
+        $middleware->appendToGroup('api', IdentifyDevice::class);
         $middleware->appendToGroup('web', SetLocale::class);
         $middleware->alias([
             'permission' => RequirePermission::class,

@@ -10,6 +10,7 @@ use App\Models\PrintJob;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,57 +30,109 @@ final class PrintQueue
 {
     public function __construct(private readonly AuditLogger $audit) {}
 
-    /** @return EloquentCollection<int, PrintJob> */
+    /**
+     * Jobs for the printers this print service can reach: every network printer not tied to another
+     * print service, and the USB/Bluetooth printers plugged into its own PC. Phone/tablet printers are never leased here.
+     *
+     * @return EloquentCollection<int, PrintJob>
+     */
     public function lease(Agent $agent, int $max): EloquentCollection
     {
-        $now = now();
         $leased = new EloquentCollection;
 
-        foreach (Printer::query()->where('active', true)->orderBy('id')->pluck('id') as $printerId) {
+        foreach (self::printersFor($agent)->pluck('id') as $printerId) {
             if ($leased->count() >= $max) {
                 break;
             }
-
-            $job = DB::transaction(function () use ($printerId, $agent, $now) {
-                $head = PrintJob::query()
-                    ->where('printer_id', $printerId)
-                    ->whereIn('status', ['queued', 'sending'])
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($head === null
-                    || ($head->status === 'sending' && $head->lease_until?->gt($now))
-                    || ($head->status === 'queued' && $head->available_at?->gt($now))) {
-                    return null; // empty, already printing, or waiting before a retry
-                }
-
-                if ($head->attempts >= PrintJob::MAX_ATTEMPTS) {
-                    $this->markDead($head, $head->status === 'sending'
-                        ? 'no answer from the print service (it may have stopped)'
-                        : ($head->last_error ?? 'too many failed attempts'));
-
-                    return null;
-                }
-
-                $head->forceFill([
-                    'status' => 'sending',
-                    'attempts' => $head->attempts + 1,
-                    'lease_token' => (string) Str::uuid(),
-                    'lease_until' => $now->copy()->addSeconds(PrintJob::LEASE_SECONDS),
-                    'leased_by' => $agent->id,
-                    'available_at' => null,
-                ])->save();
-
-                return $head;
-            });
-
-            if ($job) {
+            if ($job = $this->leaseHead($printerId, ['leased_by' => $agent->id, 'leased_by_user' => null])) {
                 $leased->push($job);
             }
         }
 
         return $leased;
+    }
+
+    /** @return Builder<Printer> the active printers a print service prints, oldest first */
+    public static function printersFor(Agent $agent): Builder
+    {
+        return Printer::query()
+            ->where('active', true)
+            ->whereIn('transport', Printer::AGENT_TRANSPORTS)
+            ->where(fn ($q) => $q->where('agent_id', $agent->id)->orWhere(fn ($q) => $q->whereNull('agent_id')->where('transport', 'network')))
+            ->orderBy('id');
+    }
+
+    /** The next ticket of a printer connected to a staff phone or tablet, held by that user's device. */
+    public function leaseForDevice(User $user, Printer $printer): ?PrintJob
+    {
+        if (! $printer->active || ! $printer->isDevicePrinter()) {
+            return null;
+        }
+
+        return $this->leaseHead($printer->id, ['leased_by' => null, 'leased_by_user' => $user->id]);
+    }
+
+    /**
+     * Hands out the oldest waiting job of one printer, if it is due. Each printer prints in order, one job at a time.
+     *
+     * @param  array{leased_by: ?int, leased_by_user: ?int}  $holder
+     */
+    private function leaseHead(int $printerId, array $holder): ?PrintJob
+    {
+        $now = now();
+
+        return DB::transaction(function () use ($printerId, $holder, $now) {
+            $head = PrintJob::query()
+                ->where('printer_id', $printerId)
+                ->whereIn('status', ['queued', 'sending'])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($head === null
+                || ($head->status === 'sending' && $head->lease_until?->gt($now))
+                || ($head->status === 'queued' && $head->available_at?->gt($now))) {
+                return null; // empty, already printing, or waiting before a retry
+            }
+
+            if ($head->attempts >= PrintJob::MAX_ATTEMPTS) {
+                $this->markDead($head, $head->status === 'sending'
+                    ? 'no answer from the print service (it may have stopped)'
+                    : ($head->last_error ?? 'too many failed attempts'));
+
+                return null;
+            }
+
+            $head->forceFill([
+                'status' => 'sending',
+                'attempts' => $head->attempts + 1,
+                'lease_token' => (string) Str::uuid(),
+                'lease_until' => $now->copy()->addSeconds(PrintJob::LEASE_SECONDS),
+                ...$holder,
+                'available_at' => null,
+            ])->save();
+
+            return $head;
+        });
+    }
+
+    /** What a phone or tablet reports about the printer connected to it. */
+    public function deviceReport(Printer $printer, string $state, ?string $detail): void
+    {
+        $status = PrinterStatus::firstOrNew(['printer_id' => $printer->id]);
+        $wasState = $status->exists ? $status->state : null;
+        $status->forceFill([
+            'state' => $state,
+            'detail' => $detail !== null ? Str::limit($detail, 250, '') : null,
+            'latency_ms' => null,
+            'agent_id' => null,
+            'checked_at' => now(),
+            'last_online_at' => $state === 'online' ? now() : $status->last_online_at,
+        ])->save();
+
+        if ($wasState !== null && $wasState !== $state) {
+            $this->audit->record('printer.state_changed', $printer, ['state' => $wasState], ['state' => $state]);
+        }
     }
 
     /**
@@ -166,6 +219,7 @@ final class PrintQueue
             'kind' => $job->kind,
             'order_id' => $job->order_id,
             'send_batch_id' => $job->send_batch_id,
+            'order_item_id' => $job->order_item_id,
             'copy_no' => $job->copy_no,
             'payload' => $job->payload,
             'status' => 'queued',
@@ -238,6 +292,7 @@ final class PrintQueue
                 'printer' => $printer->name,
                 'ip' => $printer->ip,
                 'port' => $printer->port,
+                'location' => $printer->location(),
                 'paper_mm' => $printer->paper_mm,
                 'chars_per_line' => Printer::PAPER_SIZES[$printer->paper_mm] ?? 48,
                 'codepage' => $printer->codepage,
@@ -272,6 +327,19 @@ final class PrintQueue
             'offline_failed' => (int) ($report['offline_failed'] ?? $agent->offline_failed ?? 0),
             'offline_oldest_date' => $report['offline_oldest_date'] ?? null,
         ])->save();
+
+        if (isset($report['devices'])) {
+            $devices = [
+                'printers' => array_values(array_map(fn ($p) => array_intersect_key($p, array_flip(['name', 'driver', 'port', 'via', 'status'])), $report['devices']['printers'] ?? [])),
+                'ports' => array_values(array_map(fn ($p) => ['port' => strtoupper($p['port'])] + array_intersect_key($p, array_flip(['via', 'name', 'address'])), $report['devices']['ports'] ?? [])),
+            ];
+            $agent->forceFill([
+                'devices' => $devices,
+                'devices_found_at' => now(),
+                // The answer to "Find printers" ends the wait.
+                'devices_requested_at' => ! empty($report['devices']['answer']) ? null : $agent->devices_requested_at,
+            ])->save();
+        }
 
         $known = Printer::query()->pluck('id')->flip();
         foreach ($report['printers'] ?? [] as $probe) {

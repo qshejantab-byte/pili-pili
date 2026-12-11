@@ -30,6 +30,19 @@ final class OrderPresenter
         $withStock = StockMovement::query()->whereIn('order_item_id', $lines->where('status', 'sent')->modelKeys())->where('type', 'sale')
             ->distinct()->pluck('order_item_id')->flip();
 
+        // Each sent item's latest ticket: its own reprint if any, else the ticket it was sent on,
+        // followed to the backup printer when that ticket was moved there.
+        $jobs = PrintJob::query()->where('order_id', $order->id)->where('kind', 'order')->with('printer:id,name')->get()->keyBy('id');
+        $reprints = $jobs->whereNotNull('order_item_id')->sortBy('id')->groupBy('order_item_id');
+        $ticketOf = function (OrderItem $line) use ($jobs, $reprints): ?PrintJob {
+            $job = $reprints->get($line->id)?->last() ?? $jobs->get((int) $line->print_job_id);
+            for ($hops = 0; $job?->rerouted_to_job_id && $jobs->has($job->rerouted_to_job_id) && $hops < 5; $hops++) {
+                $job = $jobs->get($job->rerouted_to_job_id);
+            }
+
+            return $job;
+        };
+
         return [
             'id' => $order->id,
             'number' => $order->number,
@@ -58,6 +71,14 @@ final class OrderPresenter
                 'send_batch_id' => $l->send_batch_id,
                 'client_uuid' => $l->client_uuid,
                 'has_stock' => $withStock->has($l->id),
+                'print' => ($job = $l->status === 'sent' ? $ticketOf($l) : null) ? [
+                    'job_id' => $job->id,
+                    'printer' => $job->printer?->name,
+                    'status' => $job->status,
+                    'attempts' => $job->attempts,
+                    'reprint' => $job->order_item_id !== null,
+                    'error' => in_array($job->status, ['queued', 'dead'], true) ? $job->last_error : null,
+                ] : null,
             ])->values(),
             // Moves to another table (who, when, why); the order keeps everything else.
             'transfers' => $order->transfers->map(fn ($m) => [

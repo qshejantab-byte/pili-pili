@@ -237,12 +237,12 @@ $Zip = 'C:\Install\pili-agent-1.6.0.zip'      # where you copied the archive
 ### 4.1 First installation
 1. Install PHP 8.5 (x64, NTS) in `C:\php\8.5` with the extensions `curl`, `mbstring`, `iconv` and `pdo_sqlite`. See `PRINT_AGENT.md` §1.
 2. Unpack: `Expand-Archive $Zip C:\pili-agent-new; Move-Item C:\pili-agent-new\agent $A`
-3. In the app: **Printers → Print services → Add**. Save the text shown as `C:\pili-agent\config.json`. It contains a key: do not photograph or send it.
-4. Only for the test server on the venue network, which has no HTTPS: add `"allow_insecure_http": true` to `config.json`. Use the staff network, never the guest Wi-Fi. **Remove it, and this print service, after the tests.**
+3. In the app: **Printers → Print stations → Add**. Save the text shown as `C:\pili-agent\config.json`. It contains a key: do not photograph or send it.
+4. Only for the test server on the venue network, which has no HTTPS: add `"allow_insecure_http": true` to `config.json`. Use the staff network, never the guest Wi-Fi. **Remove it, and this print station, after the tests.**
 5. Run P2 and P3 for each printer, then: `cd $A; powershell -ExecutionPolicy Bypass -File install\install-agent.ps1`
 6. Verify (4.3). A2 and A3 do not apply; tick **Not tested** and write "first installation".
 
-**If it fails:** `cd C:\pili-agent`, then `powershell -ExecutionPolicy Bypass -File install\uninstall-agent.ps1`. Then use **Remove access** for that print service in the app. The PC is back as it was, apart from the folder and PHP.
+**If it fails:** `cd C:\pili-agent`, then `powershell -ExecutionPolicy Bypass -File install\uninstall-agent.ps1`. Then use **Remove access** for that print station in the app. The PC is back as it was, apart from the folder and PHP.
 
 ### 4.2 Upgrade
 
@@ -292,7 +292,7 @@ Get-ScheduledTask 'PILI-*' | Start-ScheduledTask
 
 | Test | Do | Expected |
 |---|---|---|
-| **A5** Online | **Print status**, and **Printers → Print services** | **Online** and **v1.6.0** within a minute; one **Test print** per printer |
+| **A5** Online | **Print status**, and **Printers → Print stations** | **Online** and **v1.6.0** within a minute; one **Test print** per printer |
 | **A6** Restarts itself | Find the agent's `php.exe` with the list in step 2, and `Stop-Process -Id <number>` | A new process after about 5 seconds, and **one** new line in `data\logs\supervisor.log`. Many lines per second = **Fail** |
 | **A7** PC restart | Stop the agent (step 2), send one order, enable the tasks again **without starting them**, restart Windows, and do **not** sign in | The waiting ticket prints |
 | **A8** Rollback drill | Upgrade only: do 4.4, print a test page, then do 4.2 again | Both versions print |

@@ -55,7 +55,7 @@ The agent lives in `agent/` and has no dependency on Laravel. Venue installation
 
 ```sh
 php85 agent/bin/fake-printer --port=9101 --out=storage/fake-printers/kitchen   # a simulated printer
-# In the app: Printers → add a printer 127.0.0.1:9101; Print services → Add → save the text as agent/config.json
+# In the app: Printers → add a printer 127.0.0.1:9101; Print stations → Add → save the text as agent/config.json
 php85 agent/bin/pili-agent run --verbose                                          # http://localhost is allowed for development
 ```
 
@@ -70,7 +70,7 @@ Design, protocol, security and venue set-up: [OFFLINE_OPERATION.md](OFFLINE_OPER
 php85 agent/bin/pili-agent run --verbose      # prints, pulls the snapshot, sends the outbox
 php85 agent/bin/pili-agent lan --verbose      # the offline service for devices
 php85 agent/bin/pili-agent status             # "offline": pending / failed / venue jobs / last sync
-# In the app: Settings → venue agent address = http://127.0.0.1:8790, sign in once (registers the device).
+# In the app: Settings → print station address = http://127.0.0.1:8790, sign in once (registers the device).
 # Stop "php artisan serve" to simulate the outage; the app (production build) offers "Work offline".
 ```
 

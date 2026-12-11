@@ -4,12 +4,14 @@ namespace PiliAgent;
 
 use PiliAgent\Cloud\CloudClient;
 use PiliAgent\Cloud\CloudException;
+use PiliAgent\Discovery\DeviceDiscovery;
 use PiliAgent\EscPos\EscPosEncoder;
 use PiliAgent\EscPos\TicketComposer;
 use PiliAgent\EscPos\UnsupportedJob;
 use PiliAgent\Offline\LocalPrinting;
 use PiliAgent\Offline\Sync;
 use PiliAgent\Store\LocalStore;
+use PiliAgent\Transport\LocalPorts;
 use PiliAgent\Transport\ParallelSender;
 use PiliAgent\Transport\SendResult;
 use Throwable;
@@ -34,6 +36,9 @@ final class Agent
 
     private float $pollSeconds;
 
+    /** @var array<int, array{state: string, detail: string}> USB/Bluetooth printers: health from the last ticket (they cannot be probed cheaply) */
+    private array $localHealth = [];
+
     private int $heartbeatSeconds;
 
     public function __construct(
@@ -47,6 +52,7 @@ final class Agent
         int $heartbeatSeconds = 15,
         private readonly ?Sync $sync = null,
         private readonly ?LocalPrinting $localPrinting = null,
+        private readonly ?DeviceDiscovery $discovery = null,
     ) {
         $this->pollSeconds = $pollSeconds;
         $this->heartbeatSeconds = $heartbeatSeconds;
@@ -71,6 +77,11 @@ final class Agent
     /** @return array<string, mixed> */
     public function tick(): array
     {
+        // Looking for printers on this PC runs in the background; this only starts or collects it.
+        if ($this->discovery?->tick()) {
+            $this->nextHeartbeatAt = 0; // a manager is waiting for the list: send it now
+        }
+
         // Offline work first: it does not need the cloud, and must not wait behind a slow lease.
         $local = $this->localPrinting?->tick() ?? [];
         $sync = $this->sync?->tick() ?? [];
@@ -90,6 +101,7 @@ final class Agent
         }
 
         $tasks = [];
+        $printerOf = [];
         foreach ($jobs as $job) {
             $previous = $this->store->recordLeased($job);
 
@@ -120,14 +132,16 @@ final class Agent
                 continue;
             }
 
-            $tasks[$job['id']] = ['ip' => (string) $job['printer']['ip'], 'port' => (int) $job['printer']['port'], 'bytes' => $bytes];
+            $tasks[$job['id']] = [...ParallelSender::target($job['printer']), 'bytes' => $bytes];
+            $printerOf[$job['id']] = $job['printer'];
             $this->store->markPrinting($job['id']);
         }
 
         if ($tasks !== []) {
             // Each result is saved the moment its printer is done: a fast printer's ticket is recorded as
             // printed even if a slow printer in the same cycle is still timing out (or the agent is stopped).
-            $this->sender->send($tasks, function (int|string $jobId, SendResult $result) use (&$stats) {
+            $this->sender->send($tasks, function (int|string $jobId, SendResult $result) use (&$stats, $printerOf) {
+                $this->rememberLocal($printerOf[$jobId], $result);
                 if ($result->ok) {
                     $this->store->markPrinted((int) $jobId);
                     $stats['printed']++;
@@ -152,8 +166,15 @@ final class Agent
         $printers = array_values(array_filter($this->store->printers(), fn (array $p) => $p['active'] ?? true));
 
         $report = [];
-        if ($printers !== []) {
-            $probes = $this->sender->probe(array_column(array_map(fn ($p) => ['id' => $p['id'], 'ip' => $p['ip'], 'port' => (int) $p['port']], $printers), null, 'id'));
+        foreach ($printers as $p) {
+            if (LocalPorts::isLocal($p)) {
+                // Opening a Bluetooth or COM port only to check it would delay real tickets: report the last ticket's result.
+                $report[] = ['printer_id' => (int) $p['id'], ...($this->localHealth[(int) $p['id']] ?? ['state' => 'unknown', 'detail' => 'checked when a ticket prints'])];
+            }
+        }
+        $network = array_values(array_filter($printers, fn (array $p) => ! LocalPorts::isLocal($p)));
+        if ($network !== []) {
+            $probes = $this->sender->probe(array_column(array_map(fn ($p) => ['id' => $p['id'], 'ip' => $p['ip'], 'port' => (int) $p['port']], $network), null, 'id'));
             foreach ($probes as $printerId => $probe) {
                 $paperOut = ParallelSender::paperOut($probe->statusByte);
                 $report[] = [
@@ -172,12 +193,27 @@ final class Agent
                 'outbox_pending' => $this->store->outboxCount(),
                 ...($this->sync?->report() ?? []),
                 'printers' => $report,
+                // Printers installed in Windows and COM ports, so a manager can pick them in the app.
+                ...(($devices = $this->discovery?->report()) ? ['devices' => $devices] : []),
             ]);
+            if (! empty($config['find_devices'])) {
+                $this->discovery?->requestNow(); // a manager pressed "Find printers"
+            }
             $this->store->savePrinters($config['printers'] ?? []);
             $this->pollSeconds = (float) ($config['poll_seconds'] ?? $this->pollSeconds);
             $this->heartbeatSeconds = (int) ($config['heartbeat_seconds'] ?? $this->heartbeatSeconds);
         } catch (CloudException $e) {
             $this->log->warning('Heartbeat failed: '.$e->getMessage());
+        }
+    }
+
+    /** @param array<string, mixed> $printer */
+    private function rememberLocal(array $printer, SendResult $result): void
+    {
+        if (LocalPorts::isLocal($printer)) {
+            $this->localHealth[(int) $printer['id']] = $result->ok
+                ? ['state' => 'online', 'detail' => 'last ticket printed']
+                : ['state' => 'offline', 'detail' => mb_substr('last ticket failed: '.$result->error, 0, 250)];
         }
     }
 

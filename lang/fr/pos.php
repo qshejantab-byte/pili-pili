@@ -19,7 +19,7 @@ return [
         'reorder_mismatch' => 'La liste a changé pendant la modification. Rechargez et réessayez.',
     ],
     'conflict' => [
-        'offline_sync_pending' => 'L\'agent du lieu doit encore envoyer au cloud le travail fait hors ligne. Attendez la synchronisation avant de fermer une caisse.',
+        'offline_sync_pending' => 'Le poste d\'impression doit encore envoyer au cloud le travail fait hors ligne. Attendez la synchronisation avant de fermer une caisse.',
         'sync_not_conflict' => 'Cette opération n\'attend pas de décision.',
         'provider_managed' => 'Ce paiement est géré par le prestataire de paiement. Seule sa réponse vérifiée le confirme ou le fait échouer.',
         'provider_unavailable' => 'Les paiements automatiques ne sont pas disponibles pour ce moyen. Encaissez autrement.',
@@ -72,6 +72,8 @@ return [
         'table_inactive' => 'Cette table est désactivée.',
         'order_not_open' => 'Cette commande ne peut plus être modifiée ici. Rechargez-la.',
         'nothing_to_send' => 'Il n\'y a rien de nouveau à envoyer.',
+        'item_not_sent' => 'Cet article n\'a pas encore été envoyé : rien à réimprimer.',
+        'item_voided' => 'Cet article a été annulé : il n\'est pas réimprimé.',
         'line_already_sent' => 'Cet article a déjà été envoyé en cuisine ou au bar. Seule une personne autorisée peut annuler un article envoyé.',
         'line_void' => 'Cet article a déjà été retiré.',
         'order_has_sent_items' => 'Des articles ont déjà été envoyés : cette commande ne peut pas être annulée ici.',
@@ -110,8 +112,14 @@ return [
         'percent_range' => 'Un pourcentage doit être entre 0,01 % et 100 %.',
         'fixed_positive' => 'Une remise doit être d\'au moins 1.',
     ],
+    'devices' => [
+        'switched_off' => 'Cet appareil est désactivé. Il ne peut plus être configuré.',
+        'station_required' => 'Choisissez le poste d\'impression correspondant à cet appareil.',
+    ],
     'printing' => [
         'printer_off' => 'Cette imprimante est désactivée. Activez-la d\'abord.',
+        'station_removed' => 'Ce poste d\'impression a été supprimé. Ajoutez-en un nouveau.',
+        'pairing_invalid' => 'Ce code d\'association est faux ou a expiré. Dans PILI POS, ouvrez Imprimantes → Postes d\'impression et demandez un nouveau code.',
     ],
     'orders' => [
         'item_unavailable' => 'Cet article n\'est pas en vente pour le moment.',
@@ -123,6 +131,10 @@ return [
         'pin_format' => 'Le code PIN doit contenir 4 à 6 chiffres.',
         'pin_weak' => 'Ce code PIN est trop facile à deviner. Évitez les chiffres répétés ou qui se suivent.',
         'printer_address_taken' => 'Une autre imprimante utilise déjà cette adresse et ce port.',
+        'printer_device_taken' => 'Une autre imprimante de ce poste d\'impression utilise déjà ce port ou ce nom.',
+        'printer_name_format' => 'Tapez le nom de l\'imprimante exactement comme Windows l\'affiche (Paramètres → Imprimantes), sans guillemets.',
+        'com_port_format' => 'Tapez le port COM, par exemple COM5.',
+        'printer_needs_agent' => 'Choisissez le poste d\'impression (PC) auquel cette imprimante est branchée ou associée.',
         'fallback_self' => 'Une imprimante ne peut pas être sa propre imprimante de secours.',
         'bulk_too_many' => 'Ajoutez au maximum :max tables à la fois.',
         'tables_exist' => 'Ces tables existent déjà : :names.',

@@ -1,6 +1,7 @@
 import { openDB } from 'idb';
 import { reactive } from 'vue';
 import { api } from '../api';
+import { setDeviceIdentity } from '../deviceIdentity';
 
 export { uuid } from '../uuid';
 
@@ -65,6 +66,7 @@ export class AgentError extends Error {
 export async function loadAgentConfig() {
     agent.url = await kvGet('agent_url');
     agent.device = await kvGet('device');
+    setDeviceIdentity(agent.device);
     try {
         agent.token = sessionStorage.getItem('pili.agent_token');
     } catch {
@@ -74,8 +76,9 @@ export async function loadAgentConfig() {
 }
 
 /**
- * After an online sign-in: remember the agent address and register this device if it has no key yet
- * (or if the agent no longer recognises it).
+ * After an online sign-in: remember the print station address and register this device if it has no key yet
+ * (or if the cloud no longer recognises it). Every device registers, with or without the offline service:
+ * the cloud uses its key to apply this device's print settings (Settings → Devices).
  */
 export async function ensureDevice(settings) {
     const url = settings?.agent_lan_url ? settings.agent_lan_url.replace(/\/+$/, '') : null;
@@ -84,18 +87,23 @@ export async function ensureDevice(settings) {
         agent.url = url;
         await kvSet('agent_url', url);
     }
-    if (!url) return;
 
-    let recognised = false;
+    // The cloud decides: a device switched off in Settings → Devices (or forgotten after a reset) registers again.
+    // The print station learns new keys from the cloud within a minute.
+    let recognised = Boolean(agent.device);
     if (agent.device) {
-        await checkAgent();
-        recognised = !agent.reachable || agent.health?.version !== undefined; // unreachable now: keep the key
+        try {
+            recognised = (await api.get('/devices/me'))?.device?.id === agent.device.id;
+        } catch {
+            recognised = true; // no answer now: keep the key
+        }
     }
-    if (!agent.device || !recognised) {
+    if (!recognised) {
         const name = deviceName();
         const created = await api.post('/devices', { name });
         agent.device = { id: created.id, key: created.key };
         await kvSet('device', { ...agent.device });
+        setDeviceIdentity(agent.device);
     }
 }
 

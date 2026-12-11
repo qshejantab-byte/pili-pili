@@ -11,11 +11,13 @@ use App\Http\Controllers\Api\DayCloseController;
 use App\Http\Controllers\Api\DayOrdersController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DeviceController;
+use App\Http\Controllers\Api\DevicePrintController;
 use App\Http\Controllers\Api\DiningTableController;
 use App\Http\Controllers\Api\ElectronicPaymentController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PairController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PricingController;
@@ -47,6 +49,9 @@ Route::get('/setup/status', [SetupController::class, 'status']);
 Route::post('/setup', [SetupController::class, 'store'])->middleware('throttle:setup');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:pin-login');
+
+// The print station installer trades a pairing code for its key (Printers → Print stations).
+Route::post('/pair', [PairController::class, 'pair'])->middleware('throttle:10,1');
 
 Route::get('/venue/logo', [SettingsController::class, 'logo']);
 
@@ -93,7 +98,9 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
 
     // ── Offline operation (phase 7): devices allowed at the venue agent, and sync issues ──
     Route::post('/devices', [DeviceController::class, 'register'])->middleware('throttle:10,1');
+    Route::get('/devices/me', [DeviceController::class, 'me']);
     Route::get('/devices', [DeviceController::class, 'index'])->middleware('permission:settings.manage');
+    Route::patch('/devices/{device}', [DeviceController::class, 'update'])->middleware('permission:settings.manage');
     Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->middleware('permission:settings.manage');
     Route::get('/sync/summary', [SyncIssueController::class, 'summary'])->middleware('permission:dayclose.approve|audit.view');
     Route::get('/sync/operations', [SyncIssueController::class, 'index'])->middleware('permission:dayclose.approve|audit.view');
@@ -211,6 +218,7 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
     Route::delete('/orders/{order}/items/{line}', [OrderController::class, 'voidLine'])->middleware('permission:orders.void_draft');
     Route::post('/orders/{order}/send', [OrderController::class, 'send'])->middleware('permission:orders.send');
     Route::post('/orders/{order}/batches/{batch}/reprint', [OrderController::class, 'reprint'])->middleware('permission:orders.reprint');
+    Route::post('/orders/{order}/items/{line}/reprint', [OrderController::class, 'reprintLine'])->middleware('permission:orders.reprint');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('permission:orders.void_draft');
     Route::post('/orders/{order}/transfer', [OrderController::class, 'transfer'])->middleware(['permission:orders.transfer', 'throttle:30,1']);
 
@@ -221,10 +229,18 @@ Route::middleware(['auth:sanctum', 'pos.session'])->group(function () {
         Route::get('/agents', [PrintServiceController::class, 'agents']);
         Route::post('/agents', [PrintServiceController::class, 'createAgent']);
         Route::post('/agents/{agent}/revoke', [PrintServiceController::class, 'revokeAgent']);
+        Route::post('/agents/{agent}/pairing-code', [PrintServiceController::class, 'pairingCode'])->middleware('throttle:30,1');
+        Route::post('/agents/{agent}/find-devices', [PrintServiceController::class, 'findDevices'])->middleware('throttle:30,1');
         Route::post('/printers/{printer}/test-print', [PrintServiceController::class, 'testPrint']);
         Route::post('/print-jobs/{job}/cancel', [PrintServiceController::class, 'cancel']);
     });
     Route::get('/printers/health', [PrintServiceController::class, 'health'])->middleware('permission:printers.manage|printers.view_health');
+    // ── Printers connected to a staff phone or tablet (Bluetooth / USB), printed from the app ──
+    Route::middleware(['permission:printers.device', 'throttle:device-print'])->group(function () {
+        Route::get('/device-printers', [DevicePrintController::class, 'index']);
+        Route::post('/device-printers/{printer}/lease', [DevicePrintController::class, 'lease']);
+        Route::post('/device-printers/{printer}/jobs/{job}/ack', [DevicePrintController::class, 'ack']);
+    });
     // ── Void review (2026-12-09): a second person approves or rejects each void ──
     Route::middleware('permission:voids.approve')->group(function () {
         Route::get('/voids/review', [VoidReviewController::class, 'index']);

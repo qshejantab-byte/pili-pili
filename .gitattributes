@@ -1,4 +1,7 @@
 * text=auto eol=lf
+# Windows batch and PowerShell files need CRLF: cmd.exe misreads batch files with LF line endings.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
 
 *.blade.php diff=html
 *.css diff=css

@@ -195,6 +195,26 @@ function send() {
     });
 }
 
+/** "Send this item now": only this draft item goes to its printer; the rest waits for the next Send. */
+function sendOne(line) {
+    const id = uuid();
+    act(async () => {
+        const result = await api.post(`/orders/${orderId.value}/send`, { client_uuid: id, line_ids: [line.id] });
+        showNotice(t('order.sentOneNotice', { name: line.item_name }));
+        return result.order;
+    });
+}
+
+/** Prints one sent item again, alone, headed "REPRINT". The request id makes a double tap print once. */
+function reprintLine(line) {
+    const id = uuid();
+    act(async () => {
+        const result = await api.post(`/orders/${orderId.value}/items/${line.id}/reprint`, { request_id: id });
+        showNotice(t('order.reprintedOne', { name: line.item_name }));
+        return result.order;
+    });
+}
+
 async function openVoid(line) {
     voidMessage.value = null;
     voidErrors.value = {};
@@ -251,6 +271,9 @@ async function cancelOrder() {
 
 const jobIcon = { queued: Clock3, sending: Printer, printed: Check, dead: CircleAlert, cancelled: Ban };
 const jobTone = { queued: 'badge-neutral', sending: 'badge-info', printed: 'badge-ok', dead: 'badge-bad', cancelled: 'badge-neutral' };
+// Each item's own ticket: "printed", "printing", "retrying" (a try failed, it tries again) or "failed".
+const lineState = (p) => (p.status === 'queued' && p.attempts > 0 ? t('order.lineRetrying') : t(`order.job.${p.status}`));
+const lineTone = (p) => (p.status === 'queued' && p.attempts > 0 ? 'badge-warn' : jobTone[p.status]);
 // Moving the order to a free table (orders.transfer).
 const moving = ref(false);
 function moved(result) {
@@ -382,6 +405,7 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                                             <button type="button" class="grid size-11 place-items-center rounded-r-xl text-stone-700 hover:bg-surface-2 active:bg-stone-100 disabled:opacity-35" :disabled="!can('orders.edit_draft')" :aria-label="t('order.more', { name: line.item_name })" @click="changeQty(line, 1)"><Plus class="size-4" aria-hidden="true" /></button>
                                         </div>
                                         <button v-if="can('orders.edit_draft')" type="button" class="btn-ghost btn-sm min-h-10" @click="openEditor(line)"><PencilLine class="size-4" aria-hidden="true" />{{ t('order.note') }}</button>
+                                        <button v-if="isOpen && can('orders.send') && drafts.length > 1" type="button" class="btn-ghost btn-sm min-h-10" :disabled="pending > 0" data-test="send-one" @click="sendOne(line)"><Send class="size-4" aria-hidden="true" />{{ t('order.sendOne') }}</button>
                                         <button v-if="can('orders.void_draft')" type="button" class="btn-ghost btn-icon ml-auto min-h-10 min-w-10 text-red-700 hover:bg-red-50" :aria-label="t('order.remove', { name: line.item_name })" @click="removeLine(line)"><Trash2 class="size-4" aria-hidden="true" /></button>
                                     </div>
                                 </li>
@@ -411,6 +435,22 @@ const statusTone = { open: 'badge-warn', billed: 'badge-info', paid: 'badge-ok',
                                         <span v-if="line.price_rule && !line.price_overridden" class="ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-brand-700 no-underline"><Tag class="size-3" aria-hidden="true" />{{ line.price_rule }}</span>
                                     </span>
                                     <span class="flex shrink-0 items-center gap-1.5">
+                                        <span
+                                            v-if="line.print"
+                                            :class="[lineTone(line.print), 'whitespace-nowrap']"
+                                            :title="[line.print.printer, line.print.error].filter(Boolean).join(' · ')"
+                                            data-test="line-print"
+                                        ><component :is="jobIcon[line.print.status]" class="size-3" aria-hidden="true" />{{ lineState(line.print) }}</span>
+                                        <button
+                                            v-if="can('orders.reprint') && line.print && (line.active_qty ?? line.qty) > 0"
+                                            type="button"
+                                            class="btn-ghost btn-icon min-h-9 min-w-9"
+                                            :disabled="pending > 0"
+                                            :aria-label="t('order.reprintOne', { name: line.item_name })"
+                                            :title="t('order.reprintOne', { name: line.item_name })"
+                                            data-test="reprint-one"
+                                            @click="reprintLine(line)"
+                                        ><RotateCcw class="size-3.5" aria-hidden="true" /></button>
                                         <span class="num text-sm">{{ money((line.active_qty ?? line.qty) * line.unit_price) }}</span>
                                         <button v-if="can('orders.void_sent') && isOpen && (line.active_qty ?? line.qty) > 0" type="button" class="btn-danger-soft btn-sm min-h-9 px-2.5" :aria-label="t('voids.voidItem', { name: line.item_name })" @click="openVoid(line)">{{ t('voids.void') }}</button>
                                     </span>

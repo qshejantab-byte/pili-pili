@@ -12,7 +12,7 @@ const apiPost = vi.fn();
 vi.mock('../../resources/js/api', () => ({
     ApiError: class extends Error {},
     api: {
-        get: vi.fn((url) => Promise.resolve(url === '/sync/operations' ? syncData : { conflicts: 0, pending: 0 })),
+        get: vi.fn((url) => Promise.resolve(url === '/sync/operations' ? syncData : url === '/devices/me' ? { device: kv.get('device') ? { id: kv.get('device').id } : null } : { conflicts: 0, pending: 0 })),
         post: (...args) => apiPost(...args), put: vi.fn(), patch: vi.fn(), delete: vi.fn(),
     },
     onUnauthorized: vi.fn(),
@@ -96,6 +96,25 @@ describe('agent client', () => {
         apiPost.mockClear();
         await agentMod.ensureDevice({ agent_lan_url: null });
         expect(apiPost).not.toHaveBeenCalled();
+    });
+
+    it('registers a device without the offline service too, and again when the cloud no longer knows it', async () => {
+        Object.assign(agentMod.agent, { url: null, device: null, token: null });
+        kv.clear();
+        apiPost.mockResolvedValueOnce({ id: 11, name: 'Tablet', key: 'y'.repeat(48) });
+        await agentMod.ensureDevice({ agent_lan_url: null });
+        expect(apiPost).toHaveBeenCalledTimes(1);
+        expect(kv.get('device')).toEqual({ id: 11, key: 'y'.repeat(48) });
+
+        // Switched off in Settings → Devices: the cloud answers device: null, so the device registers again.
+        kv.set('device', { id: 12, key: 'x'.repeat(48) });
+        const { api } = await import('../../resources/js/api');
+        api.get.mockResolvedValueOnce({ device: null });
+        apiPost.mockClear();
+        apiPost.mockResolvedValueOnce({ id: 13, name: 'Tablet', key: 'w'.repeat(48) });
+        await agentMod.ensureDevice({ agent_lan_url: null });
+        expect(apiPost).toHaveBeenCalledTimes(1);
+        expect(kv.get('device')).toEqual({ id: 13, key: 'w'.repeat(48) });
     });
 });
 

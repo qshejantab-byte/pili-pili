@@ -14,6 +14,7 @@ import ToastHost from '../components/ui/ToastHost.vue';
 import { api } from '../api';
 import { online } from '../composables/connection';
 import { toast } from '../composables/feedback';
+import { devicePrinters, start as startDevicePrinting, stop as stopDevicePrinting } from '../devicePrint';
 import { agent } from '../offline/agent';
 import { officeOf } from '../office';
 import { useAuthStore } from '../stores/auth';
@@ -139,8 +140,16 @@ async function loadAlerts() {
 onMounted(() => {
     loadAlerts();
     alertTimer = setInterval(loadAlerts, ALERT_MS);
+    // A Bluetooth/USB printer connected to this phone or tablet prints while the app is open.
+    if (auth.can('printers.device')) startDevicePrinting();
 });
-onUnmounted(() => clearInterval(alertTimer));
+onUnmounted(() => {
+    clearInterval(alertTimer);
+    stopDevicePrinting();
+});
+
+// A printer connected to this device that lost its connection: tickets wait (or go to its backup) until it is back.
+const devicePrinterProblem = computed(() => Object.values(devicePrinters).find((p) => ['needs_tap', 'disconnected', 'error'].includes(p.state)) ?? null);
 
 async function logout() {
     await auth.logout();
@@ -226,6 +235,17 @@ async function logout() {
                     <TriangleAlert class="size-5 shrink-0 text-red-700" aria-hidden="true" />
                     <span class="flex-1">{{ printingProblem }}</span>
                     <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('alerts.open') }}</span>
+                </RouterLink>
+                <RouterLink
+                    v-if="devicePrinterProblem && route.name !== 'account'"
+                    :to="{ name: 'account' }"
+                    class="alert-bad mb-5 items-center font-medium"
+                    role="alert"
+                    data-test="device-printer-alert"
+                >
+                    <TriangleAlert class="size-5 shrink-0 text-red-700" aria-hidden="true" />
+                    <span class="flex-1">{{ t('devicePrinter.alert', { name: devicePrinterProblem.name }) }}</span>
+                    <span class="shrink-0 font-semibold underline underline-offset-2">{{ t('devicePrinter.reconnect') }}</span>
                 </RouterLink>
                 <RouterLink
                     v-if="syncProblem && route.name !== 'sync-issues'"

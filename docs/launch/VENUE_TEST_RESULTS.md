@@ -18,7 +18,7 @@
 | A2 | Nothing waiting before the upgrade | ☐ | ☐ | ☐ | |
 | A3 | Backup made and locked | ☐ | ☐ | ☐ | |
 | A4 | `status` shows version 1.6.0 and the same counters | ☐ | ☐ | ☐ | |
-| A5 | Print service **Online** in the app | ☐ | ☐ | ☐ | |
+| A5 | Print station **Online** in the app | ☐ | ☐ | ☐ | |
 | A6 | Agent stopped by hand: back by itself, one new log line. Seconds: ____ | ☐ | ☐ | ☐ | |
 | A7 | PC restarted, nobody signed in: agent back, waiting ticket prints | ☐ | ☐ | ☐ | |
 | A8 | Rollback done, previous version prints, then 1.6.0 installed again | ☐ | ☐ | ☐ | |
